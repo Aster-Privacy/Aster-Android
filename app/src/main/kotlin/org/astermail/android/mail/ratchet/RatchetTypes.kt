@@ -101,6 +101,7 @@ data class BootstrapData(
     val one_time_prekey_id: Int? = null,
     val signed_prekey_id: String? = null,
     val initiator_fingerprint: String? = null,
+    val recipient_pq_signed: Boolean? = null,
 )
 
 @Serializable

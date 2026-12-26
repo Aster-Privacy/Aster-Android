@@ -527,25 +527,19 @@ open class AddressIdentityDirectory @Inject constructor(
         }
         if (!bound) return null
         val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return null
-        return try {
-            val pinned = identity_pins.owner_key_pin(pin_email)?.takeIf { it.isNotBlank() }
-            when {
-                pinned == null ->
-                    if (identity_pin != null && identity_pin != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
-                        null
-                    } else {
-                        OwnerCheck(OwnerPinStatus.FIRST, served)
-                    }
-                pinned.equals(served, ignoreCase = true) -> OwnerCheck(OwnerPinStatus.OK, served)
-                else -> {
-                    runCatching { identity_pins.flag_owner_key_change(pin_email, served, now_ms()) }
-                    OwnerCheck(OwnerPinStatus.CHANGED, served)
+        val pinned = read_pin_state(email) { identity_pins.owner_key_pin(pin_email) }?.takeIf { it.isNotBlank() }
+        return when {
+            pinned == null ->
+                if (identity_pin != null && identity_pin != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
+                    null
+                } else {
+                    OwnerCheck(OwnerPinStatus.FIRST, served)
                 }
+            pinned.equals(served, ignoreCase = true) -> OwnerCheck(OwnerPinStatus.OK, served)
+            else -> {
+                runCatching { identity_pins.flag_owner_key_change(pin_email, served, now_ms()) }
+                OwnerCheck(OwnerPinStatus.CHANGED, served)
             }
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            null
         }
     }
 
