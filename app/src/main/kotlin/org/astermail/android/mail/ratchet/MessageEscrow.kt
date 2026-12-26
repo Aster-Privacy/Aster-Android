@@ -24,6 +24,7 @@ package org.astermail.android.mail.ratchet
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,9 +81,10 @@ class MessageEscrow @Inject constructor(
         item_id: String? = null,
         flagged: Boolean = false,
         account_bound: Boolean = false,
+        owner: SavedCopyOwner? = null,
     ) {
         if (dedupe_key.isBlank() || plaintext.isEmpty()) return
-        background.launch {
+        background.launch(owner ?: EmptyCoroutineContext) {
             runCatching {
                 val result = store_bound(
                     dedupe_key,
@@ -145,7 +147,8 @@ class MessageEscrow @Inject constructor(
         } finally {
             base?.fill(0)
         }
-        if (escrow_key == null) {
+        if (escrow_key == null || !saved_copy_owner_holds()) {
+            escrow_key?.fill(0)
             payload.fill(0)
             return EscrowUpload.Failed
         }

@@ -25,6 +25,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -68,8 +69,10 @@ class RatchetDecryptor @Inject constructor(
     private val token_store: org.astermail.android.storage.TokenStore? = null,
 ) {
 
+    private val owner_source = PublishOwnerSource(session_key_store, token_store)
+
     internal val reseal_api: RatchetApi by lazy {
-        OwnerBoundRatchetApi(ratchet_api, PublishOwnerSource(session_key_store, token_store))
+        OwnerBoundRatchetApi(ratchet_api, owner_source)
     }
 
     private data class ReceiverKeySet(
@@ -141,6 +144,16 @@ class RatchetDecryptor @Inject constructor(
         sender_email: String,
         message_id: String? = null,
         received_at_us: Long? = null,
+    ): String = withContext(capture_saved_copy_owner(owner_source)) {
+        open_envelope(body, our_addresses, sender_email, message_id, received_at_us)
+    }
+
+    private suspend fun open_envelope(
+        body: String,
+        our_addresses: List<String>,
+        sender_email: String,
+        message_id: String?,
+        received_at_us: Long?,
     ): String {
         if (!looks_like_ratchet_envelope(body)) return body
         if (!message_id.isNullOrBlank()) authentication_failed_ids.remove(message_id)
@@ -348,7 +361,7 @@ class RatchetDecryptor @Inject constructor(
         if (!plaintext_cache.is_sender_unauthenticated(message_id)) return
         if (plaintext_cache.is_undecided(message_id)) return
         if (message_id in escrow_upgrade_attempted) return
-        background.launch {
+        background.launch(capture_saved_copy_owner(owner_source)) {
             runCatching { upgrade_from_escrow(body, our_addresses, sender_email, message_id, received_at_us) }
         }
     }
@@ -430,7 +443,7 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
-    private fun upload_escrow(
+    private suspend fun upload_escrow(
         message_id: String?,
         recipient: RatchetRecipientData,
         plaintext: String,
@@ -441,6 +454,7 @@ class RatchetDecryptor @Inject constructor(
         account_bound: Boolean = false,
     ) {
         if (message_id.isNullOrBlank()) return
+        val owner = currentCoroutineContext()[SavedCopyOwner]
         runCatching {
             escrow.upload_bound_in_background(
                 MessageEscrow.dedupe_key(message_id, recipient.header),
@@ -451,6 +465,7 @@ class RatchetDecryptor @Inject constructor(
                 message_id,
                 flagged,
                 account_bound,
+                owner,
             )
         }
     }
@@ -1377,8 +1392,16 @@ class RatchetDecryptor @Inject constructor(
         runCatching { plaintext_cache.mark_sender_held(opening.message_id) }
         val escrow_key = opening.escrow_key ?: return
         val (plaintext, binding) = runCatching { plaintext_cache.get_bound(opening.message_id) }.getOrNull() ?: return
+        val owner = currentCoroutineContext()[SavedCopyOwner]
         runCatching {
-            escrow.upload_bound_in_background(escrow_key, plaintext, binding.sender, binding.conversation_id, true)
+            escrow.upload_bound_in_background(
+                escrow_key,
+                plaintext,
+                binding.sender,
+                binding.conversation_id,
+                true,
+                owner = owner,
+            )
         }
     }
 

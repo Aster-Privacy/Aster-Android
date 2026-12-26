@@ -55,10 +55,10 @@ class PublishOwnerSource(
 ) {
     fun vault_owner(): String? = runCatching { session_key_store.get_user_id() }.getOrNull()
 
-    fun current(): String? = current_publish_owner(
-        vault_owner(),
-        token_store?.let { runCatching { session_token_owner(it.refresh_token, it.access_token) }.getOrNull() },
-    )
+    fun token_owner(): String? =
+        token_store?.let { runCatching { session_token_owner(it.refresh_token, it.access_token) }.getOrNull() }
+
+    fun current(): String? = current_publish_owner(vault_owner(), token_owner())
 }
 
 class PublishOwner(

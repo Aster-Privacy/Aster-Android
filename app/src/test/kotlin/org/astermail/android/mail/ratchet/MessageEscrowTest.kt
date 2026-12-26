@@ -859,4 +859,43 @@ class MessageEscrowTest {
         assertFalse(writes(continuity = SenderIdentityContinuity.NEW))
         assertFalse(writes(continuity = SenderIdentityContinuity.CHANGED))
     }
+    private suspend fun store_with_owner(uploaded: MutableList<PlaintextEscrowEntry>, owner: () -> String?): MessageEscrow.Stored {
+        org.astermail.android.api.keys.BoundWriteSwitches.record("{\"bound_escrow_writes\":false}")
+        val escrow = durable_store(listOf(EscrowUpload.Stored(true), EscrowUpload.Stored(true)), uploaded)
+        return kotlinx.coroutines.withContext(SavedCopyOwner("user-a", owner)) {
+            escrow.store_bound(dedupe_key, "body", "peer@astermail.org", "conv_1", true)
+        }
+    }
+
+    @Test
+    fun `a copy is not uploaded or counted as saved once another account is active`() = runTest {
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+
+        val result = store_with_owner(uploaded) { "user-b" }
+
+        assertFalse(result.stored)
+        assertFalse(result.durable)
+        assertTrue(uploaded.isEmpty())
+    }
+
+    @Test
+    fun `the owner is checked again before the second row`() = runTest {
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+
+        val result = store_with_owner(uploaded) { if (uploaded.isEmpty()) "user-a" else "user-b" }
+
+        assertTrue(result.stored)
+        assertFalse(result.durable)
+        assertEquals(listOf(MessageEscrow.bound_key(dedupe_key)), uploaded.map { it.message_id })
+    }
+
+    @Test
+    fun `the same account still uploads both rows`() = runTest {
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+
+        val result = store_with_owner(uploaded) { "user-a" }
+
+        assertTrue(result.durable)
+        assertEquals(2, uploaded.size)
+    }
 }
