@@ -389,6 +389,7 @@ class MailViewModel @Inject constructor(
 
     private suspend fun resolve_reaction_cached(reaction_id: String): DecryptedReaction? {
         cached_reaction(reaction_id)?.let { return it }
+        val generation = account_generation
         val job = reaction_resolve_inflight.computeIfAbsent(reaction_id) {
             viewModelScope.async(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 repository.resolve_reaction(reaction_id)
@@ -399,7 +400,7 @@ class MailViewModel @Inject constructor(
         } finally {
             reaction_resolve_inflight.remove(reaction_id, job)
         }
-        if (result != null) remember_reaction(result)
+        if (result != null && generation == account_generation) remember_reaction(result)
         return result
     }
 
@@ -1427,6 +1428,10 @@ class MailViewModel @Inject constructor(
     fun reset_for_account_switch() {
         account_generation++
         list_owner_account = null
+        synchronized(resolved_reaction_cache) { resolved_reaction_cache.clear() }
+        reaction_resolve_inflight.clear()
+        _message_reactions.value = emptyMap()
+        _reaction_placeholders.value = emptyMap()
         stuck_row_deadlines.reset()
         org.astermail.android.ui.search.clear_search_screen_cache()
         list_scroll_anchors.clear()
@@ -3400,6 +3405,7 @@ class MailViewModel @Inject constructor(
             if (thread_token != null) {
                 val fallback = listOf(message_from_item_safe(item))
                 show_opened_message(item, fallback.first(), thread_gen)
+                if (cur_thread.item?.id != item_id) load_reactions(fallback)
                 val reusable = if (seed_token == thread_token) {
                     early_thread?.await()?.takeIf { it.isSuccess }
                 } else {

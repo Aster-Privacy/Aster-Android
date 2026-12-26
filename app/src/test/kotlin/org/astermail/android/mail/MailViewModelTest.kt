@@ -2335,6 +2335,53 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `a reaction is shown with the opened message while the thread is still loading`() = runTest {
+        val item = fake_inbox_page(1).items[0]
+        val opened = ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "Alice",
+            sender_email = "alice@example.com",
+            to_label = "me",
+            timestamp = "2026-04-26T10:00:00Z",
+            body_text = "Hello",
+            body_html = null,
+            is_encrypted = true,
+            is_read = true,
+            raw_item = ThreadMessageItem(
+                id = "id_1",
+                reactions = listOf(ReactionSummary("r1", source = "internal")),
+            ),
+        )
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(item)
+        coEvery { repository.decrypt_single_thread_message(any()) } returns opened
+        coEvery { repository.resolve_reaction("r1") } returns DecryptedReaction("r1", "B", "a@astermail.org")
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } coAnswers {
+            kotlinx.coroutines.delay(5000)
+            Result.success(listOf(opened))
+        }
+
+        vm.load_thread("id_1")
+        advanceTimeBy(1000)
+        runCurrent()
+
+        assertTrue(vm.thread_state.value.is_loading)
+        assertEquals(listOf("B"), vm.message_reactions.value["id_1"].orEmpty().map { it.emoji })
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `switching accounts clears opened reactions`() = runTest {
+        val summary = ReactionSummary("r1", source = "internal")
+        shown_reactions(summary, DecryptedReaction("r1", "B", "a@astermail.org"))
+
+        vm.reset_for_account_switch()
+
+        assertTrue(vm.message_reactions.value.isEmpty())
+        shown_reactions(summary, DecryptedReaction("r1", "B", "a@astermail.org"))
+        coVerify(exactly = 2) { repository.resolve_reaction("r1") }
+    }
+
+    @Test
     fun `an internal reaction takes its details from the opened message`() = runTest {
         val shown = shown_reactions(
             ReactionSummary("r1", source = "internal", emoji = "A", reactor_email = "listed@astermail.org"),
