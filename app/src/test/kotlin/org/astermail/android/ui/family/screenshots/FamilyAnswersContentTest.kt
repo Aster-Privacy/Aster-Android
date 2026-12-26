@@ -41,6 +41,7 @@ import org.astermail.android.design.AsterTheme
 import org.astermail.android.family.family_answers_state
 import org.astermail.android.ui.family.family_answer_actions
 import org.astermail.android.ui.family.family_answers_content
+import org.astermail.android.ui.family.invite_date
 import org.astermail.android.ui.family.family_invite_notice
 import org.junit.Assert.assertEquals
 import org.junit.Rule
