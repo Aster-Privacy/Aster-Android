@@ -214,6 +214,11 @@ class SenderKeyDirectory(
         return second.standing
     }
 
+    suspend fun published_history(username: String, email: String): List<RatchetIdentityHistoryEntry>? {
+        val key = "${follow_scope()}\u0000$email"
+        return history.get(key, false) { ratchet_api.fetch_identity_history(username, email) }?.value
+    }
+
     fun invalidate(email: String) {
         val key = "${follow_scope()}\u0000$email"
         current.invalidate(key)

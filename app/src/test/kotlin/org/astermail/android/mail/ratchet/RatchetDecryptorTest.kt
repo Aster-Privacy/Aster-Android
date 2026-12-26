@@ -122,6 +122,7 @@ class RatchetDecryptorTest {
     fun teardown() {
         MinimumHandshakeSwitch.enforced_override = null
         MinimumHandshakeSwitch.since_ms_override = null
+        DoubleRatchet.require_key_commitment = false
         unmockkObject(SecurePrefs)
         unmockkStatic(Base64::class)
     }
@@ -3476,6 +3477,79 @@ class RatchetDecryptorTest {
             keys_api = keys_api,
         )
         return decryptor.try_decrypt(body, listOf(recipient_email), sender, "message-1")
+    }
+
+    private suspend fun dated_key_outcome(
+        required: Boolean,
+        first_published_us: Long,
+        committed: Boolean = false,
+    ): Pair<String, List<Boolean>> {
+        DoubleRatchet.require_key_commitment = required
+        val fixture = build_fixture()
+        val sender_identity = RatchetCrypto.b64_encode(fixture.sender_identity_raw)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from a dated key")
+        val data = recipient_data_for(fixture, enc0)
+        val recipient = if (committed) data.copy(kc = RatchetKeyCommitment.encode(enc0.message_key)) else data
+        val body = envelope_json(fixture.sender_identity_raw, recipient)
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val identity_pins = real_pin_store()
+        identity_pins.remember_sender_identity(sender_email, sender_identity)
+        val ratchet_api = directory_publishing(sender_identity)
+        coEvery { ratchet_api.fetch_identity_history(any(), any()) } returns listOf(
+            RatchetIdentityHistoryEntry(sender_identity, rfc3339(first_published_us), rfc3339(first_published_us)),
+        )
+        val decryptor = chain_decryptor(
+            fixture,
+            stateful_store(),
+            identity_pins,
+            plaintext_cache,
+            escrow_returning(null),
+            ratchet_api = ratchet_api,
+        )
+
+        val unconfirmed = mutableListOf<Boolean>()
+        coEvery {
+            plaintext_cache.put("msg_dated", "from a dated key", any(), capture(unconfirmed), any())
+        } returns Unit
+
+        val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_dated")
+        return result to unconfirmed
+    }
+
+    @Test
+    fun `the key commitment date changes nothing while the switch is off`() = runTest {
+        assertEquals(
+            "from a dated key" to listOf(false),
+            dated_key_outcome(required = false, first_published_us = RatchetKeyCommitment.required_from_us),
+        )
+    }
+
+    @Test
+    fun `the switch leaves an uncommitted message from a key dated from the cutoff sealed`() = runTest {
+        assertEquals(
+            RATCHET_UNDECRYPTABLE_SENTINEL to emptyList<Boolean>(),
+            dated_key_outcome(required = true, first_published_us = RatchetKeyCommitment.required_from_us),
+        )
+    }
+
+    @Test
+    fun `the switch shows an older uncommitted message as unconfirmed`() = runTest {
+        assertEquals(
+            "from a dated key" to listOf(true),
+            dated_key_outcome(required = true, first_published_us = RatchetKeyCommitment.required_from_us - 1L),
+        )
+    }
+
+    @Test
+    fun `the switch opens a committed message from a key dated after the cutoff`() = runTest {
+        assertEquals(
+            "from a dated key" to listOf(false),
+            dated_key_outcome(
+                required = true,
+                first_published_us = RatchetKeyCommitment.required_from_us,
+                committed = true,
+            ),
+        )
     }
 
     private fun directory_publishing(identity_b64: String?): RatchetApi {
