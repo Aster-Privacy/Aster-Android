@@ -3906,4 +3906,6 @@
     <string name="sending_limited_upgrade_action">सत्यापित करने के लिए अपग्रेड करें</string>
     <string name="alias_removed_for_safety">सुरक्षा के लिए हटाया गया</string>
     <string name="alias_removed_for_safety_description">यह एलियास इसलिए हटाया गया क्योंकि ऐसा लगा कि इसका उपयोग किसी और का रूप धारण करने के लिए किया जा सकता है।</string>
+    <string name="draft_send_options_review">भेजने से पहले पासवर्ड या समाप्ति फिर से सेट करें, या उसे हटाएँ।</string>
+    <string name="draft_password_protected">पासवर्ड से सुरक्षित</string>
 </resources>

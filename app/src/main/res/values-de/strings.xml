@@ -4015,4 +4015,6 @@
     <string name="sending_limited_upgrade_action">Zum Verifizieren upgraden</string>
     <string name="alias_removed_for_safety">Aus Sicherheitsgründen entfernt</string>
     <string name="alias_removed_for_safety_description">Dieser Alias wurde entfernt, weil er den Anschein erweckte, dass sich damit jemand als eine andere Person ausgeben könnte.</string>
+    <string name="draft_send_options_review">Lege das Passwort oder den Ablauf vor dem Senden neu fest oder entferne sie.</string>
+    <string name="draft_password_protected">Passwortgeschützt</string>
 </resources>

@@ -4040,4 +4040,6 @@
     <string name="sending_limited_upgrade_action">Atualizar para verificar</string>
     <string name="alias_removed_for_safety">Removido por segurança</string>
     <string name="alias_removed_for_safety_description">Este alias foi removido porque parecia que poderia ser usado para se passar por outra pessoa.</string>
+    <string name="draft_send_options_review">Antes de enviar, defina novamente a senha ou a expiração, ou remova-as.</string>
+    <string name="draft_password_protected">Protegido por senha</string>
 </resources>

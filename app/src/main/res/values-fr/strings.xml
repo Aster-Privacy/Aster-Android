@@ -4069,4 +4069,6 @@
     <string name="sending_limited_upgrade_action">Mettre à niveau pour vérifier</string>
     <string name="alias_removed_for_safety">Supprimé par sécurité</string>
     <string name="alias_removed_for_safety_description">Cet alias a été supprimé, car il semblait pouvoir servir à usurper l\'identité de quelqu\'un d\'autre.</string>
+    <string name="draft_send_options_review">Avant d’envoyer, définissez à nouveau le mot de passe ou l’expiration, ou retirez-les.</string>
+    <string name="draft_password_protected">Protégé par mot de passe</string>
 </resources>

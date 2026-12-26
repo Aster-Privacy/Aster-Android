@@ -4014,4 +4014,6 @@
     <string name="sending_limited_upgrade_action">Doğrulamak için yükselt</string>
     <string name="alias_removed_for_safety">Güvenlik için kaldırıldı</string>
     <string name="alias_removed_for_safety_description">Bu takma ad, başka birinin kimliğine bürünmek için kullanılabilecek gibi göründüğünden kaldırıldı.</string>
+    <string name="draft_send_options_review">Göndermeden önce parolayı veya sona erme süresini yeniden ayarlayın ya da kaldırın.</string>
+    <string name="draft_password_protected">Parola korumalı</string>
 </resources>

@@ -861,6 +861,9 @@ private fun compose_screen_content(
     var expiring by remember { mutableStateOf(false) }
     var expires_at_iso by remember { mutableStateOf<String?>(null) }
     var expiry_password by remember { mutableStateOf<String?>(null) }
+    var stored_send_options by remember { mutableStateOf(org.astermail.android.mail.DraftSendOptions()) }
+    var send_options_review by remember { mutableStateOf(false) }
+    var initial_send_options by remember { mutableStateOf<Pair<String?, String?>>(null to null) }
     var show_expiring_sheet by remember { mutableStateOf(false) }
     var priority by remember { mutableStateOf(org.astermail.android.mail.MailPriority.NORMAL) }
     var show_priority_sheet by remember { mutableStateOf(false) }
@@ -1483,6 +1486,19 @@ private fun compose_screen_content(
         }
     }
 
+    var send_options_restored by remember { mutableStateOf(false) }
+    LaunchedEffect(mode, draft_id, thread_state) {
+        if (mode != "draft" || draft_id.isNullOrBlank() || send_options_restored) return@LaunchedEffect
+        val restored = thread_state.messages.firstOrNull()?.send_options ?: return@LaunchedEffect
+        stored_send_options = restored
+        send_options_review = restored.needs_review()
+        expires_at_iso = restored.message_expires_at?.takeIf { restored.expires_epoch_ms() != null }
+        expiry_password = restored.message_password
+        expiring = send_options_review || expires_at_iso != null || expiry_password != null
+        initial_send_options = expires_at_iso to expiry_password
+        send_options_restored = true
+    }
+
     LaunchedEffect(alias_options, pending_draft_from) {
         if (pending_draft_from.isBlank()) return@LaunchedEffect
         if (from_manually_selected) {
@@ -1668,7 +1684,14 @@ private fun compose_screen_content(
         }
     }
 
-    fun has_unsaved_changes(): Boolean = compose_has_unsaved_changes(
+    fun send_options_for_save(): org.astermail.android.mail.DraftSendOptions =
+        if (send_options_review) {
+            stored_send_options
+        } else {
+            stored_send_options.resolved_with(expires_at_iso, expiry_password)
+        }
+
+    fun has_unsaved_changes(): Boolean = (expires_at_iso to expiry_password) != initial_send_options || compose_has_unsaved_changes(
         to_chips = to_chips,
         initial_to_chips = initial_to_chips,
         cc_chips = cc_chips,
@@ -1797,6 +1820,7 @@ private fun compose_screen_content(
         val save_bcc = bcc_chips
         val save_draft_id = current_draft_id.takeIf { it.isNotBlank() }
         val save_attachments = attachments
+        val save_send_options = send_options_for_save()
         launch_draft_handoff(scope, { draft_body_for_save_off_main() }) { draft_body_html ->
             on_handed_off()
             mail_vm.save_draft_and_finish(
@@ -1815,6 +1839,7 @@ private fun compose_screen_content(
                     draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
                 },
                 send_owner = compose_owner,
+                send_options = save_send_options,
                 on_complete = on_complete,
             )
         }
@@ -1916,6 +1941,7 @@ private fun compose_screen_content(
                 on_id_assigned = { assigned -> current_draft_id = assigned },
                 attachments = loaded_attachments.payloads,
                 send_owner = compose_owner,
+                send_options = send_options_for_save(),
                 on_attachments_left_out = {
                     attachment_problem = org.astermail.android.mail.DraftAttachmentProblem.TooLarge
                 },
@@ -2538,6 +2564,11 @@ private fun compose_screen_content(
             }
             return
         }
+        if (send_options_review) {
+            send_lock.set(false)
+            send_error = context.getString(R.string.draft_send_options_review)
+            return
+        }
         val send_blocker = send_blocker_for(
             recipients = to_chips.toList() + cc_chips.toList() + bcc_chips.toList(),
             via_connected_account = external_sender_tokens[from_alias] != null,
@@ -2559,6 +2590,7 @@ private fun compose_screen_content(
                     org.astermail.android.ui.upgrade.UpgradeStore.show_plan_limit(null, null)
                 SendBlocker.EXPIRY_PASSWORD_INTERNAL -> {
                     expiry_password = null
+                    if (expires_at_iso == null) expiring = false
                     send_error = context.getString(R.string.expiry_password_internal_removed)
                 }
                 SendBlocker.EXPIRY_NEEDS_SECURE_MESSAGE ->
@@ -3137,16 +3169,22 @@ private fun compose_screen_content(
             val expires_label = iso_to_epoch_ms(expires_at_iso)?.format_full_datetime()
             val last_expires_label = remember { arrayOf<String?>(null) }
             if (expires_label != null) last_expires_label[0] = expires_label
-            AsterExpandVisibility(visible = expiring && expires_label != null) {
+            AsterExpandVisibility(visible = expiring && (expires_label != null || expiry_password != null || send_options_review)) {
                 compose_status_banner(
                     icon = TablerIcons.Lock,
-                    text = stringResource(R.string.expires_format, last_expires_label[0].orEmpty()),
+                    text = when {
+                        send_options_review -> stringResource(R.string.draft_send_options_review)
+                        expires_label == null && expiry_password != null -> stringResource(R.string.draft_password_protected)
+                        else -> stringResource(R.string.expires_format, last_expires_label[0].orEmpty())
+                    },
                     change_label = stringResource(R.string.change),
                     on_change = { show_expiring_sheet = true },
                     on_cancel = {
                         expiring = false
                         expires_at_iso = null
                         expiry_password = null
+                        send_options_review = false
+                        schedule_draft_save()
                     },
                     test_tag = "expiring_banner",
                 )
@@ -3824,6 +3862,8 @@ private fun compose_screen_content(
                     expiring = false
                     expires_at_iso = null
                     expiry_password = null
+                    send_options_review = false
+                    schedule_draft_save()
                 } else if (scheduled_send) {
                     app_toast.show(context.getString(R.string.expiring_not_with_schedule))
                 } else if (plan_vm.is_feature_locked("has_email_expiration") && !plan_state.is_loading) {
@@ -3959,6 +3999,8 @@ private fun compose_screen_content(
                 expires_at_iso = java.time.Instant.ofEpochMilli(expires_epoch_ms).toString()
                 expiry_password = password
                 expiring = true
+                send_options_review = false
+                schedule_draft_save()
                 app_toast.show(context.getString(R.string.message_expires_in, label))
             },
         )

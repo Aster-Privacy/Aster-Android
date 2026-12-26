@@ -312,6 +312,7 @@ data class DecryptedEnvelope(
     val ratchet_verified: Boolean = false,
     val own_sealed: Boolean = false,
     val details_sealed: Boolean = false,
+    val send_options: DraftSendOptions = DraftSendOptions(),
 )
 
 const val PGP_ENCRYPTED_MESSAGE_HEADER = "-----BEGIN PGP MESSAGE-----"
@@ -623,6 +624,7 @@ data class ThreadMessageDecrypted(
     val e2e_verified: Boolean = false,
     val own_sealed: Boolean = false,
     val sealed_sent_at: String? = null,
+    val send_options: DraftSendOptions = DraftSendOptions(),
 )
 
 @Singleton
@@ -2181,6 +2183,7 @@ class MailRepository @Inject constructor(
                     reply_to_id = (forward_source_id ?: reply_to_id)?.takeIf { it.isNotBlank() },
                     thread_token = thread_token?.takeIf { it.isNotBlank() },
                     attachments = without_inline_images(attachments),
+                    send_options = DraftSendOptions(expires_at, expiry_password),
                     on_id_assigned = { assigned ->
                         if (timed_out.get()) app_scope.launch { adopt_late_safety_draft(pending_id, assigned) }
                     },
@@ -2348,6 +2351,7 @@ class MailRepository @Inject constructor(
             draft_type = if (row.thread_token.isNullOrBlank()) "new" else "reply",
             thread_token = row.thread_token?.takeIf { it.isNotBlank() },
             attachments = without_inline_images(attachments),
+            send_options = DraftSendOptions(row.expires_at, row.expiry_password),
             send_owner = owner,
             strict_version = strict_version && existing_draft_id != null,
             hold_if_refused = false,
@@ -2838,6 +2842,7 @@ class MailRepository @Inject constructor(
                 bcc = recipients.third,
                 existing_draft_id = current_draft_id,
                 attachments = attachments,
+                send_options = DraftSendOptions(row.expires_at, row.expiry_password),
                 send_owner = row.account_id,
             ).getOrNull()
         }.getOrNull()
@@ -7485,6 +7490,7 @@ class MailRepository @Inject constructor(
                 sent_at = if (obj.has("sent_at")) obj.getString("sent_at") else null,
                 raw_headers = raw_headers,
                 list_unsubscribe = list_unsubscribe,
+                send_options = read_draft_send_options(obj),
             )
         } catch (_: Throwable) {
             null
@@ -9761,6 +9767,7 @@ class MailRepository @Inject constructor(
         strict_version: Boolean = false,
         hold_if_refused: Boolean = true,
         on_attachments_left_out: (() -> Unit)? = null,
+        send_options: DraftSendOptions = DraftSendOptions(),
     ): Result<String> = runCatching {
         if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
         fun envelope_for(list: List<ExternalAttachmentPayload>): String = build_envelope_json(
@@ -9772,6 +9779,7 @@ class MailRepository @Inject constructor(
             cc = cc,
             bcc = bcc,
             attachments = list,
+            send_options = send_options,
         )
         val (sealed_with_attachments, sealed_envelope, content_hash) = withContext(Dispatchers.Default) {
             val with_attachments_sealed = if (attachments.isNotEmpty() && draft_attachments_may_fit(attachments)) {
@@ -9884,6 +9892,7 @@ class MailRepository @Inject constructor(
                 attachments = attachments,
                 held_version = held_draft_id?.takeIf { is_uuid(it) }?.let { known_draft_version(it) },
                 held_at = held_draft_clock.incrementAndGet(),
+                send_options = send_options,
             ),
         )
     }
@@ -9904,6 +9913,7 @@ class MailRepository @Inject constructor(
         val attachments: List<ExternalAttachmentPayload>,
         val held_version: Int? = null,
         val held_at: Long = 0L,
+        val send_options: DraftSendOptions = DraftSendOptions(),
     )
 
     private val held_drafts = java.util.concurrent.ConcurrentHashMap<String, LinkedHashMap<String, HeldDraft>>()
@@ -10085,6 +10095,7 @@ class MailRepository @Inject constructor(
                 reply_to_id = draft.reply_to_id,
                 thread_token = draft.thread_token,
                 attachments = draft.attachments,
+                send_options = draft.send_options,
                 queue_offline = true,
                 send_owner = owner,
                 strict_version = pinned_id != null,
@@ -10627,6 +10638,7 @@ class MailRepository @Inject constructor(
         bcc: List<String> = emptyList(),
         attachments: List<ExternalAttachmentPayload> = emptyList(),
         raw_headers: List<Pair<String, String>> = emptyList(),
+        send_options: DraftSendOptions = DraftSendOptions(),
     ): String {
         val obj = org.json.JSONObject()
         obj.put("subject", subject)
@@ -10656,6 +10668,7 @@ class MailRepository @Inject constructor(
                 }
             })
         }
+        send_options.write_to(obj)
         return obj.toString()
     }
 

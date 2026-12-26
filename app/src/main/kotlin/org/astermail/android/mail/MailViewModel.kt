@@ -3005,6 +3005,7 @@ class MailViewModel @Inject constructor(
                         to_addresses = addresses?.first ?: emptyList(),
                         cc_addresses = addresses?.second ?: emptyList(),
                         bcc_addresses = addresses?.third ?: emptyList(),
+                        send_options = envelope?.send_options ?: DraftSendOptions(),
                         draft_attachments = runCatching {
                             materialize_draft_attachments(
                                 java.io.File(context.cacheDir, "draft_attachments/${safe_draft_file_name(0, item.id)}"),
@@ -8286,9 +8287,11 @@ class MailViewModel @Inject constructor(
         attachments: List<ExternalAttachmentPayload> = emptyList(),
         send_owner: String? = null,
         on_attachments_left_out: (() -> Unit)? = null,
+        send_options: DraftSendOptions = DraftSendOptions(),
     ): Result<String> {
         val result = repository.save_draft(
             subject = subject,
+            send_options = send_options,
             body_html = body_html,
             sender_email = sender_email,
             to = to,
@@ -8324,6 +8327,7 @@ class MailViewModel @Inject constructor(
         attachments_loader: (suspend () -> DraftAttachmentLoad)? = null,
         send_owner: String? = null,
         on_complete: (Boolean, DraftAttachmentProblem?) -> Unit,
+        send_options: DraftSendOptions = DraftSendOptions(),
     ) {
         viewModelScope.launch {
             var attachment_problem: DraftAttachmentProblem? = null
@@ -8339,6 +8343,7 @@ class MailViewModel @Inject constructor(
                 } ?: DraftAttachmentLoad()
                 attachment_problem = loaded.problem
                 repository.save_draft(
+                    send_options = send_options,
                     subject = subject,
                     body_html = body_html,
                     sender_email = sender_email,

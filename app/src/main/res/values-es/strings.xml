@@ -4041,4 +4041,6 @@
     <string name="sending_limited_upgrade_action">Mejorar para verificar</string>
     <string name="alias_removed_for_safety">Eliminado por seguridad</string>
     <string name="alias_removed_for_safety_description">Este alias se eliminó porque parecía que podía usarse para suplantar la identidad de otra persona.</string>
+    <string name="draft_send_options_review">Antes de enviar, vuelve a definir la contraseña o la caducidad, o quítalas.</string>
+    <string name="draft_password_protected">Protegido con contraseña</string>
 </resources>

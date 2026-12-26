@@ -4149,4 +4149,6 @@
     <string name="sending_limited_upgrade_action">الترقية للتحقق</string>
     <string name="alias_removed_for_safety">أُزيل حفاظًا على السلامة</string>
     <string name="alias_removed_for_safety_description">أُزيل هذا الاسم المستعار لأنه بدا أنه قد يُستخدم لانتحال شخصية شخص آخر.</string>
+    <string name="draft_send_options_review">عيّن كلمة المرور أو تاريخ انتهاء الصلاحية مرة أخرى، أو أزلهما، قبل الإرسال.</string>
+    <string name="draft_password_protected">محمية بكلمة مرور</string>
 </resources>

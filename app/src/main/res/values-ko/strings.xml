@@ -3982,4 +3982,6 @@
     <string name="sending_limited_upgrade_action">업그레이드하여 인증</string>
     <string name="alias_removed_for_safety">안전을 위해 삭제됨</string>
     <string name="alias_removed_for_safety_description">이 별칭은 다른 사람을 사칭하는 데 사용될 수 있는 것으로 보여 삭제되었습니다.</string>
+    <string name="draft_send_options_review">보내기 전에 비밀번호 또는 만료를 다시 설정하거나 삭제하세요.</string>
+    <string name="draft_password_protected">비밀번호로 보호됨</string>
 </resources>

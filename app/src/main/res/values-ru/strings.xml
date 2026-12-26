@@ -4082,4 +4082,6 @@
     <string name="sending_limited_upgrade_action">Улучшить для подтверждения</string>
     <string name="alias_removed_for_safety">Удалён в целях безопасности</string>
     <string name="alias_removed_for_safety_description">Этот псевдоним удалён, потому что он выглядел так, будто с его помощью можно выдать себя за другого человека.</string>
+    <string name="draft_send_options_review">Перед отправкой задайте пароль или срок действия заново либо удалите их.</string>
+    <string name="draft_password_protected">Защищено паролем</string>
 </resources>

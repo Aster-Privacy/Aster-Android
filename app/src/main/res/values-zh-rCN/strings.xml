@@ -3982,4 +3982,6 @@
     <string name="sending_limited_upgrade_action">升级以验证</string>
     <string name="alias_removed_for_safety">出于安全考虑已移除</string>
     <string name="alias_removed_for_safety_description">此别名已被移除，因为它看起来可能被用来冒充他人。</string>
+    <string name="draft_send_options_review">发送前，请重新设置密码或有效期，或将其移除。</string>
+    <string name="draft_password_protected">受密码保护</string>
 </resources>

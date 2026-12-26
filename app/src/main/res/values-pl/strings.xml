@@ -4082,4 +4082,6 @@
     <string name="sending_limited_upgrade_action">Ulepsz, aby zweryfikować</string>
     <string name="alias_removed_for_safety">Usunięto ze względów bezpieczeństwa</string>
     <string name="alias_removed_for_safety_description">Ten alias został usunięty, ponieważ wyglądał tak, jakby mógł posłużyć do podszywania się pod kogoś innego.</string>
+    <string name="draft_send_options_review">Przed wysłaniem ustaw ponownie hasło lub termin wygaśnięcia albo je usuń.</string>
+    <string name="draft_password_protected">Chronione hasłem</string>
 </resources>
