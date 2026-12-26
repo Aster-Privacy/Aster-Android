@@ -150,6 +150,12 @@ class SendBlockersTest {
     }
 
     @Test
+    fun `requested encryption stays until the user turns it off`() {
+        assertEquals(true, pgp_override_after_choice(true, turn_off_confirmed = false))
+        assertNull(pgp_override_after_choice(true, turn_off_confirmed = true))
+    }
+
+    @Test
     fun `a plain send is not blocked`() {
         assertNull(blocker(listOf("someone@example.com")))
         assertNull(blocker(listOf("friend@astermail.org")))

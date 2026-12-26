@@ -864,6 +864,7 @@ private fun compose_screen_content(
     var stored_send_options by remember { mutableStateOf(org.astermail.android.mail.DraftSendOptions()) }
     var send_options_review by remember { mutableStateOf(false) }
     var pgp_override by remember { mutableStateOf<Boolean?>(null) }
+    var confirm_encryption_off by remember { mutableStateOf(false) }
     var initial_send_options by remember { mutableStateOf(Triple<String?, String?, Boolean>(null, null, false)) }
     var show_expiring_sheet by remember { mutableStateOf(false) }
     var priority by remember { mutableStateOf(org.astermail.android.mail.MailPriority.NORMAL) }
@@ -2603,10 +2604,8 @@ private fun compose_screen_content(
                     send_error = context.getString(R.string.connected_account_no_expiration)
                 SendBlocker.CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION ->
                     send_error = context.getString(R.string.connected_account_no_required_encryption)
-                SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION -> {
-                    pgp_override = null
-                    send_error = context.getString(R.string.connected_account_encryption_removed)
-                }
+                SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION ->
+                    confirm_encryption_off = true
             }
             return
         }
@@ -4128,6 +4127,33 @@ private fun compose_screen_content(
                         link_dialog_text = null
                     },
                 )
+            },
+        )
+    }
+
+    if (confirm_encryption_off) {
+        org.astermail.android.design.components.AsterDialog(
+            on_dismiss = { confirm_encryption_off = false },
+            title = stringResource(R.string.turn_off_encryption),
+            message = stringResource(R.string.connected_account_encryption_removed),
+            footer = {
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp, Alignment.End),
+                ) {
+                    androidx.compose.material3.TextButton(onClick = { confirm_encryption_off = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            pgp_override = pgp_override_after_choice(pgp_override, turn_off_confirmed = true)
+                            confirm_encryption_off = false
+                            schedule_draft_save()
+                        },
+                    ) {
+                        Text(stringResource(R.string.turn_off_encryption))
+                    }
+                }
             },
         )
     }
