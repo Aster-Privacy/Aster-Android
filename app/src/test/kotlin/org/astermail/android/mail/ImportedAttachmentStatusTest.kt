@@ -71,6 +71,7 @@ class ImportedAttachmentStatusTest {
         every { session_key_store.get_decrypt_keks() } returns emptyList()
         every { session_key_store.get_passphrase() } answers { pass.copyOf() }
         every { session_key_store.get_identity_key() } returns "synthetic identity"
+        every { session_key_store.get_user_id() } returns "account-1"
         every { session_key_store.mail_legacy_retired() } returns false
         val repo = MailRepository(
             mail_api = mail_api,
@@ -174,6 +175,30 @@ class ImportedAttachmentStatusTest {
     }
 
     @Test
+    fun a_message_key_that_does_not_open_the_row_leaves_it_locked() = runTest {
+        rows(row("a"))
+        message(envelope(ByteArray(32) { 5 }))
+
+        assertEquals(true, resealer.imported_attachments_locked(pass))
+        assertEquals(1, resealer.reseal_imported_only("older pass".toByteArray(), pass).locked_attachments)
+    }
+
+    @Test
+    fun a_remembered_key_only_counts_when_it_opens_the_row() = runTest {
+        rows(row("a"))
+        message(envelope(null))
+        fun remember(key: ByteArray) = InboundAttachmentKeyStore.register_sealed_manifest(
+            "mail-a",
+            org.json.JSONArray("""[{"seq":0,"key":"${b64(key)}"}]"""),
+        )
+
+        remember(ByteArray(32) { 5 })
+        assertEquals(true, resealer.imported_attachments_locked(pass))
+        remember(row_key)
+        assertEquals(false, resealer.imported_attachments_locked(pass))
+    }
+
+    @Test
     fun a_message_that_cannot_be_fetched_leaves_the_status_unknown() = runTest {
         rows(row("a"))
         coEvery { mail_api.get_message(any()) } throws ApiError.NetworkError
@@ -195,8 +220,56 @@ class ImportedAttachmentStatusTest {
         rows(*Array(25) { row("r$it") })
         message(envelope(row_key))
 
-        assertEquals(false, resealer.imported_attachments_locked(pass))
+        assertNull(resealer.imported_attachments_locked(pass))
         coVerify(exactly = 20) { mail_api.get_message(any()) }
+    }
+
+    @Test
+    fun a_locked_row_after_the_message_limit_is_not_reported_as_clear() = runTest {
+        val probe = ImportedAttachmentLockProbe(resealer, session_key_store)
+        rows(*Array(21) { row("r$it") })
+        message(envelope(row_key))
+        coEvery { mail_api.get_message("mail-r20") } throws ApiError.NotFoundError
+
+        assertNull(probe.locked("account-1"))
+        rows(row("r20"))
+        assertEquals(true, probe.locked("account-1"))
+    }
+
+    @Test
+    fun another_page_after_the_message_limit_leaves_the_status_unknown() = runTest {
+        message(envelope(row_key))
+        val page = ImportedPasswordMetaPage(attachments = List(20) { row("r$it") }, next_cursor = "r19")
+
+        coEvery { mail_api.list_imported_password_meta(any(), any()) } returns page
+        assertNull(resealer.imported_attachments_locked(pass))
+        coEvery { mail_api.list_imported_password_meta(any(), any()) } returns page.copy(next_cursor = null)
+        assertEquals(false, resealer.imported_attachments_locked(pass))
+    }
+
+    @Test
+    fun an_answer_taken_while_the_account_changed_is_dropped() = runTest {
+        val probe = ImportedAttachmentLockProbe(resealer, session_key_store)
+        rows(row("a"))
+        var user_id = "account-1"
+        var identity = "synthetic identity"
+        every { session_key_store.get_user_id() } answers { user_id }
+        every { session_key_store.get_identity_key() } answers { identity }
+
+        coEvery { mail_api.get_message(any()) } answers {
+            user_id = "account-2"
+            throw ApiError.NotFoundError
+        }
+        assertNull(probe.locked("account-1"))
+        assertNull(probe.locked("account-1"))
+        user_id = "account-1"
+        coEvery { mail_api.get_message(any()) } answers {
+            identity = "other identity"
+            throw ApiError.NotFoundError
+        }
+        assertNull(probe.locked("account-1"))
+        message(envelope(row_key))
+        assertEquals(false, probe.locked("account-1"))
     }
 
     @Test
@@ -233,46 +306,37 @@ class ImportedAttachmentStatusTest {
     }
 
     @Test
-    fun a_stored_count_from_an_older_version_is_retired_until_it_is_taken_again() {
+    fun a_stored_count_from_an_older_version_shows_until_it_is_taken_again() {
         val values = mutableMapOf<String, Int>("aster_locked_sent_mail_account-1" to 4)
-        val store = LockedSentMailStore(context_with(values))
+        val store = LockedSentMailStore(int_prefs_context(values))
 
-        assertEquals(0, store.read("account-1"))
+        assertEquals(4, store.read("account-1"))
         assertTrue(store.needs_recount("account-1"))
         store.write("account-1", 2)
         assertEquals(2, store.read("account-1"))
         assertFalse(store.needs_recount("account-1"))
-        assertFalse(values.containsKey("aster_locked_sent_mail_account-1"))
+        store.write("account-1", 0)
+        assertEquals(0, store.read("account-1"))
+        assertTrue(values.isEmpty())
     }
+}
 
-    @Test
-    fun a_stored_count_from_an_older_version_can_be_kept() {
-        val values = mutableMapOf<String, Int>("aster_locked_sent_mail_account-1" to 4)
-        val store = LockedSentMailStore(context_with(values))
-
-        store.keep_retired("account-1")
-
-        assertEquals(4, store.read("account-1"))
-        assertFalse(store.needs_recount("account-1"))
+internal fun int_prefs_context(values: MutableMap<String, Int>): Context {
+    val editor = mockk<SharedPreferences.Editor>(relaxed = true)
+    every { editor.putInt(any(), any()) } answers {
+        values[firstArg()] = secondArg()
+        editor
     }
-
-    private fun context_with(values: MutableMap<String, Int>): Context {
-        val editor = mockk<SharedPreferences.Editor>(relaxed = true)
-        every { editor.putInt(any(), any()) } answers {
-            values[firstArg()] = secondArg()
-            editor
-        }
-        every { editor.remove(any()) } answers {
-            values.remove(firstArg<String>())
-            editor
-        }
-        val prefs = mockk<SharedPreferences>()
-        every { prefs.edit() } returns editor
-        every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
-        every { prefs.getInt(any(), any()) } answers { values[firstArg<String>()] ?: secondArg() }
-        val context = mockk<Context>()
-        every { context.applicationContext } returns context
-        every { context.getSharedPreferences(any(), any()) } returns prefs
-        return context
+    every { editor.remove(any()) } answers {
+        values.remove(firstArg<String>())
+        editor
     }
+    val prefs = mockk<SharedPreferences>()
+    every { prefs.edit() } returns editor
+    every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
+    every { prefs.getInt(any(), any()) } answers { values[firstArg<String>()] ?: secondArg() }
+    val context = mockk<Context>()
+    every { context.applicationContext } returns context
+    every { context.getSharedPreferences(any(), any()) } returns prefs
+    return context
 }

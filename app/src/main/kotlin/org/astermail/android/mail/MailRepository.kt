@@ -6823,7 +6823,7 @@ class MailRepository @Inject constructor(
     ): ImportedRowKey = withContext(Dispatchers.IO) {
         if (row.mail_item_id.isBlank()) return@withContext ImportedRowKey.MISSING
         val known = InboundAttachmentKeyStore.entry(row.mail_item_id, row.seq_num)
-        if (known != null && (known.sealed || key_opens_row(row, known.key))) {
+        if (known != null && key_opens_row(row, known.key)) {
             return@withContext ImportedRowKey.CARRIED
         }
         val item = try {
@@ -6858,11 +6858,8 @@ class MailRepository @Inject constructor(
         )
         if (refresh_keys && needs_refresh && heal_envelope_keys()) envelope = open()
         val key = envelope_attachment_key(envelope_json, row.seq_num)
-        when {
-            envelope == null || key == null -> ImportedRowKey.MISSING
-            !envelope.is_unauthenticated || key_opens_row(row, key) -> ImportedRowKey.CARRIED
-            else -> ImportedRowKey.MISSING
-        }
+        val opens = envelope != null && key != null && key_opens_row(row, key)
+        if (opens) ImportedRowKey.CARRIED else ImportedRowKey.MISSING
     }
 
     private fun key_opens_row(row: org.astermail.android.api.mail.AttachmentMetaItem, key: String): Boolean {

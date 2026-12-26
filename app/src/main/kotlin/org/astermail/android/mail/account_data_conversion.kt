@@ -192,10 +192,7 @@ class AccountDataConversion internal constructor(
     private suspend fun run_locked(account_id: String): AccountDataConversionSummary? {
         val capabilities = keys_api.get_account_key_capabilities()
         val status = if (capabilities.data_conversion) keys_api.get_account_data_conversion() else null
-        if (status == null) {
-            locked_counts.keep_retired(account_id)
-            return null
-        }
+        if (status == null) return null
         val keys = capture_keys(account_id) ?: return null
         try {
             if (status.preferences_done_at == null) convert_preferences(keys, capabilities.format_writes)
@@ -209,7 +206,7 @@ class AccountDataConversion internal constructor(
             val scanned_recently = now_ms() - scan_store.read_last_scan(account_id) < RESCAN_INTERVAL_MS
             if (scanned_recently && !locked_counts.needs_recount(account_id)) return null
             val (summary, complete) = convert_sent_mail(status, keys)
-            if (!complete) return summary
+            if (!complete || !keys_still_current(keys)) return summary
             scan_store.write_last_scan(account_id, now_ms())
             write_locked_count(account_id, summary)
             if (summary.failed == 0 && summary.unreadable == 0) {
@@ -222,8 +219,7 @@ class AccountDataConversion internal constructor(
     }
 
     private fun write_locked_count(account_id: String, summary: AccountDataConversionSummary) {
-        val earlier = if (summary.unchecked > 0) locked_counts.read(account_id) else 0
-        locked_counts.write(account_id, maxOf(earlier, summary.unreadable))
+        locked_counts.record(account_id, summary.unreadable, complete = summary.unchecked == 0)
     }
 
     suspend fun recover_sent_mail_with_password(
@@ -253,7 +249,7 @@ class AccountDataConversion internal constructor(
         )
         try {
             val (summary, complete) = convert_sent_mail(status, keys)
-            if (!complete) return summary
+            if (!complete || !keys_still_current(keys)) return summary
             write_locked_count(account_id, summary)
             if (summary.failed == 0 && summary.unreadable == 0) {
                 keys_api.report_account_data_conversion(ConversionProgressRequest(sent_mail_done = true))
@@ -555,6 +551,7 @@ class AccountDataConversion internal constructor(
             null
         }
         if (attachments == null) {
+            counts.unchecked += 1
             counts.tally(ConversionItemOutcome.FAILED)
             return 0
         }

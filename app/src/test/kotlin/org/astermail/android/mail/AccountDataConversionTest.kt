@@ -111,13 +111,16 @@ class AccountDataConversionTest {
     private val scans = mutableMapOf<String, Long>()
 
     private var row_key = ImportedRowKey.MISSING
+    private var row_key_hook: () -> Unit = {}
     private val imported_access = object : ImportedAttachmentAccess {
         override fun opens_row(row: AttachmentMetaItem): Boolean = false
-        override suspend fun message_key(row: AttachmentMetaItem, refresh_keys: Boolean): ImportedRowKey = row_key
+        override suspend fun message_key(row: AttachmentMetaItem, refresh_keys: Boolean): ImportedRowKey {
+            row_key_hook()
+            return row_key
+        }
     }
     private val counts = mutableMapOf<String, Int>()
     private var recount = false
-    private var kept_retired = 0
     private val locked_counts = object : LockedSentMailCounts {
         override fun read(account_id: String): Int = counts[account_id] ?: 0
         override fun write(account_id: String, count: Int) {
@@ -125,9 +128,6 @@ class AccountDataConversionTest {
             recount = false
         }
         override fun needs_recount(account_id: String): Boolean = recount
-        override fun keep_retired(account_id: String) {
-            kept_retired++
-        }
     }
 
     private val scan_store = object : AccountDataConversionScanStore {
@@ -206,16 +206,18 @@ class AccountDataConversionTest {
             preferences_save_result
         }
 
-        conversion = AccountDataConversion(
-            mail_api,
-            keys_api,
-            preferences_api,
-            session_key_store,
-            scan_store,
-            locked_counts,
-            imported_access,
-        ) { clock }
+        conversion = conversion_with(locked_counts)
     }
+
+    private fun conversion_with(counts: LockedSentMailCounts) = AccountDataConversion(
+        mail_api,
+        keys_api,
+        preferences_api,
+        session_key_store,
+        scan_store,
+        counts,
+        imported_access,
+    ) { clock }
 
     @After
     fun teardown() {
@@ -558,12 +560,53 @@ class AccountDataConversionTest {
     }
 
     @Test
-    fun a_count_from_an_older_version_is_kept_when_it_cannot_be_taken_again() = runBlocking {
+    fun a_count_from_an_older_version_stays_when_no_recount_is_possible() = runBlocking {
+        val store = LockedSentMailStore(int_prefs_context(mutableMapOf("aster_locked_sent_mail_account-1" to 4)))
         status = null
-        recount = true
 
-        assertNull(conversion.run("account-1"))
-        assertEquals(1, kept_retired)
+        assertNull(conversion_with(store).run("account-1"))
+        assertEquals(4, store.read("account-1"))
+        assertTrue(store.needs_recount("account-1"))
+    }
+
+    @Test
+    fun a_count_from_an_older_version_stays_until_a_full_recount() = runBlocking {
+        val store = LockedSentMailStore(int_prefs_context(mutableMapOf("aster_locked_sent_mail_account-1" to 4)))
+        val recounting = conversion_with(store)
+
+        status = status_of(remaining_attachments = 1)
+        row_key = ImportedRowKey.UNKNOWN
+        imported_pages = unopened_imported_page()
+        assertEquals(1, recounting.run("account-1")?.unchecked)
+        assertEquals(4, store.read("account-1"))
+
+        clock += interval
+        row_key = ImportedRowKey.CARRIED
+        imported_cursors.clear()
+        assertEquals(0, recounting.run("account-1")?.unchecked)
+        assertEquals(0, store.read("account-1"))
+        assertFalse(store.needs_recount("account-1"))
+    }
+
+    @Test
+    fun a_sent_item_whose_attachments_cannot_be_listed_keeps_the_earlier_count() = runBlocking {
+        status = status_of(remaining_attachments = 1)
+        pages = mutableListOf(page(MailItem(id = "sent-1", has_attachments = true)))
+        counts["account-1"] = 2
+
+        assertEquals(1, conversion.run("account-1")!!.failed)
+        assertEquals(2, counts["account-1"])
+    }
+
+    @Test
+    fun a_count_taken_while_the_account_changed_is_not_stored() = runBlocking {
+        status = status_of(remaining_attachments = 1)
+        imported_pages = unopened_imported_page()
+        row_key_hook = { user_id = "account-2" }
+
+        conversion.run("account-1")
+
+        assertNull(counts["account-1"])
     }
 
     @Test

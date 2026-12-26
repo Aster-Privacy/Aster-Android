@@ -148,7 +148,9 @@ class ChangePasswordViewModel @Inject constructor(
                 },
             )
             result.onSuccess { summary ->
-                session_key_store.get_user_id()?.let { locked_sent_mail_store.write(it, summary.locked_after_reseal()) }
+                session_key_store.get_user_id()?.let {
+                    locked_sent_mail_store.record(it, summary.locked_after_reseal(), summary.is_complete)
+                }
                 val notice = when {
                     summary.failed > 0 -> context.getString(R.string.password_change_background_reencrypt_failed)
                     summary.unreadable > 0 -> context.resources.getQuantityString(

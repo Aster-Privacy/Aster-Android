@@ -44,7 +44,11 @@ interface LockedSentMailCounts {
     fun read(account_id: String): Int
     fun write(account_id: String, count: Int)
     fun needs_recount(account_id: String): Boolean = false
-    fun keep_retired(account_id: String) = Unit
+
+    fun record(account_id: String, count: Int, complete: Boolean) {
+        val earlier = if (complete) 0 else read(account_id)
+        write(account_id, maxOf(earlier, count))
+    }
 }
 
 object NoLockedSentMailCounts : LockedSentMailCounts {
@@ -62,17 +66,12 @@ class LockedSentMailStore @Inject constructor(
 
     override fun read(account_id: String): Int {
         if (account_id.isEmpty()) return 0
-        return stored(KEY_PREFIX + account_id)
+        return maxOf(stored(KEY_PREFIX + account_id), stored(RETIRED_KEY_PREFIX + account_id))
     }
 
     override fun needs_recount(account_id: String): Boolean =
         account_id.isNotEmpty() &&
             runCatching { prefs.contains(RETIRED_KEY_PREFIX + account_id) }.getOrDefault(false)
-
-    override fun keep_retired(account_id: String) {
-        if (!needs_recount(account_id)) return
-        write(account_id, maxOf(read(account_id), stored(RETIRED_KEY_PREFIX + account_id)))
-    }
 
     private fun stored(key: String): Int =
         runCatching { prefs.getInt(key, 0) }.getOrDefault(0).coerceAtLeast(0)
@@ -207,7 +206,8 @@ class ImportedAttachmentLockProbe @Inject constructor(
         return lock.withLock {
             val now = System.currentTimeMillis()
             results[account_id]?.takeIf { now - it.second < PROBE_TTL_MS }?.first ?: run {
-                if (session_key_store.get_identity_key().isNullOrEmpty()) return@withLock null
+                val identity_key = session_key_store.get_identity_key()
+                if (identity_key.isNullOrEmpty() || session_key_store.get_user_id() != account_id) return@withLock null
                 val passphrase = session_key_store.get_passphrase()
                 if (passphrase == null || passphrase.isEmpty()) return@withLock null
                 val locked = try {
@@ -219,6 +219,9 @@ class ImportedAttachmentLockProbe @Inject constructor(
                 } finally {
                     passphrase.fill(0)
                 }
+                val still_current = session_key_store.get_identity_key() == identity_key &&
+                    session_key_store.get_user_id() == account_id
+                if (!still_current) return@withLock null
                 if (locked != null) results[account_id] = locked to now
                 locked
             }
@@ -485,7 +488,7 @@ class LockedDataService internal constructor(
                 return (converted.converted + imported.rewritten) to (converted.failed > 0 || imported.failed > 0)
             }
             val summary = reseal_sent_mail(old, current)
-            locked_counts.write(account_id, summary.locked_after_reseal())
+            locked_counts.record(account_id, summary.locked_after_reseal(), summary.is_complete)
             return summary.rewritten to (summary.failed > 0)
         } finally {
             old.fill(0)

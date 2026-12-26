@@ -49,6 +49,8 @@ data class SentMailResealSummary(
     val failed: Int = 0,
     val locked_attachments: Int = 0,
 ) {
+    val is_complete: Boolean get() = failed == 0
+
     fun locked_after_reseal(): Int = unreadable + locked_attachments
 }
 
@@ -467,17 +469,22 @@ suspend fun <T> any_imported_row_locked(
         } catch (_: Throwable) {
             return null
         }
-        for (row in page.rows.take(max_rows - checked)) {
+        val next = page.next_cursor
+        val has_next_page = !next.isNullOrEmpty() && next != after && page.rows.isNotEmpty()
+        val rows = page.rows.take(max_rows - checked)
+        for ((index, row) in rows.withIndex()) {
             when (is_locked(row)) {
                 true -> return true
                 null -> unknown = true
                 false -> Unit
             }
-            if (stop()) return if (unknown) null else false
+            if (stop()) {
+                val has_more = index < page.rows.lastIndex || has_next_page
+                return if (unknown || has_more) null else false
+            }
         }
         checked += page.rows.size
-        val next = page.next_cursor
-        if (next.isNullOrEmpty() || next == after || page.rows.isEmpty()) break
+        if (!has_next_page) break
         after = next
     }
     return if (unknown) null else false

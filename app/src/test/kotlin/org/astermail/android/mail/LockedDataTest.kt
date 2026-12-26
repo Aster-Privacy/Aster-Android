@@ -246,6 +246,20 @@ class LockedDataTest {
     }
 
     @Test
+    fun a_reseal_that_could_not_check_everything_keeps_the_earlier_count() = runTest {
+        val counts = MemoryCounts(mapOf("acct" to 3))
+        suspend fun recover(reseal: SentMailResealSummary) =
+            service(counts = counts, reseal = reseal).recover_locked_data("acct", "old pass")
+
+        recover(SentMailResealSummary(checked = 2, unreadable = 1, failed = 1))
+        assertEquals(3, counts.read("acct"))
+        recover(SentMailResealSummary(checked = 6, unreadable = 5, failed = 1))
+        assertEquals(5, counts.read("acct"))
+        recover(SentMailResealSummary(checked = 6))
+        assertEquals(0, counts.read("acct"))
+    }
+
+    @Test
     fun a_missing_session_passphrase_is_a_failure() = runTest {
         val calls = Calls()
 
