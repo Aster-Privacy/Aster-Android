@@ -261,6 +261,7 @@ class RatchetDecryptor @Inject constructor(
         sender_unauthenticated: Boolean = false,
         delivery_identity: String? = null,
     ) {
+        val uncommitted = RatchetKeyCommitment.is_missing_when_required(recipient)
         val replayed = delivery_identity != null &&
             judge_delivery(recipient, message_id, sender_email, binding.conversation_id, record = true).let {
                 it == DeliveryVerdict.REPEAT || it == DeliveryVerdict.FAILED
@@ -304,7 +305,7 @@ class RatchetDecryptor @Inject constructor(
             message_id,
             escrowed.plaintext,
             sender_unauthenticated = sender_unauthenticated || replayed,
-            unconfirmed_sender = escrowed.unconfirmed_sender || dropped_at_cap || replayed,
+            unconfirmed_sender = escrowed.unconfirmed_sender || dropped_at_cap || replayed || uncommitted,
             binding = binding,
             downgraded = escrowed.flagged || floor == AccountBoundFloorVerdict.AFTER_FLOOR,
             floor_pending = floor == AccountBoundFloorVerdict.UNKNOWN,
@@ -324,6 +325,10 @@ class RatchetDecryptor @Inject constructor(
     ) {
         sweep_account_unbound_openings()
         if (message_id.isNullOrBlank()) return
+        if (opened_without_required_commitment(body, our_addresses, sender_email)) {
+            runCatching { plaintext_cache.mark_unconfirmed(message_id) }
+            return
+        }
         if (!plaintext_cache.is_sender_unconfirmed(message_id)) return
         if (plaintext_cache.is_sender_unauthenticated(message_id)) return
         if (plaintext_cache.is_downgraded(message_id)) return
@@ -350,6 +355,26 @@ class RatchetDecryptor @Inject constructor(
         val continuity = sender_continuity(conversation_id, sender_email, bound_key, session_bound = true, address)
         if (continuity != SenderIdentityContinuity.KNOWN) return
         runCatching { plaintext_cache.confirm_sender(message_id) }
+    }
+
+    private fun opened_without_required_commitment(
+        body: String,
+        our_addresses: List<String>,
+        sender_email: String,
+    ): Boolean {
+        if (!DoubleRatchet.require_key_commitment) return false
+        val envelope = parse_envelope(body) ?: return false
+        return attempted_entries(envelope, our_addresses, sender_email).any { (_, recipient) ->
+            RatchetKeyCommitment.is_missing_when_required(recipient)
+        }
+    }
+
+    private suspend fun refuses_uncommitted(sender_email: String, identity_keys: List<String>): Boolean {
+        val email = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
+        if (!email.contains('@')) return false
+        val username = recipient_lookup_username(email).ifEmpty { return false }
+        val entries = sender_keys.published_history(username, email) ?: return false
+        return identity_keys.any { RatchetKeyCommitment.is_dated_from_requirement(it, entries) }
     }
 
     fun schedule_escrow_upgrade(
@@ -581,7 +606,17 @@ class RatchetDecryptor @Inject constructor(
             if (state != null && is_fresh_bootstrap && !replayed_bootstrap) {
                 state = null
             }
-            var archived_opening = if (state == null) open_archived(archived, loaded_state, recipient) else null
+            val uncommitted = RatchetKeyCommitment.is_missing_when_required(recipient)
+            val refused_uncommitted = uncommitted && if (received_at_us != null) {
+                received_at_us >= RatchetKeyCommitment.required_from_us
+            } else {
+                refuses_uncommitted(sender_email, listOfNotNull(envelope.sender_identity_key, established_identity_key))
+            }
+            var archived_opening = if (state == null && !refused_uncommitted) {
+                open_archived(archived, loaded_state, recipient)
+            } else {
+                null
+            }
             if (state == null && archived_opening == null) {
                 val from_server = syncer.fetch_from_server(conversation_id)
                 if (from_server != null) {
@@ -594,7 +629,7 @@ class RatchetDecryptor @Inject constructor(
             var chained = false
             var bootstrap_claim: BootstrapClaim? = null
 
-            if (state != null) {
+            if (state != null && !refused_uncommitted) {
                 try {
                     plaintext = DoubleRatchet.decrypt(state!!, recipient)
                     chained = true
@@ -604,7 +639,7 @@ class RatchetDecryptor @Inject constructor(
                     decrypt_error = e
                 }
             }
-            if (plaintext == null && archived_opening == null) {
+            if (plaintext == null && archived_opening == null && !refused_uncommitted) {
                 archived_opening = open_archived(archived, loaded_state, recipient)
             }
             if (archived_opening != null) {
@@ -615,7 +650,8 @@ class RatchetDecryptor @Inject constructor(
             }
 
             val forced = forced_recovery_active()
-            if (plaintext == null && (decrypt_error != null || forced) && state_loaded_locally && !is_fresh_bootstrap) {
+            val may_refresh = state_loaded_locally && !is_fresh_bootstrap && !refused_uncommitted
+            if (plaintext == null && (decrypt_error != null || forced) && may_refresh) {
                 val refreshed = try {
                     syncer.fetch_from_server(conversation_id)?.let { RatchetStateMerge.pending_copy(it, archived) }
                 } catch (c: kotlinx.coroutines.CancellationException) {
@@ -651,7 +687,7 @@ class RatchetDecryptor @Inject constructor(
             val unverified_sender = plaintext == null && claims_account_bound && verified_sender_fingerprint == null
             val below_minimum = plaintext == null && can_bootstrap &&
                 MinimumHandshake.refuses_opening(recipient.x3dh_v, received_at_us)
-            if (plaintext == null && can_bootstrap && !unverified_sender && !below_minimum) {
+            if (plaintext == null && can_bootstrap && !unverified_sender && !below_minimum && !refused_uncommitted) {
                 val tried = mutableSetOf<String>()
                 val account_binding = verified_sender_fingerprint?.let { account_binding_for(it, matched_address) }
                 var recovered = decrypt_with_key_sets(
@@ -780,7 +816,7 @@ class RatchetDecryptor @Inject constructor(
                 }
                 val copy_below_minimum = can_bootstrap &&
                     MinimumHandshake.refuses_recovery_copy(recipient.header.v, received_at_us)
-                if (below_minimum || copy_below_minimum) {
+                if (below_minimum || copy_below_minimum || refused_uncommitted) {
                     decrypt_error?.let { throw it }
                     return@with_lock null
                 }
@@ -870,7 +906,8 @@ class RatchetDecryptor @Inject constructor(
                         message_id,
                         final_recovery.plaintext,
                         sender_unauthenticated = lane_replayed || !lane_trusted,
-                        unconfirmed_sender = lane_replayed || lane_undecided || lane_floor == AccountBoundFloorVerdict.UNKNOWN || lane_dropped_at_cap,
+                        unconfirmed_sender = uncommitted || lane_replayed || lane_undecided ||
+                            lane_floor == AccountBoundFloorVerdict.UNKNOWN || lane_dropped_at_cap,
                         binding = binding,
                         downgraded = lane_floor == AccountBoundFloorVerdict.AFTER_FLOOR,
                         floor_pending = lane_floor == AccountBoundFloorVerdict.UNKNOWN,
@@ -975,7 +1012,8 @@ class RatchetDecryptor @Inject constructor(
                 continuity == SenderIdentityContinuity.KNOWN ||
                     (continuity == SenderIdentityContinuity.NEW && directory_confirmed)
                 )
-            val unconfirmed_sender = continuity != SenderIdentityContinuity.KNOWN ||
+            val unconfirmed_sender = uncommitted ||
+                continuity != SenderIdentityContinuity.KNOWN ||
                 lane_repeat ||
                 floor_verdict != AccountBoundFloorVerdict.CLEAN ||
                 bootstrap_unconfirmed ||

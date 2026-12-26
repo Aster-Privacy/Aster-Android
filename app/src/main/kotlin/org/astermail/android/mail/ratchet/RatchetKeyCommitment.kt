@@ -23,6 +23,7 @@ package org.astermail.android.mail.ratchet
 
 import java.security.MessageDigest
 import java.util.Base64
+import org.astermail.android.api.ratchet.RatchetIdentityHistoryEntry
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 
 object RatchetKeyCommitment {
@@ -30,6 +31,15 @@ object RatchetKeyCommitment {
     private const val commitment_length = 32
     private const val encoded_max_length = 48
     const val mismatch_error = "ratchet key commitment mismatch"
+    const val required_from_us = 1_799_971_200_000_000L
+
+    fun is_missing_when_required(recipient: RatchetRecipientData): Boolean =
+        DoubleRatchet.require_key_commitment && recipient.kc == null
+
+    fun is_dated_from_requirement(identity_key: String, entries: List<RatchetIdentityHistoryEntry>): Boolean {
+        val first_published = SenderKeyRetirement.first_published_at_us(identity_key, entries) ?: return false
+        return first_published >= required_from_us
+    }
 
     fun derive(message_key: ByteArray): ByteArray =
         RatchetCrypto.hkdf_sha256(message_key, ByteArray(32), label, commitment_length)
