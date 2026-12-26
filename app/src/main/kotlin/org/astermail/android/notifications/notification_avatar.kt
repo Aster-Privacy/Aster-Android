@@ -87,6 +87,7 @@ import org.astermail.android.ui.mail.sender_logo_disk_key
 import org.astermail.android.ui.mail.sender_logo_padding_ratio
 import org.astermail.android.ui.mail.sender_logo_plate
 import org.astermail.android.ui.mail.note_favicon_hit
+import org.astermail.android.ui.mail.definitive_favicon_miss_ttl_ms
 import org.astermail.android.ui.mail.note_favicon_definitive_miss
 import org.astermail.android.ui.mail.read_skeleton_geometry
 import java.text.BreakIterator
@@ -404,7 +405,9 @@ internal fun record_notification_logo_miss(
     misses: NotificationLogoMisses,
     root_domain: String,
     error: Throwable?,
-    shared_definitive_miss: (String) -> Unit = ::note_favicon_definitive_miss,
+    shared_definitive_miss: (String) -> Unit = {
+        note_favicon_definitive_miss(it, definitive_favicon_miss_ttl_ms(error))
+    },
 ) {
     when {
         is_definitive_favicon_miss(error) -> {

@@ -93,8 +93,9 @@ class NotificationAvatarGuardTest {
         trust_context_ready = ready,
     )
 
-    private fun http_error(code: Int) = coil.network.HttpException(
+    private fun http_error(code: Int, cache_control: String? = null) = coil.network.HttpException(
         Response.Builder()
+            .apply { if (cache_control != null) header("Cache-Control", cache_control) }
             .request(Request.Builder().url("https://example.invalid/").build())
             .protocol(Protocol.HTTP_1_1)
             .code(code)
@@ -211,6 +212,16 @@ class NotificationAvatarGuardTest {
         for (domain in listOf("timeout.example", "rejected.example", "busy.example", "gone404.example")) {
             assertTrue(domain, misses.is_blocked(domain))
         }
+    }
+
+    @Test
+    fun a_missing_logo_is_remembered_only_as_long_as_the_server_says() {
+        fun ttl(cache_control: String?) =
+            org.astermail.android.ui.mail.definitive_favicon_miss_ttl_ms(http_error(404, cache_control))
+        assertEquals(90_000L, ttl("private, max-age=90"))
+        assertEquals(60_000L, ttl("private, max-age=5"))
+        assertEquals(1_800_000L, ttl("private, max-age=86400"))
+        assertEquals(1_800_000L, ttl(null))
     }
 
     @Test
