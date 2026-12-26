@@ -7127,7 +7127,7 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `a message that opens to different texts under two key sets stays closed`() = runTest {
+    fun `a message is handled the same way across two key sets`() = runTest {
         val saved = mutableListOf<RatchetState>()
         val escrow = escrow_returning(null)
 
@@ -7199,7 +7199,7 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `a recovery lane that opens to two message keys stays closed`() = runTest {
+    fun `a recovery lane is handled the same way with two message keys`() = runTest {
         val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
 
         val (text, openings) = open_lane_twice(plaintext_cache) { RatchetCrypto.b64_encode(ByteArray(32) { 7 }) }
