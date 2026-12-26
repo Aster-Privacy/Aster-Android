@@ -8257,7 +8257,7 @@ class MailRepository @Inject constructor(
 
         val pgp_source_bytes = HashMap<String, ByteArray>()
         val pgp_fields = resolve_pgp_body_fields(
-            PgpBodyFields(body_text, body_html, envelope.pgp_encrypted, envelope.pgp_signature),
+            PgpBodyFields(body_text, body_html, envelope.pgp_encrypted, envelope.pgp_signature, sender_email = envelope.from_email),
         ) { armored ->
             val sender_key = sender_verification_key(envelope.from_email)
             val settled = settle_sender_signature(
@@ -8273,6 +8273,7 @@ class MailRepository @Inject constructor(
         }
         val text_signature = pgp_fields.text_signature
         if (pgp_fields.body_text != body_text) {
+            DecryptedMimeAttachments.set_signed_parts_only(message_id, pgp_fields.signed_mime)
             DecryptedMimeAttachments.keep_from_plaintext(
                 message_id,
                 pgp_fields.body_text,

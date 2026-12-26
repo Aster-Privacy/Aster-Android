@@ -613,6 +613,11 @@ internal fun inline_image_candidates(
     thread: List<MessageAttachment>,
     sealed: Boolean,
 ): List<MessageAttachment> {
+    if (org.astermail.android.mail.DecryptedMimeAttachments.uses_signed_parts_only(message_id)) {
+        return own.filter {
+            org.astermail.android.mail.DecryptedMimeAttachments.is_local(it.id) && is_listed_inline_part(message_id, it)
+        }
+    }
     if (sealed) return (own + thread).filter { is_listed_inline_part(message_id, it) }
     return (own + thread).filter { att -> att.mail_item_id.let { it == null || is_listed_inline_part(it, att) } }
 }
@@ -4421,7 +4426,9 @@ internal fun expanded_message(
                 val sealed = org.astermail.android.mail.InboundAttachmentKeyStore.is_sealed(msg.id)
                 sealed to inline_image_sources(html_now, msg.id, msg.attachments, thread_attachments, sealed)
             }
-            if (sealed_now || !keeps_inline_images(value, resolved, inline_images_html[0] == html_now)) value = resolved
+            val replaces_shown = sealed_now ||
+                org.astermail.android.mail.DecryptedMimeAttachments.uses_signed_parts_only(msg.id)
+            if (replaces_shown || !keeps_inline_images(value, resolved, inline_images_html[0] == html_now)) value = resolved
             inline_images_html[0] = html_now
             inline_images_memo.put(msg.id, html_now, value, sealed_now)
         }
