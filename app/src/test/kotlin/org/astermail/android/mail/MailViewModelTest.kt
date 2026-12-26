@@ -2626,6 +2626,30 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `rows that failed to open are fetched again when the keys change`() = runTest {
+        val readiness = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        every { repository.has_identity_key() } returns true
+        every { repository.key_readiness_events() } returns readiness
+        val good = fake_inbox_page(2)
+        val broken = good.copy(items = listOf(good.items[0].copy(is_undecryptable = true), good.items[1]))
+        var full_fetches = 0
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = false) } returns
+            Result.success(broken)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = isNull()) } answers {
+            Result.success(if (full_fetches++ == 0) broken else good)
+        }
+        val target = key_watching_vm(kotlinx.coroutines.flow.MutableStateFlow(0L))
+        target.load_inbox(force = true)
+        advanceUntilIdle()
+        assertTrue(target.inbox_state.value.items.first().is_undecryptable)
+
+        readiness.value = 1L
+        advanceUntilIdle()
+
+        assertFalse(target.inbox_state.value.items.first().is_undecryptable)
+    }
+
+    @Test
     fun `a new view model restores the saved conversation grouping before opening mail`() = runTest {
         every { folder_cache_store.layout_signature() } returns
             folder_cache_layout_signature(grouping = false, list_order = null, custom_categories = 0)

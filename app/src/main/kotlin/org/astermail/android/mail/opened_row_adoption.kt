@@ -33,9 +33,9 @@ fun inbox_row_is_settled(item: InboxItem): Boolean =
 
 fun adopt_opened_row(items: List<InboxItem>, opened: InboxItem): List<InboxItem> {
     if (!inbox_row_is_settled(opened)) return items
-    if (items.none { it.id == opened.id && inbox_row_needs_repair(it) }) return items
+    if (items.none { it.id == opened.id && !inbox_row_is_settled(it) }) return items
     return items.map { row ->
-        if (row.id != opened.id || !inbox_row_needs_repair(row)) {
+        if (row.id != opened.id || inbox_row_is_settled(row)) {
             row
         } else {
             opened.copy(

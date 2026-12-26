@@ -495,11 +495,14 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_passphrase(bytes: ByteArray) {
         synchronized(lock) {
+            var changed = false
             fields {
+                changed = passphrase?.contentEquals(bytes) != true
                 passphrase?.let { it.fill(0) }
                 passphrase = bytes.copyOf()
             }
             prefs?.edit()?.putString(key_passphrase, encode_b64(bytes))?.commit()
+            if (changed) key_material_count.value = key_material_count.value + 1
         }
     }
 
@@ -894,8 +897,10 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_previous_keys(keys: List<String>) {
         synchronized(lock) {
+            var changed = false
             fields {
-                if (previous_keys != keys) drop_account_write_keks_locked()
+                changed = previous_keys != keys
+                if (changed) drop_account_write_keks_locked()
                 previous_keys = keys.toList()
             }
             val json_arr = org.json.JSONArray()
@@ -903,6 +908,7 @@ class SessionKeyStore(context: Context? = null) {
             prefs?.edit()
                 ?.putString(key_previous_keys, json_arr.toString())
                 ?.commit()
+            if (changed) key_material_count.value = key_material_count.value + 1
         }
     }
 

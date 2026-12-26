@@ -972,6 +972,7 @@ class MailViewModel @Inject constructor(
         search_index_manager.add_read_overlay(index_read_overlay)
         prime_folder_cache(_inbox_state.value.current_folder)
         watch_identity_key_arrival()
+        watch_key_changes_for_failed_rows()
         watch_folder_locks()
         watch_sent_conversations()
         viewModelScope.launch {
@@ -1071,6 +1072,8 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private var envelopes_wanted = false
+
     private fun watch_identity_key_arrival() {
         val events = runCatching { repository.identity_key_events() }.getOrNull() ?: return
         var had_key = runCatching { repository.has_identity_key() }.getOrDefault(true)
@@ -1081,6 +1084,23 @@ class MailViewModel @Inject constructor(
                     val arrived = has_key && !had_key
                     had_key = has_key
                     if (arrived) reload_after_key_arrival()
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+            }
+        }
+    }
+
+    private fun watch_key_changes_for_failed_rows() {
+        val events = runCatching { repository.key_readiness_events() }.getOrNull() ?: return
+        viewModelScope.launch {
+            try {
+                events.distinctUntilChanged().drop(1).collectLatest {
+                    delay(KEY_CHANGE_SETTLE_MS)
+                    if (_inbox_state.value.items.any { it.is_undecryptable || it.is_pgp_placeholder }) {
+                        envelopes_wanted = true
+                        reload_keeping_items(replace_items = false)
+                    }
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
@@ -2477,7 +2497,9 @@ class MailViewModel @Inject constructor(
         val load_gen = inbox_load_generation
         val refresh_gen = refresh_generation
         val read_filter = current_read_filter(folder)
-        val include_envelope = list_refresh_include_envelope(_inbox_state.value.items)
+        val include_envelope =
+            if (envelopes_wanted) null else list_refresh_include_envelope(_inbox_state.value.items)
+        envelopes_wanted = false
         silent_revalidate_job = viewModelScope.launch {
             val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
@@ -8736,9 +8758,10 @@ internal fun tab_scan_rows_gained(rows: List<InboxItem>, tab_filter: (InboxItem)
 internal const val NEW_ROW_FILL_BUDGET_MS = 4_000L
 internal const val PRELOAD_JOIN_WAIT_MS = 1_000L
 internal const val NOTIFICATION_SYNC_WAIT_MS = 10_000L
+internal const val KEY_CHANGE_SETTLE_MS = 300L
 
 internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
-    if (shown.any(::inbox_row_is_settled)) false else null
+    if (shown.any(::inbox_row_is_settled) && shown.none { it.is_pgp_placeholder }) false else null
 
 internal fun shown_list_needs_first_sync(
     list_loaded_at: Long,

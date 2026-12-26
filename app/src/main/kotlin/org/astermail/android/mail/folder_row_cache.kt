@@ -44,7 +44,11 @@ fun folder_cache_rows(
     val rows = ArrayList<FolderRowEntity>(minOf(items.size, limit))
     for (item in items) {
         if (rows.size >= limit) break
-        if (item.id.isBlank() || item.is_envelope_missing || item.is_decrypt_pending || !seen.add(item.id)) continue
+        if (item.id.isBlank() || item.is_envelope_missing || item.is_decrypt_pending || item.is_pgp_placeholder ||
+            !seen.add(item.id)
+        ) {
+            continue
+        }
         rows.add(
             FolderRowEntity(
                 folder = folder,
@@ -226,8 +230,8 @@ fun folder_cache_apply_overrides(
 }
 
 fun carry_decrypted_content(item: InboxItem, previous: InboxItem?): InboxItem {
-    if (!item.is_undecryptable && !item.is_envelope_missing) return item
-    if (previous == null || previous.is_undecryptable || previous.is_envelope_missing) return item
+    if (!lacks_content(item)) return item
+    if (previous == null || lacks_content(previous)) return item
     if (inbox_row_is_blank(previous)) return item
     return item.copy(
         sender_name = previous.sender_name,
@@ -245,11 +249,15 @@ fun carry_decrypted_content(item: InboxItem, previous: InboxItem?): InboxItem {
         is_undecryptable = false,
         is_decrypt_pending = false,
         is_envelope_missing = false,
+        is_pgp_placeholder = false,
     )
 }
 
+private fun lacks_content(item: InboxItem): Boolean =
+    item.is_undecryptable || item.is_envelope_missing || item.is_pgp_placeholder
+
 fun folder_cache_carry_decrypted(items: List<InboxItem>, previous: List<InboxItem>): List<InboxItem> {
-    if (previous.isEmpty() || items.none { it.is_undecryptable || it.is_envelope_missing }) return items
+    if (previous.isEmpty() || items.none(::lacks_content)) return items
     val previous_by_id = previous.associateBy { it.id }
     val carried = items.map { item ->
         val previous_row = previous_by_id[item.id]
@@ -280,6 +288,7 @@ private fun awaits_thread_content(item: InboxItem): Boolean =
 
 private fun can_lend_thread_content(row: InboxItem): Boolean =
     !row.is_undecryptable &&
+        !row.is_pgp_placeholder &&
         (!row.is_envelope_missing || row.is_thread_carried) &&
         row.sender_name.isNotBlank() &&
         row.subject.isNotBlank() &&

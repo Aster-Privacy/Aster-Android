@@ -122,6 +122,7 @@ internal fun random_b64(size: Int): String =
     java.util.Base64.getEncoder().encodeToString(ByteArray(size).also { SecureRandom().nextBytes(it) })
 
 internal fun pending_test_key_store(): SessionKeyStore {
+    android.util.Base64.decode("", android.util.Base64.DEFAULT)
     mockkStatic(android.util.Base64::class)
     every { android.util.Base64.decode(any<String>(), any()) } answers {
         java.util.Base64.getMimeDecoder().decode(firstArg<String>())
@@ -142,6 +143,7 @@ internal fun pending_test_key_store(): SessionKeyStore {
 internal fun build_repository(
     session_key_store: SessionKeyStore,
     mail_api: org.astermail.android.api.mail.MailApi = mockk(relaxed = true),
+    auth: AuthRepository = mockk(relaxed = true),
 ): MailRepository = MailRepository(
     mail_api = mail_api,
     send_api = mockk(relaxed = true),
@@ -158,5 +160,5 @@ internal fun build_repository(
     message_body_dao_provider = dagger.Lazy { mockk(relaxed = true) },
     thread_snapshot_dao_provider = dagger.Lazy { mockk(relaxed = true) },
     context = mockk(relaxed = true),
-    auth_repository = dagger.Lazy { mockk<AuthRepository>(relaxed = true) },
+    auth_repository = dagger.Lazy { auth },
 )

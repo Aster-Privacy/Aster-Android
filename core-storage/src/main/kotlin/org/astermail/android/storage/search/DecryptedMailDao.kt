@@ -113,6 +113,12 @@ interface DecryptedMailDao {
     suspend fun delete_blank_rows(): Int
 
     @Query(
+        "DELETE FROM decrypted_mail_cache WHERE " +
+            "TRIM(sender_email) = '' AND TRIM(sender_name) = '' AND subject IN (:subjects)",
+    )
+    suspend fun delete_placeholder_rows(subjects: List<String>): Int
+
+    @Query(
         "UPDATE decrypted_mail_cache SET tag_tokens = CASE " +
             "WHEN tag_tokens IS NULL OR TRIM(tag_tokens) = '' THEN :token " +
             "WHEN instr(',' || tag_tokens || ',', ',' || :token || ',') > 0 THEN tag_tokens " +

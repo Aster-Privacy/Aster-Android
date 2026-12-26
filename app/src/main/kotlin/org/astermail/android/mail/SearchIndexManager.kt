@@ -342,6 +342,7 @@ class SearchIndexManager @Inject constructor(
         if (is_building || _index_ready.value || _index_paused.value) return
         if (build_job?.isActive == true) return
         build_job = scope.launch {
+            purge_bundle_poisoned()
             if (has_fresh_full_build() && dao().count() > 0) {
                 if (!_index_ready.value) _index_ready.value = true
                 return@launch
@@ -782,10 +783,10 @@ class SearchIndexManager @Inject constructor(
 
     suspend fun get_warm_items(limit: Int): List<DecryptedMailEntity> {
         val protected_tokens = org.astermail.android.folders.folder_lock_store.protected_tokens()
+        purge_bundle_poisoned()
         val (rows, expired_ids) = split_expired_rows(dao().get_warm_window(limit), System.currentTimeMillis())
         scope.launch {
             if (expired_ids.isNotEmpty()) runCatching { remove_items(expired_ids) }
-            purge_bundle_poisoned()
             if (protected_tokens.isNotEmpty()) purge_folder_tokens(protected_tokens)
         }
         val visible = if (protected_tokens.isEmpty()) {
@@ -837,7 +838,12 @@ class SearchIndexManager @Inject constructor(
 
     private suspend fun purge_bundle_poisoned() {
         if (!poison_purge_pending.getAndSet(false)) return
-        val purged = runCatching { dao().clear_armored_previews() }.isSuccess and
+        val placeholders = runCatching { dao().delete_placeholder_rows(legacy_placeholder_subjects) }
+        if ((placeholders.getOrNull() ?: 0) > 0) {
+            runCatching { pause_prefs.edit().remove(KEY_LAST_FULL_BUILD).apply() }
+        }
+        val purged = placeholders.isSuccess and
+            runCatching { dao().clear_armored_previews() }.isSuccess and
             runCatching { dao().delete_bundle_poisoned() }.isSuccess and
             runCatching { dao().delete_blank_rows() }.isSuccess
         if (!purged) poison_purge_pending.set(true)
@@ -1780,6 +1786,6 @@ internal fun is_retryable_walk_error(error: Throwable): Boolean =
         error is ApiError.RateLimited
 
 internal fun is_index_poisoned(item: InboxItem): Boolean {
-    if (item.is_undecryptable || item.is_envelope_missing) return true
+    if (item.is_undecryptable || item.is_envelope_missing || item.is_pgp_placeholder) return true
     return item.sender_email.isBlank() && item.subject.isBlank() && item.preview.isBlank()
 }

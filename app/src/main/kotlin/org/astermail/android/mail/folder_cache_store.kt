@@ -133,7 +133,7 @@ class FolderCacheStore @Inject constructor(
         val owner = rows_owner() ?: return@withLock OwnedRows(null, emptyList())
         OwnedRows(
             owner,
-            runCatching { dao().rows_for_folder(folder, limit).map { it.to_inbox_item() } }.getOrDefault(emptyList()),
+            runCatching { dao().rows_for_folder(folder, limit).filterNot(::is_legacy_placeholder_row).map { it.to_inbox_item() } }.getOrDefault(emptyList()),
         )
     }
 
