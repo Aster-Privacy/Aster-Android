@@ -94,7 +94,7 @@ class RatchetStateStore @Inject constructor(
         if (kept.size != entries.size) write_archive(state.conversation_id, kept)
     }
 
-    private fun read_archive(conversation_id: String): List<ArchivedRatchetState> {
+    private suspend fun read_archive(conversation_id: String): List<ArchivedRatchetState> {
         val raw = prefs.getString(archive_key_for(conversation_id), null) ?: return emptyList()
         val oldest = System.currentTimeMillis() - max_archived_age_ms
         return try {
@@ -110,7 +110,7 @@ class RatchetStateStore @Inject constructor(
         }
     }
 
-    private fun write_archive(conversation_id: String, entries: List<ArchivedRatchetState>) {
+    private suspend fun write_archive(conversation_id: String, entries: List<ArchivedRatchetState>) {
         val key = archive_key_for(conversation_id)
         val editor = prefs.edit()
         if (entries.isEmpty()) editor.remove(key) else editor.putString(key, json.encodeToString(entries))
@@ -254,13 +254,15 @@ class RatchetStateStore @Inject constructor(
         }
     }
 
-    private fun scope() = account_prefix(requireNotNull(session_key_store.get_user_id()))
+    fun current_owner(): String? = session_key_store.get_user_id()
 
-    private fun key_for(conversation_id: String): String = scope() + "ratchet_state_$conversation_id"
+    private suspend fun scope() = account_prefix(requireNotNull(session_state_owner(current_owner())))
 
-    private fun archive_key_for(conversation_id: String): String = scope() + "ratchet_archive_$conversation_id"
+    private suspend fun key_for(conversation_id: String): String = scope() + "ratchet_state_$conversation_id"
 
-    private fun floor_key_for(conversation_id: String): String = scope() + "ratchet_sync_floor_$conversation_id"
+    private suspend fun archive_key_for(conversation_id: String): String = scope() + "ratchet_archive_$conversation_id"
+
+    private suspend fun floor_key_for(conversation_id: String): String = scope() + "ratchet_sync_floor_$conversation_id"
 
     companion object {
         const val prefs_name = "aster_ratchet_state_v1"

@@ -28,7 +28,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import org.astermail.android.auth.same_account
 
 class SavedCopyOwner(
-    private val user_id: String,
+    val user_id: String,
     private val current_owner: () -> String?,
 ) : AbstractCoroutineContextElement(SavedCopyOwner) {
     companion object Key : CoroutineContext.Key<SavedCopyOwner>
@@ -46,3 +46,17 @@ internal fun capture_saved_copy_owner(source: PublishOwnerSource): CoroutineCont
 
 internal suspend fun saved_copy_owner_holds(): Boolean =
     currentCoroutineContext()[SavedCopyOwner]?.holds() ?: true
+
+internal suspend fun captured_session_owner(): String? =
+    currentCoroutineContext()[SavedCopyOwner]?.user_id
+        ?: currentCoroutineContext()[QueuedSendOwner]?.account?.trim()?.takeIf { it.isNotEmpty() }
+
+internal suspend fun session_state_owner(live: String?): String? {
+    val captured = captured_session_owner() ?: return live
+    return if (same_account(captured, live)) live else captured
+}
+
+internal suspend fun session_owner_is(account: String?): Boolean {
+    val captured = currentCoroutineContext()[SavedCopyOwner]?.user_id
+    return queued_send_owner_is(account) && (captured == null || same_account(captured, account))
+}

@@ -713,6 +713,7 @@ class RatchetDecryptor @Inject constructor(
                 opened_unauthenticated: Boolean = false,
                 undecided: Boolean = false,
             ) {
+                if (!saved_copy_owner_holds()) throw SessionOwnerChangedException()
                 val unauthenticated = opened_unauthenticated || replayed_delivery
                 if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
                     withContext(NonCancellable) {
@@ -746,6 +747,7 @@ class RatchetDecryptor @Inject constructor(
                             judge_delivery(recipient, message_id, sender_email, conversation_id, record = true, proven_sender = it)
                         }
                     }
+                    if (!saved_copy_owner_holds()) throw SessionOwnerChangedException()
                     saved_state?.let {
                         if (stays_archived) state_store.archive(it) else state_store.save_replacing(loaded_state, it)
                     }
@@ -2464,6 +2466,8 @@ class RatchetDecryptor @Inject constructor(
 }
 
 private class ReplayedOpeningException : IllegalStateException("opening message was already used")
+
+private class SessionOwnerChangedException : java.io.IOException("account changed before the session was saved")
 
 private class OneTimePrekeyUseUnrecordedException : IllegalStateException("one-time prekey use not recorded")
 
