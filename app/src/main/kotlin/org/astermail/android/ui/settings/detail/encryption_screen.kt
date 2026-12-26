@@ -110,6 +110,7 @@ import org.astermail.android.design.components.shimmer_state
 import org.astermail.android.design.components.skeleton_reveal
 import org.astermail.android.design.mirror_in_rtl
 import org.astermail.android.settings.SettingsViewModel
+import org.astermail.android.settings.host_activity
 import org.astermail.android.settings.encryption_display_cache
 import org.astermail.android.settings.encryption_display_snapshot
 import org.astermail.android.settings.encryption_display_snapshot_of
@@ -469,6 +470,24 @@ fun EncryptionScreen(
         }
 
         v_gap(AsterSpacing.xxl)
+    }
+
+    state.encryption_reauth?.let { prompt ->
+        reauth_dialog(
+            title = stringResource(R.string.confirm_its_you),
+            message = stringResource(R.string.enter_account_password),
+            confirm_label = stringResource(R.string.continue_action),
+            prompt = prompt,
+            on_dismiss = { vm.dismiss_encryption_reauth() },
+            on_confirm = { password, code ->
+                val host = context.host_activity() ?: context
+                vm.confirm_encryption_change(
+                    password = password,
+                    totp_code = code,
+                    get_credential = { json -> org.astermail.android.auth.request_passkey_json(host, json) },
+                )
+            },
+        )
     }
 
     if (show_export_private_dialog) {

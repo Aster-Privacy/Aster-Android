@@ -105,6 +105,9 @@ data class UpdateEncryptionSettingsRequest(
     val require_encryption: Boolean? = null,
     val ipfs_storage_enabled: Boolean? = null,
     val alias_pgp_enabled: Boolean? = null,
+    val password_hash: String? = null,
+    val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable
@@ -180,7 +183,9 @@ interface EncryptionApi {
     suspend fun get_wkd_status(): WkdStatusResponse
     suspend fun get_keyserver_status(): KeyserverStatusResponse
     suspend fun publish_to_wkd(): PublishKeyResponse
-    suspend fun unpublish_from_wkd(): PublishKeyResponse
+    suspend fun unpublish_from_wkd(
+        proof: org.astermail.android.api.security.ReauthProofRequest? = null,
+    ): PublishKeyResponse
     suspend fun publish_to_keyserver(): PublishKeyResponse
     suspend fun republish_pgp_key(request: RepublishPgpKeyRequest): RepublishPgpKeyResponse
     suspend fun get_external_pgp_key(): ExternalPgpKeyInfo? = null
@@ -209,7 +214,11 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)
         }
-        return response.status.value in 200..299
+        if (response.status.value !in 200..299) {
+            val body = try { response.body<String>() } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) { throw cancelled } catch (_: Throwable) { "" }
+            throw client.map_http_status(response.status.value, body)
+        }
+        return true
     }
 
     override suspend fun get_encryption_salt(): EncryptionSaltResponse =
@@ -250,8 +259,14 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
         return decode_or_throw(response)
     }
 
-    override suspend fun unpublish_from_wkd(): PublishKeyResponse {
+    override suspend fun unpublish_from_wkd(
+        proof: org.astermail.android.api.security.ReauthProofRequest?,
+    ): PublishKeyResponse {
         val response = client.http.delete("${client.base_url}$crypto_base/keys/publish/wkd") {
+            if (proof != null) {
+                contentType(ContentType.Application.Json)
+                setBody(proof)
+            }
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
         }
         return decode_or_throw(response)

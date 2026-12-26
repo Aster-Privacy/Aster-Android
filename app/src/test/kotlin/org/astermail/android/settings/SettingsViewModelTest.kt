@@ -6850,4 +6850,53 @@ class SettingsViewModelTest {
         assertTrue(vm.state.value.hardware_keys_loaded)
         assertFalse(vm.state.value.hardware_key_rename_enabled)
     }
+
+    @Test
+    fun `unpublishing from the key directory asks for the password and sends it`() = runTest {
+        coEvery { encryption_api.get_wkd_status() } returns
+            org.astermail.android.api.encryption.WkdStatusResponse(published = true, url = "u")
+        coEvery { encryption_api.unpublish_from_wkd(null) } throws
+            org.astermail.android.api.ApiError.ForbiddenError("confirm", "STEP_UP_REQUIRED")
+        coEvery { encryption_api.unpublish_from_wkd(match { it.password_hash == "hash" }) } returns
+            org.astermail.android.api.encryption.PublishKeyResponse(success = true)
+        coEvery { auth_repository.derive_password_hash_b64("pw") } returns "hash"
+        vm.load_wkd_keyserver_status()
+        advanceUntilIdle()
+
+        vm.toggle_wkd_publishing()
+        advanceUntilIdle()
+        vm.confirm_encryption_change("pw", null) { "" }
+        vm.state.first { it.encryption_reauth == null }
+
+        assertEquals(false, vm.state.value.wkd_status?.published)
+    }
+
+    @Test
+    fun `turning off key discovery asks for the password and sends it`() = runTest {
+        coEvery { encryption_api.get_encryption_settings() } returns
+            org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = true)
+        coEvery { auth_repository.derive_password_hash_b64("pw") } returns "hash"
+        val sent = mutableListOf<org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest>()
+        coEvery { encryption_api.update_encryption_settings(capture(sent)) } answers {
+            if (firstArg<org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest>().password_hash == null) {
+                throw ApiError.ForbiddenError("confirm", "STEP_UP_REQUIRED")
+            }
+            true
+        }
+        vm.load_encryption_settings()
+        advanceUntilIdle()
+
+        vm.toggle_auto_discover_keys()
+        advanceUntilIdle()
+
+        assertNotNull(vm.state.value.encryption_reauth)
+        assertEquals(true, vm.state.value.encryption_settings?.auto_discover_keys)
+
+        vm.confirm_encryption_change("pw", null) { "" }
+        vm.state.first { it.encryption_reauth == null }
+
+        assertEquals("hash", sent.last().password_hash)
+        assertEquals(false, sent.last().auto_discover_keys)
+        assertEquals(false, vm.state.value.encryption_settings?.auto_discover_keys)
+    }
 }

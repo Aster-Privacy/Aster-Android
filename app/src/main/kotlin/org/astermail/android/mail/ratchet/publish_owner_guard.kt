@@ -28,7 +28,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ratchet.AddressBundleUpload
 import org.astermail.android.api.ratchet.EnvelopeCapabilityResponse
+import org.astermail.android.api.ratchet.DeleteEcPrekeyRequest
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.settings.ReauthDemand
+import org.astermail.android.settings.reauth_demand_of
 import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
 import org.astermail.android.api.ratchet.ResealEcPrekeySecretRequest
 import org.astermail.android.api.ratchet.StorePqSecretRequest
@@ -36,6 +39,9 @@ import org.astermail.android.api.ratchet.UploadAddressBundleRequest
 import org.astermail.android.api.ratchet.UploadEcPrekeysRequest
 import org.astermail.android.api.ratchet.UploadLaneKeyRequest
 import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
+import org.astermail.android.api.security.ReauthProofRequest
+import org.astermail.android.guard.guard_step_up_rejection
+import org.astermail.android.settings.account_proof_prompts
 import org.astermail.android.auth.same_account
 import org.astermail.android.auth.session_token_owner
 import org.astermail.android.storage.SessionKeyStore
@@ -90,13 +96,70 @@ suspend fun require_publish_owner(fallback: PublishOwnerSource?) {
 class OwnerBoundRatchetApi(
     private val delegate: RatchetApi,
     private val fallback: PublishOwnerSource? = null,
+    private val password_hash: suspend () -> String? = { null },
+    private val ask_password: (suspend (ReauthProofRequest) -> Unit) -> Unit = { account_proof_prompts.ask(it) },
 ) : RatchetApi by delegate {
     private suspend fun guard() = require_publish_owner(fallback)
 
+    private suspend fun with_proof_on_demand(
+        send: suspend () -> Boolean,
+        send_proved: suspend (ReauthProofRequest) -> Boolean,
+    ): Boolean =
+        try {
+            send()
+        } catch (refused: Throwable) {
+            if (reauth_demand_of(refused) != ReauthDemand.password) throw refused
+            val owner = currentCoroutineContext()[PublishOwner]
+            val asked_for = fallback?.vault_owner()?.takeIf { it.isNotBlank() }
+            val prompted: suspend (ReauthProofRequest) -> Unit = { proof ->
+                if (asked_for != null && !same_account(asked_for, fallback?.current())) {
+                    throw PublishOwnerChangedException()
+                }
+                if (owner != null && !owner.holds()) throw PublishOwnerChangedException()
+                guard()
+                check(send_proved(proof))
+            }
+            val hash = password_hash()
+            if (hash == null) {
+                ask_password(prompted)
+                throw refused
+            }
+            guard()
+            try {
+                send_proved(ReauthProofRequest(hash))
+            } catch (rejected: Throwable) {
+                if (reauth_demand_of(rejected) != null || guard_step_up_rejection(rejected) != null) {
+                    ask_password(prompted)
+                }
+                throw rejected
+            }
+        }
+
     override suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean {
         guard()
-        return delegate.upload_prekey_bundle(request)
+        return with_proof_on_demand(
+            send = { delegate.upload_prekey_bundle(request) },
+            send_proved = {
+                delegate.upload_prekey_bundle(
+                    request.copy(
+                        password_hash = it.password_hash,
+                        totp_code = it.totp_code,
+                        hardware_key_assertion = it.hardware_key_assertion,
+                    ),
+                )
+            },
+        )
     }
+
+    override suspend fun delete_ec_prekey(key_id: Int): Boolean = with_proof_on_demand(
+        send = { delegate.delete_ec_prekey(key_id) },
+        send_proved = {
+            delegate.delete_ec_prekey_with_proof(
+                key_id,
+                DeleteEcPrekeyRequest(it.password_hash, it.totp_code, it.hardware_key_assertion),
+            )
+        },
+    )
 
     override suspend fun upload_address_bundle(request: UploadAddressBundleRequest): AddressBundleUpload {
         guard()
@@ -115,7 +178,19 @@ class OwnerBoundRatchetApi(
 
     override suspend fun put_ec_prekey_secret(key_id: Int, request: ResealEcPrekeySecretRequest): Boolean {
         guard()
-        return delegate.put_ec_prekey_secret(key_id, request)
+        return with_proof_on_demand(
+            send = { delegate.put_ec_prekey_secret(key_id, request) },
+            send_proved = {
+                delegate.put_ec_prekey_secret(
+                    key_id,
+                    request.copy(
+                        password_hash = it.password_hash,
+                        totp_code = it.totp_code,
+                        hardware_key_assertion = it.hardware_key_assertion,
+                    ),
+                )
+            },
+        )
     }
 
     override suspend fun store_pq_secret(request: StorePqSecretRequest): Boolean {
