@@ -603,10 +603,11 @@ class RatchetDecryptor @Inject constructor(
                 state = null
             }
             val uncommitted = RatchetKeyCommitment.is_missing_when_required(recipient)
-            val refused_uncommitted = uncommitted && (
-                RatchetKeyCommitment.is_received_from_full_requirement(received_at_us) ||
-                    refuses_uncommitted(sender_email, listOfNotNull(envelope.sender_identity_key, established_identity_key))
-                )
+            val refused_uncommitted = uncommitted && if (received_at_us != null) {
+                received_at_us >= RatchetKeyCommitment.required_from_us
+            } else {
+                refuses_uncommitted(sender_email, listOfNotNull(envelope.sender_identity_key, established_identity_key))
+            }
             var archived_opening = if (state == null && !refused_uncommitted) {
                 open_archived(archived, loaded_state, recipient)
             } else {

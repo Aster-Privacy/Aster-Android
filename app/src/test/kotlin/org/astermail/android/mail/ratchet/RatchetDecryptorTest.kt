@@ -3532,7 +3532,7 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `the switch leaves an uncommitted message from a key dated from the cutoff sealed`() = runTest {
+    fun `without a server time the switch leaves an uncommitted message from a key dated from the cutoff sealed`() = runTest {
         assertEquals(
             RATCHET_UNDECRYPTABLE_SENTINEL to emptyList<Boolean>(),
             dated_key_outcome(required = true, first_published_us = RatchetKeyCommitment.required_from_us),
@@ -3540,7 +3540,7 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `the switch shows an older uncommitted message as unconfirmed`() = runTest {
+    fun `without a server time the switch shows an older uncommitted message as unconfirmed`() = runTest {
         assertEquals(
             "from a dated key" to listOf(true),
             dated_key_outcome(required = true, first_published_us = RatchetKeyCommitment.required_from_us - 1L),
@@ -3559,16 +3559,22 @@ class RatchetDecryptorTest {
         )
     }
 
+    private val dated_keys = listOf(
+        RatchetKeyCommitment.required_from_us - 1L to false,
+        RatchetKeyCommitment.required_from_us to false,
+        null to false,
+        null to true,
+    )
+
     @Test
-    fun `the switch leaves an uncommitted message received from the full requirement sealed`() = runTest {
-        val old_key = RatchetKeyCommitment.required_from_us - 1L
-        for ((first_published, unavailable) in listOf(old_key to false, null to false, null to true)) {
+    fun `the switch leaves an uncommitted message received from the cutoff sealed`() = runTest {
+        for ((first_published, unavailable) in dated_keys) {
             assertEquals(
                 RATCHET_UNDECRYPTABLE_SENTINEL to emptyList<Boolean>(),
                 dated_key_outcome(
                     required = true,
                     first_published_us = first_published,
-                    received_at_us = RatchetKeyCommitment.required_for_all_from_us,
+                    received_at_us = RatchetKeyCommitment.required_from_us,
                     history_unavailable = unavailable,
                 ),
             )
@@ -3576,38 +3582,41 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `the switch shows an uncommitted message received just before the full requirement as unconfirmed`() = runTest {
-        assertEquals(
-            "from a dated key" to listOf(true),
-            dated_key_outcome(
-                required = true,
-                first_published_us = null,
-                received_at_us = RatchetKeyCommitment.required_for_all_from_us - 1L,
-            ),
-        )
+    fun `the switch shows an uncommitted message received before the cutoff as unconfirmed`() = runTest {
+        for ((first_published, unavailable) in dated_keys) {
+            assertEquals(
+                "from a dated key" to listOf(true),
+                dated_key_outcome(
+                    required = true,
+                    first_published_us = first_published,
+                    received_at_us = RatchetKeyCommitment.required_from_us - 1L,
+                    history_unavailable = unavailable,
+                ),
+            )
+        }
     }
 
     @Test
-    fun `the full requirement changes nothing while the switch is off`() = runTest {
+    fun `the key commitment date changes nothing for a received message while the switch is off`() = runTest {
         assertEquals(
             "from a dated key" to listOf(false),
             dated_key_outcome(
                 required = false,
-                first_published_us = null,
-                received_at_us = RatchetKeyCommitment.required_for_all_from_us,
+                first_published_us = RatchetKeyCommitment.required_from_us - 1L,
+                received_at_us = RatchetKeyCommitment.required_from_us,
             ),
         )
     }
 
     @Test
-    fun `the switch opens a committed message received after the full requirement`() = runTest {
+    fun `the switch opens a committed message received from the cutoff`() = runTest {
         assertEquals(
             "from a dated key" to listOf(false),
             dated_key_outcome(
                 required = true,
                 first_published_us = RatchetKeyCommitment.required_from_us - 1L,
                 committed = true,
-                received_at_us = RatchetKeyCommitment.required_for_all_from_us,
+                received_at_us = RatchetKeyCommitment.required_from_us,
             ),
         )
     }
