@@ -60,6 +60,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class)
 class NotificationConversationStyleTest {
 
@@ -159,6 +160,19 @@ class NotificationConversationStyleTest {
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
         assertNotNull(style)
         assertNotNull(style!!.messages.single().person?.icon)
+    }
+
+    @Test
+    fun the_posted_sender_avatar_is_clipped_to_a_circle() {
+        val photo = sender_photo().apply { eraseColor(android.graphics.Color.BLUE) }
+
+        post(photo)
+
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted())
+        val icon = requireNotNull(style!!.messages.single().person?.icon)
+        val shown = (icon.loadDrawable(context) as android.graphics.drawable.BitmapDrawable).bitmap
+        assertEquals(0, android.graphics.Color.alpha(shown.getPixel(0, 0)))
+        assertEquals(android.graphics.Color.BLUE, shown.getPixel(shown.width / 2, shown.height / 2))
     }
 
     @Test

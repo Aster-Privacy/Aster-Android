@@ -24,6 +24,10 @@ package org.astermail.android.notifications
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Build
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -49,11 +53,19 @@ fun sender_shortcut_id(account_tag: String, conversation_key: String): String {
 fun conversation_message_text(subject: String, body: String): String =
     if (body.isBlank()) subject else "$subject\n$body"
 
+private fun circular_avatar_bitmap(source: Bitmap): Bitmap {
+    val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    paint.shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    Canvas(output).drawCircle(source.width / 2f, source.height / 2f, minOf(source.width, source.height) / 2f, paint)
+    return output
+}
+
 fun sender_person(name: String, key: String, avatar: Bitmap?): Person =
     Person.Builder()
         .setName(name)
         .setKey(key)
-        .apply { if (avatar != null) setIcon(IconCompat.createWithBitmap(avatar)) }
+        .apply { if (avatar != null) setIcon(IconCompat.createWithBitmap(circular_avatar_bitmap(avatar))) }
         .build()
 
 fun publish_sender_shortcut(context: Context, shortcut_id: String, person: Person): ShortcutInfoCompat? {
