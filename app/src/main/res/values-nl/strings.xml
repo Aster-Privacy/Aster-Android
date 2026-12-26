@@ -288,6 +288,7 @@
 
     <string name="compose_reply">Beantwoorden</string>
     <string name="compose_forward">Doorsturen</string>
+    <string name="compose_include_original">Oorspronkelijk bericht opnemen</string>
     <string name="new_message">Nieuw bericht</string>
     <string name="attach">Bijvoegen</string>
     <string name="from">Van</string>

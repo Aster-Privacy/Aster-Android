@@ -123,6 +123,16 @@ class ComposeInitialStateTest {
     }
 
     @Test
+    fun pgp_original_is_not_quoted_on_first_build() {
+        val state = build_compose_initial_state(
+            args = compose_screen_args(reply_to = "msg_1", mode = "reply"),
+            identity = identity,
+            thread = thread.copy(messages = listOf(incoming.copy(pgp_encrypted = true))),
+        )
+        assertEquals(null, state.quoted_html)
+    }
+
+    @Test
     fun reply_all_is_complete_on_first_build() {
         val state = build_compose_initial_state(
             args = compose_screen_args(reply_to = "msg_1", mode = "reply_all"),

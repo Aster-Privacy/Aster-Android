@@ -288,6 +288,7 @@
 
     <string name="compose_reply">Ответить</string>
     <string name="compose_forward">Переслать</string>
+    <string name="compose_include_original">Добавить исходное сообщение</string>
     <string name="new_message">Новое сообщение</string>
     <string name="attach">Прикрепить</string>
     <string name="from">От</string>

@@ -289,6 +289,7 @@
 
     <string name="compose_reply">Antworten</string>
     <string name="compose_forward">Weiterleiten</string>
+    <string name="compose_include_original">Originalnachricht einfügen</string>
     <string name="new_message">Neue Nachricht</string>
     <string name="attach">Anhängen</string>
     <string name="from">Von</string>

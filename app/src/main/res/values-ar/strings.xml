@@ -288,6 +288,7 @@
 
     <string name="compose_reply">رد</string>
     <string name="compose_forward">تحويل</string>
+    <string name="compose_include_original">تضمين الرسالة الأصلية</string>
     <string name="new_message">رسالة جديدة</string>
     <string name="attach">إرفاق</string>
     <string name="from">من</string>

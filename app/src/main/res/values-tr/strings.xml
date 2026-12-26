@@ -288,6 +288,7 @@
 
     <string name="compose_reply">Yanıtla</string>
     <string name="compose_forward">İlet</string>
+    <string name="compose_include_original">Özgün iletiyi ekle</string>
     <string name="new_message">Yeni mesaj</string>
     <string name="attach">Ekle</string>
     <string name="from">Kimden</string>

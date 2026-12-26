@@ -1128,8 +1128,23 @@ private fun compose_screen_content(
         }
     }
     val quotes_replies = settings_state.preferences?.reply_include_quoted != false
-    val quoted_source = remember(reply_to, mode, thread_state, seeded_quoted_source, quotes_replies) {
-        if (reply_to.isNullOrBlank() || mode.isNullOrBlank()) {
+    val original_message = if (reply_to.isNullOrBlank() || mode.isNullOrBlank()) {
+        null
+    } else {
+        thread_state.messages.firstOrNull { it.id == reply_to } ?: thread_state.messages.lastOrNull()
+    }
+    var original_confirmed_for by rememberSaveable(reply_to) { mutableStateOf<ArrayList<String>?>(null) }
+    val original_withheld = original_message != null && !original_included(
+        pgp_encrypted = original_message.pgp_encrypted,
+        signature_valid = original_message.pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID,
+        is_forward = effective_mode == "forward",
+        sender_email = original_message.sender_email,
+        recipients = to_chips + cc_chips + bcc_chips,
+        own_addresses = alias_options + user_email,
+        confirmed_for = original_confirmed_for,
+    )
+    val quoted_source = remember(reply_to, mode, thread_state, seeded_quoted_source, quotes_replies, original_withheld) {
+        if (reply_to.isNullOrBlank() || mode.isNullOrBlank() || original_withheld) {
             null
         } else if (!quotes_replies && (mode == "reply" || mode == "reply_all")) {
             null
@@ -1563,8 +1578,8 @@ private fun compose_screen_content(
         attach_uris(uris)
     }
 
-    val forward_source = remember(effective_mode, reply_to, thread_state.messages) {
-        if (effective_mode != "forward") {
+    val forward_source = remember(effective_mode, reply_to, thread_state.messages, original_withheld) {
+        if (effective_mode != "forward" || original_withheld) {
             null
         } else {
             thread_state.messages.firstOrNull { it.id == reply_to } ?: thread_state.messages.lastOrNull()
@@ -3430,6 +3445,21 @@ private fun compose_screen_content(
 
             if (signature_html.isNotBlank()) {
                 signature_preview_card(html = signature_html)
+            }
+
+            if (original_withheld && (effective_mode == "forward" || quotes_replies)) {
+                Text(
+                    text = stringResource(R.string.compose_include_original),
+                    color = colors.accent_blue,
+                    modifier = Modifier
+                        .padding(horizontal = AsterSpacing.lg)
+                        .clickable(role = Role.Button) {
+                            original_confirmed_for = recipients_to_confirm(to_chips + cc_chips + bcc_chips)
+                            schedule_draft_save()
+                        }
+                        .padding(vertical = AsterSpacing.md)
+                        .testTag("compose_include_original"),
+                )
             }
 
             if (has_quote) {
