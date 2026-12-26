@@ -5802,11 +5802,13 @@ class MailViewModelTest {
         coEvery { repository.accept_external_routes(any()) } returns false
         vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
         advanceUntilIdle()
+        runCurrent()
         assertEquals(listOf("not sent"), toasts.map { it.message })
 
         coEvery { repository.accept_external_routes(any()) } throws IllegalStateException("not saved")
         vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
         advanceUntilIdle()
+        runCurrent()
         assertEquals(listOf("not sent", "not sent"), toasts.map { it.message })
         coVerify(exactly = 0) { repository.retry_failed_send(any(), any()) }
     }
@@ -5826,6 +5828,7 @@ class MailViewModelTest {
         vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
         val change = parent.children.first { it !in earlier }
         advanceUntilIdle()
+        runCurrent()
 
         coVerify(exactly = 1) { repository.accept_external_routes(any()) }
         assertTrue(change.isCancelled)
