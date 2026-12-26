@@ -21,6 +21,7 @@
 package org.astermail.android.ui.mail
 
 import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.ensureActive
 import org.astermail.android.ui.search.search_preview_text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,7 @@ import org.astermail.android.mail.extraction.extract_estimated_delivery
 import org.astermail.android.mail.extraction.is_purchase_email
 import org.astermail.android.mail.extraction.is_shipping_email
 import org.astermail.android.mail.extraction.own_preview_text
+import org.astermail.android.util.clip_units
 
 internal class inbox_order_hint(
     val is_shipping: Boolean,
@@ -65,6 +67,9 @@ internal class inbox_order_hint(
 )
 
 private const val inbox_order_cache_limit = 2048
+internal const val inbox_order_subject_chars = 512
+internal const val inbox_order_preview_chars = 4096
+private var inbox_order_generation = 0
 
 private class inbox_order_cache_entry(val subject: String, val preview: String, val hint: inbox_order_hint?)
 
@@ -86,10 +91,6 @@ private val inbox_order_unknown = inbox_order_lookup(known = false, hint = null)
 
 private val inbox_order_none = inbox_order_lookup(known = true, hint = null)
 
-@Volatile
-internal var inbox_order_patterns_ready: Boolean = false
-    private set
-
 internal fun warm_inbox_order_patterns() {
     detect_inbox_order_hint(
         "Your order has shipped",
@@ -99,12 +100,13 @@ internal fun warm_inbox_order_patterns() {
         "Your receipt",
         "Thank you for your purchase. Order total: \$10.00, subtotal \$9.00, tax \$1.00",
     )
-    inbox_order_patterns_ready = true
 }
 
-internal fun detect_inbox_order_hint(subject: String, full_preview: String): inbox_order_hint? {
-    if (subject.isBlank() && full_preview.isBlank()) return null
-    val preview = own_preview_text(subject, full_preview)
+internal fun detect_inbox_order_hint(full_subject: String, full_preview: String): inbox_order_hint? {
+    val subject = full_subject.clip_units(inbox_order_subject_chars)
+    val bounded_preview = full_preview.clip_units(inbox_order_preview_chars)
+    if (subject.isBlank() && bounded_preview.isBlank()) return null
+    val preview = own_preview_text(subject, bounded_preview)
     val shipping = is_shipping_email(subject, preview)
     val purchase = !shipping && is_purchase_email(subject, preview)
     if (!shipping && !purchase) return null
@@ -123,43 +125,35 @@ internal fun peek_inbox_order_hint(id: String, subject: String, preview: String)
 }
 
 internal fun cached_inbox_order_hint(id: String, subject: String, preview: String): inbox_order_hint? {
-    synchronized(inbox_order_cache) {
+    val generation = synchronized(inbox_order_cache) {
         val cached = inbox_order_cache[id]
         if (cached != null && cached.subject == subject && cached.preview == preview) return cached.hint
+        inbox_order_generation
     }
     val hint = detect_inbox_order_hint(subject, preview)
     synchronized(inbox_order_cache) {
-        inbox_order_cache[id] = inbox_order_cache_entry(subject, preview, hint)
+        if (generation == inbox_order_generation) {
+            inbox_order_cache[id] = inbox_order_cache_entry(subject, preview, hint)
+        }
     }
     return hint
 }
 
-private fun prime_inbox_order_hint(email: Email): Boolean {
-    if (peek_inbox_order_hint(email.id, email.subject, email.preview).known) return false
-    cached_inbox_order_hint(email.id, email.subject, email.preview)
-    return true
-}
-
-internal fun prime_inbox_order_hints(emails: List<Email>, limit: Int): Boolean {
+internal suspend fun precompute_inbox_order_hints(by_id: Map<String, ThreadRow>, visible_keys: List<String>): Boolean {
     var added = false
-    val count = minOf(limit, emails.size)
-    for (index in 0 until count) {
-        if (prime_inbox_order_hint(emails[index])) added = true
-    }
-    return added
-}
-
-internal suspend fun precompute_inbox_order_hints(emails: List<Email>): Boolean {
-    var added = false
-    for (email in emails) {
-        kotlinx.coroutines.yield()
-        if (prime_inbox_order_hint(email)) added = true
+    for (key in visible_keys) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val email = by_id[key]?.newest ?: continue
+        if (peek_inbox_order_hint(email.id, email.subject, email.preview).known) continue
+        cached_inbox_order_hint(email.id, email.subject, email.preview)
+        added = true
     }
     return added
 }
 
 internal fun clear_inbox_order_hints() {
     synchronized(inbox_order_cache) {
+        inbox_order_generation += 1
         inbox_order_cache.clear()
     }
 }
