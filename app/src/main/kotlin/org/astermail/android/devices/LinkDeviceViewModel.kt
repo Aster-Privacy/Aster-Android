@@ -21,9 +21,11 @@
 
 package org.astermail.android.devices
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,10 +36,14 @@ import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.devices.DEVICE_CODE_LENGTH
 import org.astermail.android.api.devices.DeviceCodeApi
+import org.astermail.android.api.devices.DeviceCodeConfirmResponse
 import org.astermail.android.api.devices.DeviceLinkError
 import org.astermail.android.api.devices.PendingDevice
 import org.astermail.android.api.devices.format_device_code
 import org.astermail.android.api.devices.normalize_device_code
+import org.astermail.android.api.security.ReauthProofRequest
+import org.astermail.android.api.security.SecurityApi
+import org.astermail.android.auth.AuthRepository
 import org.astermail.android.crypto.DeviceEnvelope
 import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.zeroize
@@ -46,6 +52,12 @@ import org.astermail.android.guard.GuardNoDeviceException
 import org.astermail.android.guard.guard_link_outcome
 import org.astermail.android.guard.guard_signer
 import org.astermail.android.guard.is_guard_device_required
+import org.astermail.android.settings.ReauthDemand
+import org.astermail.android.settings.ReauthPrompt
+import org.astermail.android.settings.Reauthorized
+import org.astermail.android.settings.outcome_unless_reauth
+import org.astermail.android.settings.reauth_demand_of
+import org.astermail.android.settings.reauthorize
 import org.astermail.android.storage.SessionKeyStore
 
 enum class LinkDeviceStep { INPUT, CONFIRM, SUCCESS }
@@ -76,6 +88,7 @@ data class LinkDeviceUiState(
     val is_confirming: Boolean = false,
     val error: LinkDeviceError? = null,
     val pending_activates_at: String? = null,
+    val reauth: ReauthPrompt? = null,
 ) {
     val is_code_complete: Boolean
         get() = normalize_device_code(code_input).length == DEVICE_CODE_LENGTH
@@ -95,10 +108,15 @@ class LinkDeviceViewModel @Inject constructor(
     private val device_code_api: DeviceCodeApi,
     private val session_key_store: SessionKeyStore,
     private val guard_link: GuardLinkApprover,
+    @ApplicationContext private val context: Context,
+    private val auth_repository: AuthRepository,
+    private val security_api: SecurityApi,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LinkDeviceUiState())
     val state: StateFlow<LinkDeviceUiState> = _state.asStateFlow()
+
+    private var reauth_signer: guard_signer? = null
 
     fun on_code_change(raw: String) {
         _state.value = _state.value.copy(
@@ -161,49 +179,117 @@ class LinkDeviceViewModel @Inject constructor(
             return
         }
 
-        _state.value = current.copy(is_confirming = true, error = null)
+        _state.value = current.copy(is_confirming = true, error = null, reauth = null)
         viewModelScope.launch {
             runCatching {
-                val action = when (val outcome = guard_link.approve(device, signer)) {
-                    guard_link_outcome.off -> null
-                    guard_link_outcome.canceled -> throw LinkCanceledException()
-                    guard_link_outcome.keys_mismatch -> throw KeysMismatchException()
-                    guard_link_outcome.needs_device -> throw GuardNoDeviceException()
-                    is guard_link_outcome.signed -> outcome.action
-                }
-                val envelope = withContext(Dispatchers.Default) { seal_for(device, typed) }
-                withContext(Dispatchers.IO) {
-                    device_code_api.confirm_code(current.code_input, envelope, action)
-                }
+                send_link(device, current.code_input, typed, signer, proof = null)
             }.onSuccess { response ->
                 linked(device, response.machine_name, response.activates_at)
             }.onFailure { throwable ->
                 if (throwable is kotlinx.coroutines.CancellationException) throw throwable
-                if (throwable is LinkCanceledException) {
-                    _state.value = _state.value.copy(is_confirming = false)
+                val demand = reauth_demand_of(throwable)
+                if (demand == null) {
+                    link_failed(device, throwable)
                     return@onFailure
                 }
-                if (throwable is ApiError.GuardDevicePending) {
-                    linked(device, "", throwable.activates_at)
-                    return@onFailure
-                }
-                val error = classify(throwable)
-                val restart = error == LinkDeviceError.EXPIRED_CODE ||
-                    error == LinkDeviceError.INVALID_CODE
+                reauth_signer = signer
                 _state.value = _state.value.copy(
-                    step = if (restart) LinkDeviceStep.INPUT else LinkDeviceStep.CONFIRM,
-                    pending_device = if (restart) null else _state.value.pending_device,
-                    fingerprint = if (restart) "" else _state.value.fingerprint,
-                    fingerprint_input = if (restart) "" else _state.value.fingerprint_input,
-                    code_input = if (restart) "" else _state.value.code_input,
                     is_confirming = false,
-                    error = error,
+                    reauth = ReauthPrompt(needs_code = demand == ReauthDemand.totp_code),
                 )
             }
         }
     }
 
+    fun confirm_reauth(password: String, totp_code: String?, get_credential: suspend (String) -> String) {
+        val current = _state.value
+        val prompt = current.reauth?.takeIf { !it.busy } ?: return
+        val device = current.pending_device ?: return
+        val typed = current.typed_fingerprint ?: return
+        if (current.is_confirming) return
+        val signer = reauth_signer
+        val busy = prompt.copy(busy = true, error = null)
+
+        _state.value = current.copy(is_confirming = true, error = null, reauth = busy)
+        viewModelScope.launch {
+            val outcome = reauthorize(
+                context = context,
+                prompt = busy,
+                password = password,
+                totp_code = totp_code,
+                derive_password_hash = auth_repository::derive_password_hash_b64,
+                load_key_options = { security_api.step_up_assertion_options() },
+                get_credential = get_credential,
+                call = { proof ->
+                    outcome_unless_reauth { send_link(device, current.code_input, typed, signer, proof) }
+                },
+            )
+            when (outcome) {
+                is Reauthorized.Retry -> _state.value = _state.value.copy(
+                    is_confirming = false,
+                    reauth = outcome.prompt,
+                )
+                is Reauthorized.Done -> outcome.value
+                    .onSuccess { response -> linked(device, response.machine_name, response.activates_at) }
+                    .onFailure { throwable -> link_failed(device, throwable) }
+            }
+        }
+    }
+
+    fun dismiss_reauth() {
+        val current = _state.value
+        if (current.reauth?.busy == true) return
+        reauth_signer = null
+        _state.value = current.copy(reauth = null)
+    }
+
+    private suspend fun send_link(
+        device: PendingDevice,
+        code: String,
+        typed_fingerprint: String,
+        signer: guard_signer?,
+        proof: ReauthProofRequest?,
+    ): DeviceCodeConfirmResponse {
+        val action = when (val outcome = guard_link.approve(device, signer)) {
+            guard_link_outcome.off -> null
+            guard_link_outcome.canceled -> throw LinkCanceledException()
+            guard_link_outcome.keys_mismatch -> throw KeysMismatchException()
+            guard_link_outcome.needs_device -> throw GuardNoDeviceException()
+            is guard_link_outcome.signed -> outcome.action
+        }
+        val envelope = withContext(Dispatchers.Default) { seal_for(device, typed_fingerprint) }
+        return withContext(Dispatchers.IO) {
+            device_code_api.confirm_code(code, envelope, action, proof)
+        }
+    }
+
+    private fun link_failed(device: PendingDevice, throwable: Throwable) {
+        reauth_signer = null
+        if (throwable is LinkCanceledException) {
+            _state.value = _state.value.copy(is_confirming = false, reauth = null)
+            return
+        }
+        if (throwable is ApiError.GuardDevicePending) {
+            linked(device, "", throwable.activates_at)
+            return
+        }
+        val error = classify(throwable)
+        val restart = error == LinkDeviceError.EXPIRED_CODE ||
+            error == LinkDeviceError.INVALID_CODE
+        _state.value = _state.value.copy(
+            step = if (restart) LinkDeviceStep.INPUT else LinkDeviceStep.CONFIRM,
+            pending_device = if (restart) null else _state.value.pending_device,
+            fingerprint = if (restart) "" else _state.value.fingerprint,
+            fingerprint_input = if (restart) "" else _state.value.fingerprint_input,
+            code_input = if (restart) "" else _state.value.code_input,
+            is_confirming = false,
+            error = error,
+            reauth = null,
+        )
+    }
+
     private fun linked(device: PendingDevice, machine_name: String, activates_at: String?) {
+        reauth_signer = null
         _state.value = _state.value.copy(
             step = LinkDeviceStep.SUCCESS,
             linked_device_name = machine_name.ifBlank { device.machine_name },
@@ -212,6 +298,7 @@ class LinkDeviceViewModel @Inject constructor(
             is_confirming = false,
             error = null,
             pending_activates_at = activates_at,
+            reauth = null,
         )
     }
 

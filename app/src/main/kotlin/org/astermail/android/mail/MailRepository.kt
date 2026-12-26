@@ -312,8 +312,10 @@ data class DecryptedEnvelope(
     val sent_encryption_scope: SentEncryptionScope? = null,
     val is_pgp_placeholder: Boolean = false,
     val ratchet_verified: Boolean = false,
+    val signed_sender_name: String? = null,
     val own_sealed: Boolean = false,
     val details_sealed: Boolean = false,
+    val send_options: DraftSendOptions = DraftSendOptions(),
 )
 
 const val PGP_ENCRYPTED_MESSAGE_HEADER = "-----BEGIN PGP MESSAGE-----"
@@ -623,8 +625,10 @@ data class ThreadMessageDecrypted(
     val is_trashed: Boolean = false,
     val is_pgp_placeholder: Boolean = false,
     val e2e_verified: Boolean = false,
+    val signed_sender_name: String? = null,
     val own_sealed: Boolean = false,
     val sealed_sent_at: String? = null,
+    val send_options: DraftSendOptions = DraftSendOptions(),
 )
 
 @Singleton
@@ -1999,6 +2003,7 @@ class MailRepository @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        forward_source_id: String? = null,
     ): Result<String> {
         if (!send_owner_holds(send_owner)) {
             return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
@@ -2050,6 +2055,7 @@ class MailRepository @Inject constructor(
                     priority = priority,
                     post_quantum_consent = post_quantum_consent,
                     send_owner = owner_id,
+                    forward_source_id = forward_source_id,
                 )
             }
         }
@@ -2111,6 +2117,7 @@ class MailRepository @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        forward_source_id: String? = null,
     ): String {
         if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
         val owner_id = send_owner?.trim() ?: session_key_store.get_user_id()
@@ -2172,10 +2179,15 @@ class MailRepository @Inject constructor(
                     cc = cc,
                     bcc = bcc,
                     existing_draft_id = null,
-                    draft_type = if (thread_token.isNullOrBlank()) "new" else "reply",
-                    reply_to_id = reply_to_id?.takeIf { it.isNotBlank() },
+                    draft_type = when {
+                        !forward_source_id.isNullOrBlank() -> "forward"
+                        thread_token.isNullOrBlank() -> "new"
+                        else -> "reply"
+                    },
+                    reply_to_id = (forward_source_id ?: reply_to_id)?.takeIf { it.isNotBlank() },
                     thread_token = thread_token?.takeIf { it.isNotBlank() },
                     attachments = without_inline_images(attachments),
+                    send_options = DraftSendOptions().resolved_with(expires_at, expiry_password, force_pgp == true),
                     on_id_assigned = { assigned ->
                         if (timed_out.get()) app_scope.launch { adopt_late_safety_draft(pending_id, assigned) }
                     },
@@ -2343,6 +2355,7 @@ class MailRepository @Inject constructor(
             draft_type = if (row.thread_token.isNullOrBlank()) "new" else "reply",
             thread_token = row.thread_token?.takeIf { it.isNotBlank() },
             attachments = without_inline_images(attachments),
+            send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true),
             send_owner = owner,
             strict_version = strict_version && existing_draft_id != null,
             hold_if_refused = false,
@@ -2834,6 +2847,7 @@ class MailRepository @Inject constructor(
                 bcc = recipients.third,
                 existing_draft_id = current_draft_id,
                 attachments = attachments,
+                send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true),
                 send_owner = row.account_id,
             ).getOrNull()
         }.getOrNull()
@@ -4006,6 +4020,17 @@ class MailRepository @Inject constructor(
         val item = withContext(Dispatchers.IO) { decrypt_draft_item(found) }
         Pair(item, envelope)
     }
+
+    suspend fun fetch_draft_source_link(draft_id: String): Pair<String, Boolean>? {
+        val draft = draft_item_cache[draft_id]
+            ?: runCatching { mail_api.get_draft(draft_id) }.getOrNull()?.takeIf { it.id == draft_id }
+            ?: return null
+        draft.forward_from_id?.takeIf { it.isNotBlank() }?.let { return it to true }
+        val parent = draft.reply_to_id?.takeIf { it.isNotBlank() } ?: return null
+        return parent to (draft.draft_type == "forward")
+    }
+
+    suspend fun fetch_source_item(item_id: String): org.astermail.android.api.mail.MailItem = mail_api.get_message(item_id)
 
     suspend fun fetch_folder_for_search(folder: String, max_pages: Int = 25): Result<List<InboxItem>> = runCatching {
         val seen = HashSet<String>()
@@ -5966,6 +5991,7 @@ class MailRepository @Inject constructor(
             e2e_verified = envelope?.ratchet_verified == true,
             own_sealed = envelope?.own_sealed == true,
             sealed_sent_at = envelope?.takeIf { it.details_sealed }?.sent_at,
+            signed_sender_name = envelope?.signed_sender_name,
         )
     }
 
@@ -6846,6 +6872,63 @@ class MailRepository @Inject constructor(
         return merge_attachment_meta(entry, row_meta, size_bytes)
     }
 
+    fun opens_imported_row(row: org.astermail.android.api.mail.AttachmentMetaItem): Boolean {
+        val meta = decrypt_attachment_meta(row.encrypted_meta, row.meta_nonce)
+        return !meta.is_placeholder && !meta.verification_failed
+    }
+
+    suspend fun imported_row_message_key(
+        row: org.astermail.android.api.mail.AttachmentMetaItem,
+        refresh_keys: Boolean = false,
+    ): ImportedRowKey = withContext(Dispatchers.IO) {
+        if (row.mail_item_id.isBlank()) return@withContext ImportedRowKey.MISSING
+        val known = InboundAttachmentKeyStore.entry(row.mail_item_id, row.seq_num)
+        if (known != null && key_opens_row(row, known.key)) {
+            return@withContext ImportedRowKey.CARRIED
+        }
+        val item = try {
+            mail_api.get_message(row.mail_item_id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            val retry_later = is_transient_failure(error) ||
+                error is org.astermail.android.api.ApiError.UnauthorizedError ||
+                error is org.astermail.android.api.ApiError.RefreshTokenRevoked
+            return@withContext if (retry_later) ImportedRowKey.UNKNOWN else ImportedRowKey.MISSING
+        }
+        if (item.encrypted_envelope.isNullOrBlank()) {
+            return@withContext if (item.payload_unavailable == true) ImportedRowKey.UNKNOWN else ImportedRowKey.MISSING
+        }
+        var envelope_json: String? = null
+        val open = {
+            envelope_json = null
+            try_decrypt_envelope(
+                item.encrypted_envelope,
+                item.envelope_nonce,
+                decrypt_body_fields = false,
+                allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(item.item_type),
+                json_sink = { envelope_json = it },
+            )
+        }
+        var envelope = open()
+        val needs_refresh = needs_envelope_heal(
+            is_undecryptable = envelope == null,
+            is_pgp_placeholder = envelope?.is_pgp_placeholder == true,
+            envelope_nonce = item.envelope_nonce,
+        )
+        if (refresh_keys && needs_refresh && heal_envelope_keys()) envelope = open()
+        val key = envelope_attachment_key(envelope_json, row.seq_num)
+        val opens = envelope != null && key != null && key_opens_row(row, key)
+        if (opens) ImportedRowKey.CARRIED else ImportedRowKey.MISSING
+    }
+
+    private fun key_opens_row(row: org.astermail.android.api.mail.AttachmentMetaItem, key: String): Boolean {
+        val nonce = runCatching {
+            android.util.Base64.decode(row.meta_nonce.orEmpty(), android.util.Base64.DEFAULT)
+        }.getOrNull() ?: return false
+        return is_sealed_meta_nonce(nonce) && decrypt_sealed_attachment_meta(row.encrypted_meta, nonce, key) != null
+    }
+
     private fun sealed_attachment_meta(entry: InboundAttachmentEntry): AttachmentMeta {
         val filename = entry.filename?.takeIf { it.isNotBlank() }
         return AttachmentMeta(
@@ -7444,6 +7527,7 @@ class MailRepository @Inject constructor(
                 sent_at = if (obj.has("sent_at")) obj.getString("sent_at") else null,
                 raw_headers = raw_headers,
                 list_unsubscribe = list_unsubscribe,
+                send_options = read_draft_send_options(obj),
             )
         } catch (_: Throwable) {
             null
@@ -8216,7 +8300,7 @@ class MailRepository @Inject constructor(
 
         val pgp_source_bytes = HashMap<String, ByteArray>()
         val pgp_fields = resolve_pgp_body_fields(
-            PgpBodyFields(body_text, body_html, envelope.pgp_encrypted, envelope.pgp_signature),
+            PgpBodyFields(body_text, body_html, envelope.pgp_encrypted, envelope.pgp_signature, sender_email = envelope.from_email, subject = envelope.subject),
         ) { armored ->
             val sender_key = sender_verification_key(envelope.from_email)
             val settled = settle_sender_signature(
@@ -8232,6 +8316,7 @@ class MailRepository @Inject constructor(
         }
         val text_signature = pgp_fields.text_signature
         if (pgp_fields.body_text != body_text) {
+            DecryptedMimeAttachments.set_signed_parts_only(message_id, pgp_fields.signed_mime)
             DecryptedMimeAttachments.keep_from_plaintext(
                 message_id,
                 pgp_fields.body_text,
@@ -8288,6 +8373,12 @@ class MailRepository @Inject constructor(
             carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender) ||
                 carries_signed_details(text_signature, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
+        val signed_sender_name = covered_sender_name(
+            envelope.signed_sender_name,
+            pgp_fields,
+            sealed_details?.from_name,
+            bundle.subject,
+        )
         if (
             pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID &&
             signed_details_left_out(text_signature, bundle, sealed_details)
@@ -8328,7 +8419,8 @@ class MailRepository @Inject constructor(
             is_unconfirmed_sender != envelope.is_unconfirmed_sender ||
             pgp_encrypted != envelope.pgp_encrypted ||
             pgp_signature != envelope.pgp_signature ||
-            ratchet_verified != envelope.ratchet_verified
+            ratchet_verified != envelope.ratchet_verified ||
+            signed_sender_name != envelope.signed_sender_name
         ) {
             envelope.copy(
                 subject = resolved_subject,
@@ -8341,6 +8433,7 @@ class MailRepository @Inject constructor(
                 pgp_encrypted = pgp_encrypted,
                 pgp_signature = pgp_signature,
                 ratchet_verified = ratchet_verified,
+                signed_sender_name = signed_sender_name,
             ).with_sealed_details(sealed_details, bundle.subject)
         } else {
             envelope
@@ -9785,6 +9878,7 @@ class MailRepository @Inject constructor(
         strict_version: Boolean = false,
         hold_if_refused: Boolean = true,
         on_attachments_left_out: (() -> Unit)? = null,
+        send_options: DraftSendOptions = DraftSendOptions(),
     ): Result<String> = runCatching {
         if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
         fun envelope_for(list: List<ExternalAttachmentPayload>): String = build_envelope_json(
@@ -9796,6 +9890,7 @@ class MailRepository @Inject constructor(
             cc = cc,
             bcc = bcc,
             attachments = list,
+            send_options = send_options,
         )
         val (sealed_with_attachments, sealed_envelope, content_hash) = withContext(Dispatchers.Default) {
             val with_attachments_sealed = if (attachments.isNotEmpty() && draft_attachments_may_fit(attachments)) {
@@ -9908,6 +10003,7 @@ class MailRepository @Inject constructor(
                 attachments = attachments,
                 held_version = held_draft_id?.takeIf { is_uuid(it) }?.let { known_draft_version(it) },
                 held_at = held_draft_clock.incrementAndGet(),
+                send_options = send_options,
             ),
         )
     }
@@ -9928,6 +10024,7 @@ class MailRepository @Inject constructor(
         val attachments: List<ExternalAttachmentPayload>,
         val held_version: Int? = null,
         val held_at: Long = 0L,
+        val send_options: DraftSendOptions = DraftSendOptions(),
     )
 
     private val held_drafts = java.util.concurrent.ConcurrentHashMap<String, LinkedHashMap<String, HeldDraft>>()
@@ -10109,6 +10206,7 @@ class MailRepository @Inject constructor(
                 reply_to_id = draft.reply_to_id,
                 thread_token = draft.thread_token,
                 attachments = draft.attachments,
+                send_options = draft.send_options,
                 queue_offline = true,
                 send_owner = owner,
                 strict_version = pinned_id != null,
@@ -10651,6 +10749,7 @@ class MailRepository @Inject constructor(
         bcc: List<String> = emptyList(),
         attachments: List<ExternalAttachmentPayload> = emptyList(),
         raw_headers: List<Pair<String, String>> = emptyList(),
+        send_options: DraftSendOptions = DraftSendOptions(),
     ): String {
         val obj = org.json.JSONObject()
         obj.put("subject", subject)
@@ -10680,6 +10779,7 @@ class MailRepository @Inject constructor(
                 }
             })
         }
+        send_options.write_to(obj)
         return obj.toString()
     }
 
@@ -11028,6 +11128,16 @@ class MailRepository @Inject constructor(
                 plaintext?.fill(0)
             }
         }
+
+        fun envelope_attachment_key(envelope_json: String?, seq_num: Int): String? = runCatching {
+            val entries = org.json.JSONObject(envelope_json.orEmpty()).optJSONArray("attachment_keys")
+                ?: return null
+            (0 until entries.length())
+                .mapNotNull { entries.optJSONObject(it) }
+                .firstOrNull { it.has("seq") && it.optInt("seq", -1) == seq_num }
+                ?.optString("key", "")
+                ?.takeIf { android.util.Base64.decode(it, android.util.Base64.DEFAULT).size == 32 }
+        }.getOrNull()
 
         fun parse_attachment_meta_json(plaintext: ByteArray): AttachmentMeta? {
             return try {

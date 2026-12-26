@@ -123,6 +123,16 @@ class ComposeInitialStateTest {
     }
 
     @Test
+    fun pgp_original_is_not_quoted_on_first_build() {
+        val state = build_compose_initial_state(
+            args = compose_screen_args(reply_to = "msg_1", mode = "reply"),
+            identity = identity,
+            thread = thread.copy(messages = listOf(incoming.copy(pgp_encrypted = true))),
+        )
+        assertEquals(null, state.quoted_html)
+    }
+
+    @Test
     fun reply_all_is_complete_on_first_build() {
         val state = build_compose_initial_state(
             args = compose_screen_args(reply_to = "msg_1", mode = "reply_all"),
@@ -294,5 +304,28 @@ class ComposeInitialStateTest {
     @Test
     fun mode_switch_refills_a_cleared_subject() {
         assertFalse(keeps_subject_on_mode_switch("  ", "Re: Plans"))
+    }
+
+    @Test
+    fun reopened_pgp_draft_is_held_for_new_recipients_until_confirmed() {
+        fun held(pgp: Boolean, recipients: List<String>, confirmed: List<String>?) =
+            org.astermail.android.ui.compose.draft_original_held(
+                has_original_content = true,
+                source_known = true,
+                source_unreadable = false,
+                pgp_encrypted = pgp,
+                signature_valid = true,
+                is_forward = false,
+                sender_email = "a@example.com",
+                recipients = recipients,
+                own_addresses = listOf("me@example.com"),
+                confirmed_for = confirmed,
+            )
+        val widened = listOf("a@example.com", "b@example.com")
+        org.junit.Assert.assertFalse(held(false, widened, null))
+        org.junit.Assert.assertFalse(held(true, listOf("a@example.com"), null))
+        org.junit.Assert.assertTrue(held(true, widened, null))
+        org.junit.Assert.assertTrue(held(true, widened, listOf("a@example.com")))
+        org.junit.Assert.assertFalse(held(true, widened, widened))
     }
 }

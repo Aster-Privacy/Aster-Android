@@ -68,6 +68,7 @@ class RatchetBootstrapService @Inject constructor(
     private val address_directory: javax.inject.Provider<AddressIdentityDirectory>? = null,
     private val lane_key_store: javax.inject.Provider<RecoveryLaneKeyStore>? = null,
     private val identity_pins: javax.inject.Provider<RatchetIdentityPinStore>? = null,
+    private val auth_repository: dagger.Lazy<org.astermail.android.auth.AuthRepository>? = null,
 ) {
 
     private val in_flight = AtomicBoolean(false)
@@ -75,7 +76,9 @@ class RatchetBootstrapService @Inject constructor(
 
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
-    private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source)
+    private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source, password_hash = {
+        auth_repository?.get()?.stored_password_hash_b64()
+    })
 
     private val capability_reporter by lazy {
         EnvelopeCapabilityReporter(

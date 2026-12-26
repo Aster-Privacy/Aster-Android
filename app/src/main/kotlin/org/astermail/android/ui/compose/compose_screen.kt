@@ -861,6 +861,11 @@ private fun compose_screen_content(
     var expiring by remember { mutableStateOf(false) }
     var expires_at_iso by remember { mutableStateOf<String?>(null) }
     var expiry_password by remember { mutableStateOf<String?>(null) }
+    var stored_send_options by remember { mutableStateOf(org.astermail.android.mail.DraftSendOptions()) }
+    var send_options_review by remember { mutableStateOf(false) }
+    var pgp_override by remember { mutableStateOf<Boolean?>(null) }
+    var confirm_encryption_off by remember { mutableStateOf(false) }
+    var initial_send_options by remember { mutableStateOf(Triple<String?, String?, Boolean>(null, null, false)) }
     var show_expiring_sheet by remember { mutableStateOf(false) }
     var priority by remember { mutableStateOf(org.astermail.android.mail.MailPriority.NORMAL) }
     var show_priority_sheet by remember { mutableStateOf(false) }
@@ -1136,8 +1141,32 @@ private fun compose_screen_content(
         }
     }
     val quotes_replies = settings_state.preferences?.reply_include_quoted != false
-    val quoted_source = remember(reply_to, mode, thread_state, seeded_quoted_source, quotes_replies) {
-        if (reply_to.isNullOrBlank() || mode.isNullOrBlank()) {
+    val original_message = if (reply_to.isNullOrBlank() || mode.isNullOrBlank()) {
+        null
+    } else {
+        thread_state.messages.firstOrNull { it.id == reply_to } ?: thread_state.messages.lastOrNull()
+    }
+    var original_confirmed_for by rememberSaveable(reply_to) { mutableStateOf<ArrayList<String>?>(null) }
+    val original_withheld = original_message != null && !original_included(
+        pgp_encrypted = original_message.pgp_encrypted,
+        signature_valid = original_message.pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID,
+        is_forward = effective_mode == "forward",
+        sender_email = original_message.sender_email,
+        recipients = to_chips + cc_chips + bcc_chips,
+        own_addresses = alias_options + user_email,
+        confirmed_for = original_confirmed_for,
+    )
+    fun original_withheld_now(): Boolean = original_message != null && !original_included(
+        pgp_encrypted = original_message.pgp_encrypted,
+        signature_valid = original_message.pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID,
+        is_forward = effective_mode == "forward",
+        sender_email = original_message.sender_email,
+        recipients = to_chips + cc_chips + bcc_chips,
+        own_addresses = alias_options + user_email,
+        confirmed_for = original_confirmed_for,
+    )
+    val quoted_source = remember(reply_to, mode, thread_state, seeded_quoted_source, quotes_replies, original_withheld) {
+        if (reply_to.isNullOrBlank() || mode.isNullOrBlank() || original_withheld) {
             null
         } else if (!quotes_replies && (mode == "reply" || mode == "reply_all")) {
             null
@@ -1467,6 +1496,21 @@ private fun compose_screen_content(
         }
     }
 
+    var send_options_restored by remember { mutableStateOf(false) }
+    LaunchedEffect(mode, draft_id, thread_state) {
+        if (mode != "draft" || draft_id.isNullOrBlank() || send_options_restored) return@LaunchedEffect
+        val restored = thread_state.messages.firstOrNull()?.takeIf { it.id == draft_id }?.send_options
+            ?: return@LaunchedEffect
+        stored_send_options = restored
+        send_options_review = restored.needs_review()
+        expires_at_iso = restored.message_expires_at?.takeIf { restored.expires_epoch_ms() != null }
+        expiry_password = restored.message_password
+        expiring = send_options_review || expires_at_iso != null || expiry_password != null
+        if (restored.forces_pgp()) pgp_override = true
+        initial_send_options = Triple(expires_at_iso, expiry_password, pgp_override == true)
+        send_options_restored = true
+    }
+
     LaunchedEffect(alias_options, pending_draft_from) {
         if (pending_draft_from.isBlank()) return@LaunchedEffect
         if (from_manually_selected) {
@@ -1571,8 +1615,21 @@ private fun compose_screen_content(
         attach_uris(uris)
     }
 
-    val forward_source = remember(effective_mode, reply_to, thread_state.messages) {
-        if (effective_mode != "forward") {
+    fun draft_held_now(): Boolean = mode == "draft" && draft_original_held(
+        has_original_content = draft_quote != null || (thread_state.draft_source_forward && attachments.isNotEmpty()),
+        source_known = thread_state.draft_source != null,
+        source_unreadable = thread_state.draft_source_unreadable,
+        pgp_encrypted = thread_state.draft_source?.pgp_encrypted == true,
+        signature_valid = thread_state.draft_source?.pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID,
+        is_forward = thread_state.draft_source_forward || draft_quote?.is_forward == true,
+        sender_email = thread_state.draft_source?.sender_email.orEmpty(),
+        recipients = to_chips + cc_chips + bcc_chips,
+        own_addresses = alias_options + user_email,
+        confirmed_for = original_confirmed_for,
+    )
+
+    val forward_source = remember(effective_mode, reply_to, thread_state.messages, original_withheld) {
+        if (effective_mode != "forward" || original_withheld) {
             null
         } else {
             thread_state.messages.firstOrNull { it.id == reply_to } ?: thread_state.messages.lastOrNull()
@@ -1580,6 +1637,14 @@ private fun compose_screen_content(
     }
     val forward_listed = forward_source?.let { thread_state.attachments[it.id] }.orEmpty()
     var forward_loaded_for by remember { mutableStateOf<String?>(null) }
+    var forwarded_uris by remember { mutableStateOf(setOf<Uri>()) }
+    LaunchedEffect(original_withheld) {
+        if (original_withheld) {
+            attachments = attachments.filterNot { it.uri in forwarded_uris }
+            forwarded_uris = emptySet()
+            forward_loaded_for = null
+        }
+    }
     LaunchedEffect(forward_source?.id, forward_listed.size) {
         val source = forward_source ?: return@LaunchedEffect
         if (forward_listed.isEmpty() || forward_loaded_for == source.id) return@LaunchedEffect
@@ -1618,6 +1683,7 @@ private fun compose_screen_content(
                 failed_name = listed.filename
                 continue
             }
+            forwarded_uris = forwarded_uris + stored.uri
             attachments = attachments + AttachmentItem(stored.uri, stored.name, stored.size, stored.mime_type)
         }
         if (failed_name != null) {
@@ -1630,7 +1696,14 @@ private fun compose_screen_content(
         }
     }
 
-    fun has_unsaved_changes(): Boolean = compose_has_unsaved_changes(
+    fun send_options_for_save(): org.astermail.android.mail.DraftSendOptions =
+        if (send_options_review) {
+            stored_send_options
+        } else {
+            stored_send_options.resolved_with(expires_at_iso, expiry_password, pgp_override == true)
+        }
+
+    fun has_unsaved_changes(): Boolean = Triple(expires_at_iso, expiry_password, pgp_override == true) != initial_send_options || compose_has_unsaved_changes(
         to_chips = to_chips,
         initial_to_chips = initial_to_chips,
         cc_chips = cc_chips,
@@ -1759,6 +1832,7 @@ private fun compose_screen_content(
         val save_bcc = bcc_chips
         val save_draft_id = current_draft_id.takeIf { it.isNotBlank() }
         val save_attachments = attachments
+        val save_send_options = send_options_for_save()
         launch_draft_handoff(scope, { draft_body_for_save_off_main() }) { draft_body_html ->
             on_handed_off()
             mail_vm.save_draft_and_finish(
@@ -1777,6 +1851,7 @@ private fun compose_screen_content(
                     draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
                 },
                 send_owner = compose_owner,
+                send_options = save_send_options,
                 on_complete = on_complete,
             )
         }
@@ -1878,6 +1953,7 @@ private fun compose_screen_content(
                 on_id_assigned = { assigned -> current_draft_id = assigned },
                 attachments = loaded_attachments.payloads,
                 send_owner = compose_owner,
+                send_options = send_options_for_save(),
                 on_attachments_left_out = {
                     attachment_problem = org.astermail.android.mail.DraftAttachmentProblem.TooLarge
                 },
@@ -2074,7 +2150,6 @@ private fun compose_screen_content(
         mail_vm.prefetch_external_key_trust(to_chips + cc_chips + bcc_chips)
     }
 
-    var pgp_override by remember { mutableStateOf<Boolean?>(null) }
     var recipient_lock_statuses by remember { mutableStateOf<Map<String, RecipientLockStatus>>(emptyMap()) }
     val outside_chip_addresses = remember(to_chips, cc_chips, bcc_chips) {
         (to_chips + cc_chips + bcc_chips)
@@ -2470,6 +2545,15 @@ private fun compose_screen_content(
             send_error = context.getString(R.string.recipients_required)
             return
         }
+        if (!original_withheld && original_withheld_now() && (effective_mode == "forward" || quotes_replies)) {
+            send_lock.set(false)
+            return
+        }
+        if (draft_held_now()) {
+            send_lock.set(false)
+            send_error = context.getString(R.string.compose_include_original)
+            return
+        }
         val recipient_violation = org.astermail.android.mail.recipient_limit_violation(
             to_chips.toList(),
             cc_chips.toList(),
@@ -2489,6 +2573,11 @@ private fun compose_screen_content(
                         org.astermail.android.mail.MAX_RECIPIENTS_PER_SEND,
                     )
             }
+            return
+        }
+        if (send_options_review) {
+            send_lock.set(false)
+            send_error = context.getString(R.string.draft_send_options_review)
             return
         }
         val send_blocker = send_blocker_for(
@@ -2512,6 +2601,8 @@ private fun compose_screen_content(
                     org.astermail.android.ui.upgrade.UpgradeStore.show_plan_limit(null, null)
                 SendBlocker.EXPIRY_PASSWORD_INTERNAL -> {
                     expiry_password = null
+                    send_options_review = stored_send_options.message_password != null
+                    if (expires_at_iso == null) expiring = send_options_review
                     send_error = context.getString(R.string.expiry_password_internal_removed)
                 }
                 SendBlocker.EXPIRY_NEEDS_SECURE_MESSAGE ->
@@ -2522,10 +2613,8 @@ private fun compose_screen_content(
                     send_error = context.getString(R.string.connected_account_no_expiration)
                 SendBlocker.CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION ->
                     send_error = context.getString(R.string.connected_account_no_required_encryption)
-                SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION -> {
-                    pgp_override = null
-                    send_error = context.getString(R.string.connected_account_encryption_removed)
-                }
+                SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION ->
+                    confirm_encryption_off = true
             }
             return
         }
@@ -2785,7 +2874,7 @@ private fun compose_screen_content(
                     send_error = context.getString(R.string.scheduled_send_no_attachments)
                     return@launch
                 }
-                if (expires_at_iso != null) {
+                if (blocks_scheduling(expires_at_iso, expiry_password)) {
                     is_sending = false
                     send_lock.set(false)
                     send_error = context.getString(R.string.expiring_not_with_schedule)
@@ -2862,6 +2951,7 @@ private fun compose_screen_content(
                         draft_id = current_draft_id.takeIf { it.isNotBlank() },
                         allow_non_post_quantum = allow_non_post_quantum,
                         reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
+                        forward_source_id = if (effective_mode == "forward") reply_to?.takeIf { it.isNotBlank() } else null,
                         force_pgp = snap_force_pgp,
                         pgp_recipients = snap_pgp_recipients,
                         ack_scope = draft_session_id,
@@ -3105,16 +3195,22 @@ private fun compose_screen_content(
             val expires_label = iso_to_epoch_ms(expires_at_iso)?.format_full_datetime()
             val last_expires_label = remember { arrayOf<String?>(null) }
             if (expires_label != null) last_expires_label[0] = expires_label
-            AsterExpandVisibility(visible = expiring && expires_label != null) {
+            AsterExpandVisibility(visible = expiring && (expires_label != null || expiry_password != null || send_options_review)) {
                 compose_status_banner(
                     icon = TablerIcons.Lock,
-                    text = stringResource(R.string.expires_format, last_expires_label[0].orEmpty()),
+                    text = when {
+                        send_options_review -> stringResource(R.string.draft_send_options_review)
+                        expires_label == null && expiry_password != null -> stringResource(R.string.draft_password_protected)
+                        else -> stringResource(R.string.expires_format, last_expires_label[0].orEmpty())
+                    },
                     change_label = stringResource(R.string.change),
                     on_change = { show_expiring_sheet = true },
                     on_cancel = {
                         expiring = false
                         expires_at_iso = null
                         expiry_password = null
+                        send_options_review = false
+                        schedule_draft_save()
                     },
                     test_tag = "expiring_banner",
                 )
@@ -3204,7 +3300,10 @@ private fun compose_screen_content(
                     lock_status_for = ::chip_lock_status,
                     hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                     pgp_override = pgp_override,
-                    on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
+                    on_toggle_pgp = {
+                        pgp_override = RecipientEncryptionRules.toggle_override(pgp_override)
+                        schedule_draft_save()
+                    },
                     input = to_input,
                     focus_requester = to_focus_requester,
                     on_input_change = { value ->
@@ -3248,7 +3347,10 @@ private fun compose_screen_content(
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,
-                        on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
+                        on_toggle_pgp = {
+                            pgp_override = RecipientEncryptionRules.toggle_override(pgp_override)
+                            schedule_draft_save()
+                        },
                         input = cc_input,
                         on_input_change = { value ->
                             val result = parse_chips(value, cc_input)
@@ -3284,7 +3386,10 @@ private fun compose_screen_content(
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,
-                        on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
+                        on_toggle_pgp = {
+                            pgp_override = RecipientEncryptionRules.toggle_override(pgp_override)
+                            schedule_draft_save()
+                        },
                         input = bcc_input,
                         on_input_change = { value ->
                             val result = parse_chips(value, bcc_input)
@@ -3454,6 +3559,21 @@ private fun compose_screen_content(
 
             if (signature_html.isNotBlank()) {
                 signature_preview_card(html = signature_html)
+            }
+
+            if (draft_held_now() || (original_withheld && (effective_mode == "forward" || quotes_replies))) {
+                Text(
+                    text = stringResource(R.string.compose_include_original),
+                    color = colors.accent_blue,
+                    modifier = Modifier
+                        .padding(horizontal = AsterSpacing.lg)
+                        .clickable(role = Role.Button) {
+                            original_confirmed_for = recipients_to_confirm(to_chips + cc_chips + bcc_chips)
+                            schedule_draft_save()
+                        }
+                        .padding(vertical = AsterSpacing.md)
+                        .testTag("compose_include_original"),
+                )
             }
 
             if (has_quote) {
@@ -3777,6 +3897,8 @@ private fun compose_screen_content(
                     expiring = false
                     expires_at_iso = null
                     expiry_password = null
+                    send_options_review = false
+                    schedule_draft_save()
                 } else if (scheduled_send) {
                     app_toast.show(context.getString(R.string.expiring_not_with_schedule))
                 } else if (plan_vm.is_feature_locked("has_email_expiration") && !plan_state.is_loading) {
@@ -3912,6 +4034,8 @@ private fun compose_screen_content(
                 expires_at_iso = java.time.Instant.ofEpochMilli(expires_epoch_ms).toString()
                 expiry_password = password
                 expiring = true
+                send_options_review = false
+                schedule_draft_save()
                 app_toast.show(context.getString(R.string.message_expires_in, label))
             },
         )
@@ -4000,240 +4124,272 @@ private fun compose_screen_content(
         }
     }
 
-    link_dialog_text?.let { pending_url ->
-        org.astermail.android.design.components.AsterDialog(
-            on_dismiss = { link_dialog_text = null },
-            title = stringResource(R.string.insert_link),
-            body = {
-                org.astermail.android.design.components.AsterTextField(
-                    value = pending_url,
-                    onValueChange = { link_dialog_text = it },
-                    label = stringResource(R.string.link_url_label),
-                    placeholder = stringResource(R.string.link_url_placeholder),
-                    keyboard_options = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                    ),
-                )
-            },
-            footer = {
-                org.astermail.android.design.components.AsterDialogOutlineButton(
-                    label = stringResource(R.string.cancel),
-                    onClick = { link_dialog_text = null },
-                )
-                org.astermail.android.design.components.AsterDialogPrimaryButton(
-                    label = stringResource(R.string.insert),
-                    enabled = pending_url.isNotBlank(),
-                    onClick = {
-                        apply_link(pending_url)
-                        link_dialog_text = null
-                    },
-                )
-            },
-        )
-    }
-
-    if (key_trust_changes.isNotEmpty()) {
-        val pending_changes = key_trust_changes
-        val changed_list = pending_changes.joinToString(", ") { it.email }
-        val key_trust_context = LocalContext.current
-        val detail_lines = pending_changes.joinToString("\n") { change ->
-            key_trust_context.getString(
-                R.string.key_trust_change_detail,
-                change.email,
-                change.prior_fingerprint.ifEmpty { key_trust_context.getString(R.string.unknown) },
-                change.new_fingerprint,
+    @Composable
+    fun compose_screen_dialogs() {
+        if (route_unconfirmed.isNotEmpty()) {
+            val pending_routes = route_unconfirmed
+            val route_context = LocalContext.current
+            org.astermail.android.design.components.AsterDialog(
+                on_dismiss = { route_unconfirmed = emptyList() },
+                title = stringResource(R.string.route_change_title),
+                message = stringResource(R.string.route_change_message, pending_routes.joinToString(", ")),
+                footer = {
+                    androidx.compose.foundation.layout.FlowRow(
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+                            4.dp,
+                            Alignment.End,
+                        ),
+                    ) {
+                        androidx.compose.material3.TextButton(
+                            modifier = androidx.compose.ui.Modifier.testTag("route_change_cancel"),
+                            onClick = { route_unconfirmed = emptyList() },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cancel),
+                                color = colors.text_secondary,
+                                fontSize = 14.sp,
+                            )
+                        }
+                        androidx.compose.material3.TextButton(
+                            modifier = androidx.compose.ui.Modifier.testTag("route_change_confirm"),
+                            onClick = {
+                                route_unconfirmed = emptyList()
+                                scope.launch {
+                                    if (mail_vm.accept_external_routes(pending_routes)) {
+                                        do_send(skip_from_guard = true)
+                                    } else {
+                                        send_error = route_context.getString(R.string.send_key_check_failed)
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.route_change_confirm),
+                                color = colors.accent_blue,
+                                fontSize = 14.sp,
+                            )
+                        }
+                    }
+                },
             )
         }
-        org.astermail.android.design.components.AsterDialog(
-            on_dismiss = { key_trust_changes = emptyList() },
-            title = stringResource(R.string.key_trust_change_title),
-            message = stringResource(R.string.key_trust_change_message, changed_list) +
-                "\n\n" + detail_lines,
-            footer = {
-                androidx.compose.foundation.layout.FlowRow(
-                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-                        4.dp,
-                        Alignment.End,
-                    ),
-                ) {
-                    androidx.compose.material3.TextButton(
-                        modifier = androidx.compose.ui.Modifier.testTag("key_trust_cancel"),
-                        onClick = { key_trust_changes = emptyList() },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.cancel),
-                            color = colors.text_secondary,
-                            fontSize = 14.sp,
-                        )
-                    }
-                    androidx.compose.material3.TextButton(
-                        modifier = androidx.compose.ui.Modifier.testTag("key_trust_confirm"),
+
+        link_dialog_text?.let { pending_url ->
+            org.astermail.android.design.components.AsterDialog(
+                on_dismiss = { link_dialog_text = null },
+                title = stringResource(R.string.insert_link),
+                body = {
+                    org.astermail.android.design.components.AsterTextField(
+                        value = pending_url,
+                        onValueChange = { link_dialog_text = it },
+                        label = stringResource(R.string.link_url_label),
+                        placeholder = stringResource(R.string.link_url_placeholder),
+                        keyboard_options = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                        ),
+                    )
+                },
+                footer = {
+                    org.astermail.android.design.components.AsterDialogOutlineButton(
+                        label = stringResource(R.string.cancel),
+                        onClick = { link_dialog_text = null },
+                    )
+                    org.astermail.android.design.components.AsterDialogPrimaryButton(
+                        label = stringResource(R.string.insert),
+                        enabled = pending_url.isNotBlank(),
                         onClick = {
-                            key_trust_changes = emptyList()
-                            scope.launch {
-                                val results = pending_changes.map { change ->
-                                    mail_vm.acknowledge_external_key_fingerprint_change(change, draft_session_id)
-                                }
-                                if (results.all { it }) {
-                                    do_send(skip_from_guard = true, allow_key_change = true)
-                                } else {
-                                    send_error = key_trust_context.getString(R.string.send_key_check_failed)
-                                }
-                            }
+                            apply_link(pending_url)
+                            link_dialog_text = null
                         },
+                    )
+                },
+            )
+        }
+
+        if (confirm_encryption_off) {
+            org.astermail.android.design.components.AsterDialog(
+                on_dismiss = { confirm_encryption_off = false },
+                title = stringResource(R.string.turn_off_encryption),
+                message = stringResource(R.string.connected_account_encryption_removed),
+                footer = {
+                    androidx.compose.foundation.layout.FlowRow(
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp, Alignment.End),
                     ) {
-                        Text(
-                            text = stringResource(R.string.key_trust_change_confirm),
-                            color = colors.accent_blue,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-            },
-        )
-    }
-
-    if (route_unconfirmed.isNotEmpty()) {
-        val pending_routes = route_unconfirmed
-        val route_context = LocalContext.current
-        org.astermail.android.design.components.AsterDialog(
-            on_dismiss = { route_unconfirmed = emptyList() },
-            title = stringResource(R.string.route_change_title),
-            message = stringResource(R.string.route_change_message, pending_routes.joinToString(", ")),
-            footer = {
-                androidx.compose.foundation.layout.FlowRow(
-                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-                        4.dp,
-                        Alignment.End,
-                    ),
-                ) {
-                    androidx.compose.material3.TextButton(
-                        modifier = androidx.compose.ui.Modifier.testTag("route_change_cancel"),
-                        onClick = { route_unconfirmed = emptyList() },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.cancel),
-                            color = colors.text_secondary,
-                            fontSize = 14.sp,
-                        )
-                    }
-                    androidx.compose.material3.TextButton(
-                        modifier = androidx.compose.ui.Modifier.testTag("route_change_confirm"),
-                        onClick = {
-                            route_unconfirmed = emptyList()
-                            scope.launch {
-                                if (mail_vm.accept_external_routes(pending_routes)) {
-                                    do_send(skip_from_guard = true)
-                                } else {
-                                    send_error = route_context.getString(R.string.send_key_check_failed)
-                                }
-                            }
-                        },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.route_change_confirm),
-                            color = colors.accent_blue,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-            },
-        )
-    }
-
-    if (post_quantum_missing.isNotEmpty()) {
-        org.astermail.android.ui.common.post_quantum_consent_dialog(
-            missing = post_quantum_missing,
-            downgraded = post_quantum_downgraded,
-            unverified = post_quantum_unverified,
-            on_cancel = {
-                post_quantum_downgraded = emptyList()
-                post_quantum_unverified = emptyList()
-                post_quantum_missing = emptyList()
-                post_quantum_shown = emptyMap()
-            },
-            on_send_anyway = {
-                val granted = post_quantum_shown
-                post_quantum_downgraded = emptyList()
-                post_quantum_unverified = emptyList()
-                post_quantum_missing = emptyList()
-                post_quantum_shown = emptyMap()
-                do_send(
-                    skip_from_guard = true,
-                    allow_non_post_quantum = true,
-                    allow_key_change = true,
-                    post_quantum_consent = granted,
-                )
-            },
-        )
-    }
-
-    if (show_mismatch_confirm) {
-        val received_address = received_on_alias.orEmpty()
-        val received_option = alias_options.firstOrNull { it.equals(received_address, ignoreCase = true) }
-            ?.takeIf { !is_sending_disabled_sender(it, sending_disabled_keys) }
-        sender_mismatch_confirm_dialog(
-            received = received_address,
-            from = from_alias,
-            can_use_received = received_option != null,
-            on_use_received = {
-                show_mismatch_confirm = false
-                if (received_option != null) {
-                    from_alias = received_option
-                    from_manually_selected = true
-                    mismatch_acknowledged = true
-                }
-            },
-            on_cancel = { show_mismatch_confirm = false },
-            on_send_anyway = {
-                show_mismatch_confirm = false
-                mismatch_acknowledged = true
-                do_send()
-            },
-        )
-    }
-
-    if (show_discard_dialog) {
-        org.astermail.android.design.components.AsterDialog(
-            on_dismiss = { show_discard_dialog = false },
-            title = stringResource(
-                if (opened_saved_draft) R.string.compose_discard_changes_title else R.string.compose_discard_draft_title,
-            ),
-            message = stringResource(
-                if (opened_saved_draft) R.string.compose_discard_changes_message else R.string.compose_discard_draft_message,
-            ),
-            footer = {
-                org.astermail.android.design.components.AsterDialogDestructiveButton(
-                    label = stringResource(if (opened_saved_draft) R.string.discard_changes else R.string.discard),
-                    onClick = {
-                        show_discard_dialog = false
-                        draft_save_job?.cancel()
-                        if (discard_deletes_draft(opened_saved_draft)) {
-                            sent = true
-                            discarded = true
-                            mail_vm.discard_sent_draft(current_draft_id, draft_session_id)
-                            current_draft_id = ""
-                            on_back()
-                            app_toast.show_after_transition(context.getString(R.string.draft_discarded))
-                        } else {
-                            discarded = true
-                            on_back()
-                            app_toast.show_after_transition(context.getString(R.string.draft_changes_discarded))
+                        androidx.compose.material3.TextButton(onClick = { confirm_encryption_off = false }) {
+                            Text(stringResource(R.string.cancel))
                         }
-                    },
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                pgp_override = pgp_override_after_choice(pgp_override, turn_off_confirmed = true)
+                                confirm_encryption_off = false
+                                schedule_draft_save()
+                            },
+                        ) {
+                            Text(stringResource(R.string.turn_off_encryption))
+                        }
+                    }
+                },
+            )
+        }
+
+        if (key_trust_changes.isNotEmpty()) {
+            val pending_changes = key_trust_changes
+            val changed_list = pending_changes.joinToString(", ") { it.email }
+            val key_trust_context = LocalContext.current
+            val detail_lines = pending_changes.joinToString("\n") { change ->
+                key_trust_context.getString(
+                    R.string.key_trust_change_detail,
+                    change.email,
+                    change.prior_fingerprint.ifEmpty { key_trust_context.getString(R.string.unknown) },
+                    change.new_fingerprint,
                 )
-                org.astermail.android.design.components.AsterDialogPrimaryButton(
-                    label = stringResource(R.string.save_draft),
-                    onClick = {
-                        show_discard_dialog = false
-                        save_draft_and_leave()
-                    },
-                )
-            },
-        )
+            }
+            org.astermail.android.design.components.AsterDialog(
+                on_dismiss = { key_trust_changes = emptyList() },
+                title = stringResource(R.string.key_trust_change_title),
+                message = stringResource(R.string.key_trust_change_message, changed_list) +
+                    "\n\n" + detail_lines,
+                footer = {
+                    androidx.compose.foundation.layout.FlowRow(
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+                            4.dp,
+                            Alignment.End,
+                        ),
+                    ) {
+                        androidx.compose.material3.TextButton(
+                            modifier = androidx.compose.ui.Modifier.testTag("key_trust_cancel"),
+                            onClick = { key_trust_changes = emptyList() },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.cancel),
+                                color = colors.text_secondary,
+                                fontSize = 14.sp,
+                            )
+                        }
+                        androidx.compose.material3.TextButton(
+                            modifier = androidx.compose.ui.Modifier.testTag("key_trust_confirm"),
+                            onClick = {
+                                key_trust_changes = emptyList()
+                                scope.launch {
+                                    val results = pending_changes.map { change ->
+                                        mail_vm.acknowledge_external_key_fingerprint_change(change, draft_session_id)
+                                    }
+                                    if (results.all { it }) {
+                                        do_send(skip_from_guard = true, allow_key_change = true)
+                                    } else {
+                                        send_error = key_trust_context.getString(R.string.send_key_check_failed)
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.key_trust_change_confirm),
+                                color = colors.accent_blue,
+                                fontSize = 14.sp,
+                            )
+                        }
+                    }
+                },
+            )
+        }
+
+        if (post_quantum_missing.isNotEmpty()) {
+            org.astermail.android.ui.common.post_quantum_consent_dialog(
+                missing = post_quantum_missing,
+                downgraded = post_quantum_downgraded,
+                unverified = post_quantum_unverified,
+                on_cancel = {
+                    post_quantum_downgraded = emptyList()
+                    post_quantum_unverified = emptyList()
+                    post_quantum_missing = emptyList()
+                    post_quantum_shown = emptyMap()
+                },
+                on_send_anyway = {
+                    val granted = post_quantum_shown
+                    post_quantum_downgraded = emptyList()
+                    post_quantum_unverified = emptyList()
+                    post_quantum_missing = emptyList()
+                    post_quantum_shown = emptyMap()
+                    do_send(
+                        skip_from_guard = true,
+                        allow_non_post_quantum = true,
+                        allow_key_change = true,
+                        post_quantum_consent = granted,
+                    )
+                },
+            )
+        }
+
+        if (show_mismatch_confirm) {
+            val received_address = received_on_alias.orEmpty()
+            val received_option = alias_options.firstOrNull { it.equals(received_address, ignoreCase = true) }
+                ?.takeIf { !is_sending_disabled_sender(it, sending_disabled_keys) }
+            sender_mismatch_confirm_dialog(
+                received = received_address,
+                from = from_alias,
+                can_use_received = received_option != null,
+                on_use_received = {
+                    show_mismatch_confirm = false
+                    if (received_option != null) {
+                        from_alias = received_option
+                        from_manually_selected = true
+                        mismatch_acknowledged = true
+                    }
+                },
+                on_cancel = { show_mismatch_confirm = false },
+                on_send_anyway = {
+                    show_mismatch_confirm = false
+                    mismatch_acknowledged = true
+                    do_send()
+                },
+            )
+        }
+
+        if (show_discard_dialog) {
+            org.astermail.android.design.components.AsterDialog(
+                on_dismiss = { show_discard_dialog = false },
+                title = stringResource(
+                    if (opened_saved_draft) R.string.compose_discard_changes_title else R.string.compose_discard_draft_title,
+                ),
+                message = stringResource(
+                    if (opened_saved_draft) R.string.compose_discard_changes_message else R.string.compose_discard_draft_message,
+                ),
+                footer = {
+                    org.astermail.android.design.components.AsterDialogDestructiveButton(
+                        label = stringResource(if (opened_saved_draft) R.string.discard_changes else R.string.discard),
+                        onClick = {
+                            show_discard_dialog = false
+                            draft_save_job?.cancel()
+                            if (discard_deletes_draft(opened_saved_draft)) {
+                                sent = true
+                                discarded = true
+                                mail_vm.discard_sent_draft(current_draft_id, draft_session_id)
+                                current_draft_id = ""
+                                on_back()
+                                app_toast.show_after_transition(context.getString(R.string.draft_discarded))
+                            } else {
+                                discarded = true
+                                on_back()
+                                app_toast.show_after_transition(context.getString(R.string.draft_changes_discarded))
+                            }
+                        },
+                    )
+                    org.astermail.android.design.components.AsterDialogPrimaryButton(
+                        label = stringResource(R.string.save_draft),
+                        onClick = {
+                            show_discard_dialog = false
+                            save_draft_and_leave()
+                        },
+                    )
+                },
+            )
+        }
     }
+
+    compose_screen_dialogs()
 }
 
 private const val max_attachments_per_send = 50

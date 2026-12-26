@@ -164,6 +164,7 @@ fun preserve_vault_fields(
         next.put("legacy_keks", merged)
     }
     merge_retired_marker(next, listOf(vault_retired_hashes(server), local.retired_hashes))
+    merge_kek_id_fields(server, next)
     if (server.has(LANE_REPLAY_FIELD) || next.has(LANE_REPLAY_FIELD)) {
         next.put(LANE_REPLAY_FIELD, LaneReplay.merge_maps(next.opt(LANE_REPLAY_FIELD), server.opt(LANE_REPLAY_FIELD)))
     }

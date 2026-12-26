@@ -563,6 +563,7 @@
     <!-- Compose -->
     <string name="compose_reply">Reply</string>
     <string name="compose_forward">Forward</string>
+    <string name="compose_include_original">Include original message</string>
     <string name="new_message">New message</string>
     <string name="attach">Attach</string>
     <string name="from">From</string>
@@ -1815,6 +1816,8 @@
     <string name="pgp_signature_label">Digital signature</string>
     <string name="pgp_signature_none">Not signed</string>
     <string name="pgp_signature_unverified">Signed, not verified</string>
+    <string name="pgp_signature_signed">Signed</string>
+    <string name="pgp_signature_signed_description">This message is signed with the sender\'s published key. Aster can\'t confirm that the signature covers the subject, sender name, recipients, or date.</string>
     <string name="pgp_signature_valid">Signature verified</string>
     <string name="pgp_signature_invalid">Signature does not match</string>
     <string name="pgp_recipient_description">The sender encrypted this message with OpenPGP before sending it. Only a device holding your private key can decrypt it, so no one in between can read it.</string>
@@ -3259,7 +3262,8 @@
     <string name="connected_account_no_password">Message passwords aren\'t available for connected accounts. Remove the password, or choose an Aster address.</string>
     <string name="connected_account_no_expiration">Expiration isn\'t available for connected accounts. Remove the expiration, or choose an Aster address.</string>
     <string name="connected_account_no_required_encryption">Require encryption is on, and connected accounts can\'t send encrypted messages. Choose an Aster address to send this message.</string>
-    <string name="connected_account_encryption_removed">Connected accounts can\'t send encrypted messages, so encryption is now off. Tap Send again to send without it, or choose an Aster address.</string>
+    <string name="connected_account_encryption_removed">Connected accounts can\'t send encrypted messages. Turn off encryption, or choose an Aster address.</string>
+    <string name="turn_off_encryption">Turn off encryption</string>
     <string name="external_send_reconnect_required">To send from this account, reconnect it and allow Aster Mail to send mail.</string>
     <string name="scheduled_send_failed">This message couldn\'t be sent. Choose a new send time to try again.</string>
     <string name="scheduled_send_time">Scheduled for %1$s</string>
@@ -4071,4 +4075,6 @@
     <string name="route_change_confirm">Send without encryption</string>
     <string name="route_change_notice">This device has an end-to-end encryption record for %1$s, but the server now reports an address outside Aster. Check with the recipient over another channel before you send.</string>
     <string name="recipient_lookup_unavailable">Couldn\'t confirm how to deliver to %1$s. Check your connection and try again.</string>
+    <string name="draft_send_options_review">Set the password or expiration again, or remove it, before you send.</string>
+    <string name="draft_password_protected">Password protected</string>
 </resources>

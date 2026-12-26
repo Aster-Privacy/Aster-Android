@@ -2518,6 +2518,10 @@ composable(routes.settings_detail("family")) {
         )
     }
 
+    if (is_signed_in_state && !is_locked) {
+        org.astermail.android.settings.account_proof_prompt_host()
+    }
+
     val invite_route_allowed by remember(nav_controller, is_signed_in_state) {
         nav_controller.currentBackStackEntryFlow.map { !is_signed_in_state || special_offer_allowed_on(it.destination.route) }
     }.collectAsState(initial = !is_signed_in_state || special_offer_allowed_on(nav_controller.currentDestination?.route))

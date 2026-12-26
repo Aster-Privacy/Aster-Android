@@ -228,4 +228,26 @@ class InlineImageOwnershipTest {
 
         assertNull(inline_images_memo.get(sealed_id, body))
     }
+
+    @Test
+    fun a_signed_message_shows_inline_images_from_its_own_parts_only() {
+        DecryptedMimeAttachments.put(
+            legacy_id,
+            listOf(MimeAttachmentPart("logo.png", "image/png", "logo", true, byteArrayOf(1, 2, 3))),
+        )
+        DecryptedMimeAttachments.set_signed_parts_only(legacy_id, true)
+        val stored_row = MessageAttachment(
+            id = "row-1",
+            filename = "other.png",
+            content_type = "image/png",
+            size_bytes = 3,
+            content_id = "logo",
+        )
+        val merged = DecryptedMimeAttachments.merge_into(legacy_id, listOf(stored_row))
+
+        val candidates = inline_image_candidates(legacy_id, merged, listOf(stored_row), sealed = false)
+
+        assertEquals(2, merged.size)
+        assertEquals(DecryptedMimeAttachments.attachments_for(legacy_id), candidates)
+    }
 }

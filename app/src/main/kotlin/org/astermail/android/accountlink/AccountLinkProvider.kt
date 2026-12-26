@@ -35,30 +35,14 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import io.ktor.client.plugins.auth.providers.BearerTokens
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.withLock
 import org.astermail.android.MainActivity
 import org.astermail.android.accounts.cached_account_paid
-import org.astermail.android.auth.SessionRefreshGate
-import org.astermail.android.auth.same_account
-import org.astermail.android.api.ApiClient
-import org.astermail.android.api.ApiError
 import org.astermail.android.api.BuildConfig as ApiBuildConfig
-import org.astermail.android.api.TokenProvider
-import org.astermail.android.api.auth.AuthApiImpl
 import org.astermail.android.api.devices.DeviceCodeApi
-import org.astermail.android.api.devices.DeviceCodeApiImpl
-import org.astermail.android.api.devices.DeviceLinkError
-import org.astermail.android.api.devices.PendingDevice
-import org.astermail.android.crypto.DeviceEnvelope
-import org.astermail.android.crypto.DeviceLinkBinding
-import org.astermail.android.crypto.zeroize
 import org.astermail.android.storage.AccountStore
 import org.astermail.android.storage.PreferencesCacheStore
 import org.astermail.android.storage.SessionKeyStore
-import org.astermail.android.storage.SessionSnapshot
 import org.astermail.android.storage.SessionSnapshotStore
 
 class AccountLinkProvider : ContentProvider() {
@@ -132,46 +116,24 @@ class AccountLinkProvider : ContentProvider() {
         entry: AccountLinkEntryPoint,
         request: AccountLinkRequest,
     ): Bundle {
-        val code = request.code
-        val account_id = request.account_id
-        val binding_tag = request.binding_tag
-        val peer_envelope_versions = request.peer_envelope_versions
-        if (code.isBlank() || account_id.isBlank()) return error_bundle(ERROR_BAD_REQUEST)
-        if (!entry.account_store().account_exists(account_id)) return error_bundle(ERROR_NO_ACCOUNT)
+        if (request.code.isBlank() || request.account_id.isBlank()) return error_bundle(ERROR_BAD_REQUEST)
+        if (!entry.account_store().account_exists(request.account_id)) return error_bundle(ERROR_NO_ACCOUNT)
+        AccountLinkApprovals.shared.take_result(request)?.let { result ->
+            return result.error?.let { error_bundle(it) } ?: linked_bundle()
+        }
         if (!AccountLinkApprovals.shared.consume(request)) return confirm_required(app, entry, request)
-        val keys = entry.session_key_store()
-        val is_current = entry.account_store().get_current_id() == account_id
-        val keys_match = keys.get_user_id()?.let { same_account(it, account_id) } ?: true
-        if (is_current && !keys_match) return error_bundle(ERROR_SESSION)
+        val linker = AccountLinker(
+            app,
+            entry.account_store(),
+            entry.session_key_store(),
+            entry.session_snapshot_store(),
+            entry.device_code_api(),
+        )
         return try {
-            if (is_current) {
-                val passphrase = keys.get_passphrase() ?: return error_bundle(ERROR_LOCKED)
-                confirm(entry.device_code_api(), code, passphrase, binding_tag, peer_envelope_versions)
-            } else {
-                val snapshot = entry.session_snapshot_store().load(account_id) ?: return error_bundle(ERROR_NO_ACCOUNT)
-                val passphrase = snapshot.passphrase ?: return error_bundle(ERROR_LOCKED)
-                if (!same_account(snapshot.user_id ?: account_id, account_id)) {
-                    zeroize(passphrase)
-                    return error_bundle(ERROR_SESSION)
-                }
-                with_snapshot_client(entry.account_store(), entry.session_snapshot_store(), account_id, snapshot) { client ->
-                    confirm(DeviceCodeApiImpl(client), code, passphrase, binding_tag, peer_envelope_versions)
-                }
-            }
-            Bundle().apply { putBoolean(KEY_OK, true) }
+            runBlocking { linker.link(request) }
+            linked_bundle()
         } catch (t: Throwable) {
-            error_bundle(
-                when (t) {
-                    is DeviceLinkBinding.BindingMismatchException -> ERROR_BINDING
-                    is DeviceEnvelope.InvalidDeviceKeyException -> ERROR_BINDING
-                    is DeviceLinkError.CodeNotFound -> ERROR_CODE_NOT_FOUND
-                    is DeviceLinkError.PlanUpgradeRequired -> ERROR_PLAN
-                    is ApiError.UnauthorizedError, is ApiError.RefreshTokenRevoked, is ApiError.ForbiddenError -> ERROR_SESSION
-                    is ApiError.NetworkError, is java.io.IOException -> ERROR_OFFLINE
-                    is ApiError.RateLimited -> ERROR_RATE_LIMITED
-                    else -> ERROR_UNAVAILABLE
-                },
-            )
+            error_bundle(account_link_error_of(t))
         }
     }
 
@@ -198,127 +160,14 @@ class AccountLinkProvider : ContentProvider() {
             ?: caller
     }
 
-    private fun confirm(
-        api: DeviceCodeApi,
-        code: String,
-        passphrase: ByteArray,
-        binding_tag: String,
-        peer_envelope_versions: List<Int>?,
-    ) {
-        try {
-            runBlocking {
-                val pending = api.verify_code(code)
-                verify_binding(pending, code, binding_tag)
-                val envelope = seal_for(pending, passphrase, peer_envelope_versions)
-                api.confirm_code(code, envelope)
-            }
-        } finally {
-            zeroize(passphrase)
-        }
-    }
-
-    private fun verify_binding(pending: PendingDevice, code: String, binding_tag: String) {
-        if (binding_tag.isBlank()) {
-            throw DeviceLinkBinding.BindingMismatchException("device bundle carries no binding tag")
-        }
-        DeviceLinkBinding.require_match(
-            code = code,
-            ed25519_pk = pending.ed25519_pk,
-            mlkem_pk = pending.mlkem_pk,
-            x25519_pk = pending.x25519_pk,
-            offered_tag = binding_tag,
-        )
-    }
-
-    private fun seal_for(
-        pending: PendingDevice,
-        passphrase: ByteArray,
-        peer_envelope_versions: List<Int>?,
-    ): String {
-        val ed25519_pk = DeviceEnvelope.base64url_decode(pending.ed25519_pk)
-        val mlkem_pk = DeviceEnvelope.base64url_decode(pending.mlkem_pk)
-        val x25519_pk = DeviceEnvelope.base64url_decode(pending.x25519_pk)
-        require(ed25519_pk.size == DeviceEnvelope.ED25519_PK_BYTES) { "bad ed25519 key" }
-        require(mlkem_pk.size == DeviceEnvelope.MLKEM_768_PK_BYTES) { "bad mlkem key" }
-        require(x25519_pk.size == DeviceEnvelope.X25519_PK_BYTES) { "bad x25519 key" }
-        val sealed = DeviceEnvelope.seal_secret_for_device(
-            secret = passphrase,
-            recipient = DeviceEnvelope.DeviceRecipient(ed25519_pk, mlkem_pk, x25519_pk),
-            version = DeviceEnvelope.choose_link_envelope_version(
-                server_offered = pending.envelope_versions,
-                peer_offered = peer_envelope_versions,
-            ),
-        )
-        return DeviceEnvelope.base64url_encode(sealed)
-    }
-
-    private fun with_snapshot_client(
-        accounts: AccountStore,
-        store: SessionSnapshotStore,
-        account_id: String,
-        snapshot: SessionSnapshot,
-        block: (ApiClient) -> Unit,
-    ) {
-        var tokens = BearerTokens(snapshot.token_access, snapshot.token_refresh)
-        lateinit var client: ApiClient
-        suspend fun refresh_tokens(): BearerTokens? = SessionRefreshGate.mutex.withLock {
-            if (accounts.get_current_id() == account_id || !accounts.account_exists(account_id)) {
-                return@withLock null
-            }
-            val stored = store.load(account_id) ?: return@withLock null
-            stored.passphrase?.fill(0)
-            stored.session_key?.fill(0)
-            stored.password_salt?.fill(0)
-            if (stored.token_refresh != tokens.refreshToken) {
-                tokens = BearerTokens(stored.token_access, stored.token_refresh)
-                client.set_csrf(stored.csrf_token)
-                return@withLock tokens
-            }
-            val presented = tokens.refreshToken
-            val response = try {
-                AuthApiImpl(client).refresh(presented)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (t: Throwable) {
-                if (t is ApiError.UnauthorizedError || t is ApiError.RefreshTokenRevoked || t is ApiError.ForbiddenError) {
-                    return@withLock null
-                }
-                throw t
-            }
-            val rotated = response.refresh_token ?: presented ?: response.access_token
-            tokens = BearerTokens(response.access_token, rotated)
-            response.csrf_token?.let { client.set_csrf(it) }
-            store.update_tokens(account_id, presented, response.access_token, rotated, client.get_csrf())
-            tokens
-        }
-        val provider = object : TokenProvider {
-            override suspend fun load(): BearerTokens = tokens
-            override suspend fun refresh(): BearerTokens? = refresh_tokens()
-            override suspend fun clear() {}
-        }
-        client = ApiClient(
-            base_url = ApiBuildConfig.API_BASE_URL,
-            allow_cleartext_for_test = ApiBuildConfig.API_BASE_URL.startsWith("http://"),
-            token_provider = provider,
-            initial_csrf = snapshot.csrf_token,
-            device_id = context?.let { org.astermail.android.api.DeviceIdStore.get(it) },
-            csrf_refresher = { refresh_tokens()?.let { client.get_csrf() } },
-        )
-        try {
-            block(client)
-        } finally {
-            client.close()
-            snapshot.session_key?.fill(0)
-            snapshot.password_salt?.fill(0)
-        }
-    }
-
     private fun caller_shares_signature(): Boolean {
         val pm = context?.packageManager ?: return false
         val caller = Binder.getCallingUid()
         if (caller == Process.myUid()) return true
         return pm.checkSignatures(caller, Process.myUid()) == PackageManager.SIGNATURE_MATCH
     }
+
+    private fun linked_bundle(): Bundle = Bundle().apply { putBoolean(KEY_OK, true) }
 
     private fun error_bundle(code: String): Bundle = Bundle().apply {
         putBoolean(KEY_OK, false)

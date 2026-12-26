@@ -35,6 +35,7 @@ class SessionPostQuantumStatusTest {
         sender_identity_key: String? = "sender",
         recipient_identity_key: String? = "recipient",
         recipient_pq_identity_key: String? = "pq",
+        recipient_pq_signed: Boolean? = null,
     ) = BootstrapData(
         ephemeral_key = "eph",
         pq_ciphertext = pq_ciphertext,
@@ -42,6 +43,7 @@ class SessionPostQuantumStatusTest {
         sender_identity_key = sender_identity_key,
         recipient_identity_key = recipient_identity_key,
         recipient_pq_identity_key = recipient_pq_identity_key,
+        recipient_pq_signed = recipient_pq_signed,
     )
 
     private fun bundle(kem_identity_key: String) = PrekeyBundleResponse(
@@ -83,5 +85,31 @@ class SessionPostQuantumStatusTest {
         assertTrue(session_reused_for_send(bootstrap(), "sender", null))
         assertFalse(session_reused_for_send(bootstrap(), "new_sender", bundle("recipient")))
         assertFalse(session_reused_for_send(bootstrap(), "sender", bundle("new_recipient")))
+    }
+
+    @Test
+    fun a_session_on_a_signed_one_time_key_is_kept_and_counts_as_post_quantum() {
+        val session = bootstrap(pq_key_id = 3, recipient_pq_signed = true)
+
+        assertFalse(session_restarts_for_signed_pq_key(session, "pq", true))
+        assertEquals(PostQuantumRecipientStatus.SUPPORTED, session_post_quantum_status(session, "pq", true))
+    }
+
+    @Test
+    fun a_one_time_key_session_without_a_signed_record_is_replaced() {
+        for (signed in listOf(null, false)) {
+            val session = bootstrap(pq_key_id = 3, recipient_pq_signed = signed)
+
+            assertTrue(session_restarts_for_signed_pq_key(session, "pq", true))
+            assertEquals(PostQuantumRecipientStatus.UNSUPPORTED, session_post_quantum_status(session, "pq", true))
+        }
+    }
+
+    @Test
+    fun a_signed_record_without_a_post_quantum_ciphertext_does_not_keep_the_session() {
+        val session = bootstrap(pq_ciphertext = null, pq_key_id = null, recipient_pq_signed = true)
+
+        assertTrue(session_restarts_for_signed_pq_key(session, "pq", true))
+        assertEquals(PostQuantumRecipientStatus.UNSUPPORTED, session_post_quantum_status(session, "pq", true))
     }
 }

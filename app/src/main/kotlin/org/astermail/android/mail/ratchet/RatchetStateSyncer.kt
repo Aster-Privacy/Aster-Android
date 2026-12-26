@@ -26,10 +26,12 @@ import javax.inject.Singleton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.astermail.android.BuildConfig
 import org.astermail.android.api.ratchet.PostStateOutcome
 import org.astermail.android.api.ratchet.PutStateOutcome
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.api.ratchet.RatchetStateFetchException
 import org.astermail.android.auth.same_account
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 
@@ -118,6 +120,20 @@ class RatchetStateSyncer @Inject constructor(
         }
     }
 
+    private fun open_under_placeholder(
+        bytes: ByteArray,
+        nonce: ByteArray,
+        conversation_id: String,
+        user_id: String,
+    ): OpenedState? {
+        val placeholders = state_store.placeholder_state_keys()
+        return try {
+            placeholders.firstNotNullOfOrNull { key -> open_state(bytes, nonce, conversation_id, user_id, key, key) }
+        } finally {
+            placeholders.forEach { it.fill(0) }
+        }
+    }
+
     private fun decode_retired(opened: OpenedState, conversation_id: String, vault: RatchetVaultFloors): RatchetState? {
         try {
             if (vault.state_v2 && opened.header == null) return null
@@ -147,7 +163,16 @@ class RatchetStateSyncer @Inject constructor(
         object Failed : RemoteFetch()
     }
 
-    suspend fun fetch_from_server(conversation_id: String): RatchetState? {
+    private suspend fun <T> with_session_owner(block: suspend () -> T): T {
+        if (captured_session_owner() != null) return block()
+        val owner = state_store.current_owner()?.takeIf { it.isNotBlank() } ?: return block()
+        return withContext(SavedCopyOwner(owner) { state_store.current_owner() }) { block() }
+    }
+
+    suspend fun fetch_from_server(conversation_id: String): RatchetState? =
+        with_session_owner { fetch_from_server_for_owner(conversation_id) }
+
+    private suspend fun fetch_from_server_for_owner(conversation_id: String): RatchetState? {
         if (state_recently_missing(conversation_id)) return null
         return when (val remote = fetch_remote(conversation_id)) {
             is RemoteFetch.Found -> remote.state
@@ -159,7 +184,9 @@ class RatchetStateSyncer @Inject constructor(
         }
     }
 
-    suspend fun settle_intents() {
+    suspend fun settle_intents() = with_session_owner { settle_intents_for_owner() }
+
+    private suspend fun settle_intents_for_owner() {
         for ((conversation_id, intended) in sync_vault.unconfirmed()) {
             lock_for(conversation_id).withLock {
                 when (val remote = fetch_remote(conversation_id)) {
@@ -174,18 +201,19 @@ class RatchetStateSyncer @Inject constructor(
                     RemoteFetch.Failed -> Unit
                     else -> sync_vault.drop_intent(conversation_id, intended)
                 }
+                known_versions.remove(conversation_id)
             }
         }
     }
 
     private suspend fun owner_mismatch(keys: RatchetSyncKeys): Boolean {
-        if (queued_send_owner_is(keys.user_id)) return false
+        if (session_owner_is(keys.user_id)) return false
         keys.wipe()
         return true
     }
 
     private suspend fun still_bound(keys: RatchetSyncKeys): Boolean {
-        if (!queued_send_owner_is(keys.user_id)) return false
+        if (!session_owner_is(keys.user_id)) return false
         val live = state_store.derive_sync_keys() ?: return false
         return try {
             same_account(live.user_id, keys.user_id)
@@ -212,7 +240,14 @@ class RatchetStateSyncer @Inject constructor(
             val opened = open_state(bytes, nonce, conversation_id, keys.user_id, keys.state_key, keys.compat_key)
             if (opened == null) {
                 val retired = open_under_retired_key(bytes, nonce, conversation_id, keys.user_id)
-                    ?: return RemoteFetch.Unreadable
+                if (retired == null) {
+                    val placeholder = open_under_placeholder(bytes, nonce, conversation_id, keys.user_id)
+                        ?: return RemoteFetch.Unreadable
+                    placeholder.plaintext.fill(0)
+                    if (placeholder.header != null) remote_v3_seen[conversation_id] = true
+                    known_versions[conversation_id] = resp.state_version
+                    return RemoteFetch.Rejected
+                }
                 if (vault.state_v2 && retired.header == null) {
                     retired.plaintext.fill(0)
                     return RemoteFetch.Legacy
@@ -250,6 +285,7 @@ class RatchetStateSyncer @Inject constructor(
             throw c
         } catch (t: Throwable) {
             if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "fetch_from_server failed: ${t.javaClass.simpleName}")
+            if (t is RatchetStateFetchException) missing_state_at[conversation_id] = System.currentTimeMillis()
             RemoteFetch.Failed
         } finally {
             keys.wipe()
@@ -257,16 +293,21 @@ class RatchetStateSyncer @Inject constructor(
     }
 
     suspend fun sync(conversation_id: String, state: RatchetState): Boolean {
-        return lock_for(conversation_id).withLock { do_sync(conversation_id, state) }
+        return with_session_owner {
+            lock_for(conversation_id).withLock { do_sync(conversation_id, state) }
+        }
     }
 
-    suspend fun reset(conversation_id: String) {
+    suspend fun reset(conversation_id: String) = with_session_owner { reset_for_owner(conversation_id) }
+
+    private suspend fun reset_for_owner(conversation_id: String) {
         lock_for(conversation_id).withLock {
             known_versions.remove(conversation_id)
             missing_state_at.remove(conversation_id)
             synced_fingerprints.remove(conversation_id)
             remote_v3_seen.remove(conversation_id)
             state_store.delete(conversation_id)
+            if (!session_owner_is(state_store.current_owner())) return
             try {
                 val conv_b64 = RatchetCrypto.b64_encode(conversation_id.toByteArray(Charsets.UTF_8))
                 ratchet_api.delete_state(conv_b64)
@@ -369,7 +410,7 @@ class RatchetStateSyncer @Inject constructor(
                 val nonce_b64 = RatchetCrypto.b64_encode(nonce)
 
                 if (known_version == null) {
-                    val existing = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { null }
+                    val existing = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { return abandon_sync(conversation_id) }
                     if (!still_bound(keys)) return abandon_sync(conversation_id)
                     if (existing == null) {
                         sync_vault.intend(conversation_id, sync_version)
@@ -439,7 +480,7 @@ class RatchetStateSyncer @Inject constructor(
                                 known_version = known_versions[conversation_id]
                             }
                             Absorb.Overwrite -> {
-                                val recheck = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { null }
+                                val recheck = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { return abandon_sync(conversation_id) }
                                 if (recheck != null) {
                                     known_version = recheck.state_version
                                     known_versions[conversation_id] = recheck.state_version
@@ -467,10 +508,11 @@ class RatchetStateSyncer @Inject constructor(
             synced_fingerprints.remove(conversation_id)
             return false
         } catch (c: kotlinx.coroutines.CancellationException) {
+            known_versions.remove(conversation_id)
             throw c
         } catch (t: Throwable) {
             if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "sync threw: ${t.javaClass.simpleName}")
-            return false
+            return abandon_sync(conversation_id)
         } finally {
             keys.wipe()
         }

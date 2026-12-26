@@ -7216,4 +7216,173 @@ class RatchetDecryptorTest {
         assertEquals(2, openings)
         assertEquals("third message", text)
     }
+
+    private class SavedCopyRun(val text: String, val saved: Set<String>)
+
+    private suspend fun saved_copies(user_id: String?, switch_to: String?): SavedCopyRun {
+        val fixture = build_fixture()
+        val identity_pins = real_pin_store()
+        identity_pins.note_account_unbound_opening(sender_email, recipient_email, "msg_old", FLOOR_AT - 2_000L, "msg_old:dh:0")
+        repeat(255) { index ->
+            identity_pins.note_account_unbound_opening(sender_email, recipient_email, "msg_mid_$index", FLOOR_AT - 1_000L + index)
+        }
+        val plaintext_cache = flag_tracking_cache()
+        coEvery { plaintext_cache.get_bound("msg_old") } returns ("old body" to PlaintextBinding(sender_email, "conv-old"))
+        val session_key_store = SessionKeyStore(null).also { seed_session_key_store(it, fixture.receiver_keys) }
+        user_id?.let { session_key_store.put_user_id(it) }
+        val decrypted = java.util.concurrent.CountDownLatch(1)
+        val both_saved = java.util.concurrent.CountDownLatch(2)
+        val saved = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val escrow_store = mockk<RatchetStateStore>(relaxed = true)
+        every { escrow_store.write_master_key() } answers {
+            decrypted.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            ByteArray(32) { 5 }
+        }
+        val escrow_api = mockk<RatchetApi>(relaxed = true)
+        coEvery { escrow_api.upload_plaintext_escrow_durable(any()) } answers {
+            val row = firstArg<org.astermail.android.api.ratchet.PlaintextEscrowEntry>().message_id
+            listOf("msg_old", "msg_newest").firstOrNull { row.contains(it) }?.let { if (saved.add(it)) both_saved.countDown() }
+            org.astermail.android.api.ratchet.EscrowUpload.Stored(true)
+        }
+        val decryptor = chain_decryptor(
+            fixture,
+            stateful_store(),
+            identity_pins,
+            plaintext_cache,
+            MessageEscrow(escrow_store, escrow_api),
+            session_key_store,
+        )
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "newest")),
+        )
+        val text = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_newest", AFTER_FLOOR)
+        switch_to?.let { session_key_store.put_user_id(it) }
+        decrypted.countDown()
+        both_saved.await(if (switch_to == null) 30_000L else 1_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        return SavedCopyRun(text, saved.toSet())
+    }
+
+    @Test
+    fun `an account switch before the upload runs saves neither the new copy nor the evicted one`() = runTest {
+        val run = saved_copies(user_id = "user-a", switch_to = "user-b")
+
+        assertEquals("newest", run.text)
+        assertEquals(emptySet<String>(), run.saved)
+    }
+
+    @Test
+    fun `the same account still saves the new copy and the evicted one`() = runTest {
+        val run = saved_copies(user_id = "user-a", switch_to = null)
+
+        assertEquals("newest", run.text)
+        assertEquals(setOf("msg_old", "msg_newest"), run.saved)
+    }
+
+    @Test
+    fun `a session without an account id still saves both copies`() = runTest {
+        assertEquals(setOf("msg_old", "msg_newest"), saved_copies(user_id = null, switch_to = null).saved)
+    }
+
+    @Test
+    fun `an account switch during a decrypt keeps the text out of the local cache`() = runTest {
+        val fixture = build_fixture()
+        val identity_pins = real_pin_store()
+        val session_key_store = SessionKeyStore(null).also { seed_session_key_store(it, fixture.receiver_keys) }
+        session_key_store.put_user_id("user-a")
+        val cache_store = mockk<RatchetStateStore>(relaxed = true)
+        every { cache_store.state_encryption_key_candidates() } answers { listOf(ByteArray(32) { 3 }) }
+        every { cache_store.derive_state_encryption_key() } answers {
+            session_key_store.put_user_id("user-b")
+            ByteArray(32) { 3 }
+        }
+        val plaintext_cache = RatchetPlaintextCache(mockk(relaxed = true), cache_store)
+        val decryptor =
+            chain_decryptor(fixture, stateful_store(), identity_pins, plaintext_cache, escrow_returning(null), session_key_store)
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "newest")),
+        )
+
+        assertEquals(
+            RATCHET_UNDECRYPTABLE_SENTINEL,
+            decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_newest", AFTER_FLOOR),
+        )
+
+        verify(atLeast = 1) { cache_store.derive_state_encryption_key() }
+        assertNull(plaintext_cache.get("msg_newest"))
+    }
+
+    private fun session_values_of(values: Map<String, String?>, user_id: String): Map<String, String?> =
+        values.filterKeys { it.startsWith("account:${user_id.length}:$user_id:") }
+
+    private fun session_prefs(values: MutableMap<String, String?>, on_state_read: () -> Unit): SharedPreferences {
+        val editor = mockk<SharedPreferences.Editor>()
+        every { editor.putString(any(), any()) } answers {
+            values[firstArg()] = secondArg<String?>()
+            editor
+        }
+        every { editor.remove(any()) } answers {
+            values.remove(firstArg<String>())
+            editor
+        }
+        every { editor.commit() } returns true
+        val prefs = mockk<SharedPreferences>(relaxed = true)
+        every { prefs.edit() } returns editor
+        every { prefs.getString(any(), any()) } answers {
+            val name = firstArg<String>()
+            val stored = values[name] ?: secondArg<String?>()
+            if (name.contains("ratchet_state_")) on_state_read()
+            stored
+        }
+        return prefs
+    }
+
+    @Test
+    fun `an account switch during a decrypt leaves both accounts unchanged and the message opens later`() = runTest {
+        val fixture = build_fixture()
+        val identity_pins = real_pin_store()
+        val session_key_store = SessionKeyStore(null).also { seed_session_key_store(it, fixture.receiver_keys) }
+        session_key_store.put_user_id("user-a")
+        val values = mutableMapOf<String, String?>()
+        var switch_to: String? = null
+        every { SecurePrefs.open(any(), any()) } returns session_prefs(values) {
+            switch_to?.let { session_key_store.put_user_id(it) }
+        }
+        val decryptor = chain_decryptor(
+            fixture,
+            RatchetStateStore(mockk(relaxed = true), session_key_store),
+            identity_pins,
+            flag_tracking_cache(),
+            escrow_returning(null),
+            session_key_store,
+        )
+        val first = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "first")),
+        )
+        val second = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "second")).copy(ephemeral_key = null),
+        )
+
+        assertEquals("first", decryptor.try_decrypt(first, listOf(recipient_email), sender_email, "msg_first"))
+        val saved = session_values_of(values, "user-a")
+        assertNotNull(saved["account:6:user-a:ratchet_state_${fixture.conversation_id}"])
+
+        switch_to = "user-b"
+        val during_switch =
+            decryptor.try_decrypt(second, listOf(recipient_email), sender_email, "msg_second")
+
+        assertEquals("user-b", session_key_store.get_user_id())
+        assertEquals(emptyMap<String, String?>(), session_values_of(values, "user-b"))
+        assertEquals(saved, session_values_of(values, "user-a"))
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, during_switch)
+
+        switch_to = null
+        session_key_store.put_user_id("user-a")
+
+        assertEquals("second", decryptor.try_decrypt(second, listOf(recipient_email), sender_email, "msg_second"))
+        assertTrue(saved != session_values_of(values, "user-a"))
+    }
 }

@@ -155,6 +155,9 @@ data class ThreadUiState(
     val item: InboxItem? = null,
     val attachments: Map<String, List<MessageAttachment>> = emptyMap(),
     val attachments_failed: Boolean = false,
+    val draft_source: ThreadMessageDecrypted? = null,
+    val draft_source_unreadable: Boolean = false,
+    val draft_source_forward: Boolean = false,
     val attachments_loading: Set<String> = emptySet(),
     val attachments_settled: Set<String> = emptySet(),
     val offline: Boolean = false,
@@ -3001,9 +3004,11 @@ class MailViewModel @Inject constructor(
                             item_type = "draft",
                         ),
                         own_sealed = envelope?.own_sealed == true,
+                        signed_sender_name = envelope?.signed_sender_name,
                         to_addresses = addresses?.first ?: emptyList(),
                         cc_addresses = addresses?.second ?: emptyList(),
                         bcc_addresses = addresses?.third ?: emptyList(),
+                        send_options = envelope?.send_options ?: DraftSendOptions(),
                         draft_attachments = runCatching {
                             materialize_draft_attachments(
                                 java.io.File(context.cacheDir, "draft_attachments/${safe_draft_file_name(0, item.id)}"),
@@ -3011,10 +3016,21 @@ class MailViewModel @Inject constructor(
                             )
                         }.getOrDefault(emptyList()),
                     )
+                    val source_link = repository.fetch_draft_source_link(draft_id)
+                    val source = source_link?.let { (source_id, _) ->
+                        runCatching {
+                            repository.decrypt_single_thread_message(
+                                thread_item_from_mail_item(repository.fetch_source_item(source_id)),
+                            )
+                        }.getOrNull()
+                    }
                     if (thread_gen != thread_load_generation) return@launch
                     _thread_state.value = ThreadUiState(
                         messages = listOf(msg),
                         item = item,
+                        draft_source = source,
+                        draft_source_unreadable = source_link != null && source == null,
+                        draft_source_forward = source_link?.second == true,
                     )
                 },
                 onFailure = { t ->
@@ -8251,6 +8267,7 @@ class MailViewModel @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        forward_source_id: String? = null,
     ): Result<String> {
         if (org.astermail.android.api.SendingLimitBus.block_send()) {
             return Result.failure(org.astermail.android.sending_limited_error())
@@ -8282,6 +8299,7 @@ class MailViewModel @Inject constructor(
             priority = priority,
             post_quantum_consent = post_quantum_consent,
             send_owner = send_owner,
+            forward_source_id = forward_source_id,
         )
     }
 
@@ -8301,9 +8319,11 @@ class MailViewModel @Inject constructor(
         attachments: List<ExternalAttachmentPayload> = emptyList(),
         send_owner: String? = null,
         on_attachments_left_out: (() -> Unit)? = null,
+        send_options: DraftSendOptions = DraftSendOptions(),
     ): Result<String> {
         val result = repository.save_draft(
             subject = subject,
+            send_options = send_options,
             body_html = body_html,
             sender_email = sender_email,
             to = to,
@@ -8339,6 +8359,7 @@ class MailViewModel @Inject constructor(
         attachments_loader: (suspend () -> DraftAttachmentLoad)? = null,
         send_owner: String? = null,
         on_complete: (Boolean, DraftAttachmentProblem?) -> Unit,
+        send_options: DraftSendOptions = DraftSendOptions(),
     ) {
         viewModelScope.launch {
             var attachment_problem: DraftAttachmentProblem? = null
@@ -8354,6 +8375,7 @@ class MailViewModel @Inject constructor(
                 } ?: DraftAttachmentLoad()
                 attachment_problem = loaded.problem
                 repository.save_draft(
+                    send_options = send_options,
                     subject = subject,
                     body_html = body_html,
                     sender_email = sender_email,

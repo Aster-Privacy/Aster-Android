@@ -44,6 +44,21 @@ object DecryptedMimeAttachments {
             size > MAX_LISTED_MESSAGES
     }
 
+    private val signed_parts_only = object : LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+            size > MAX_LISTED_MESSAGES
+    }
+
+    fun set_signed_parts_only(mail_item_id: String?, parts_only: Boolean) {
+        if (mail_item_id.isNullOrBlank()) return
+        synchronized(store) {
+            if (parts_only) signed_parts_only[mail_item_id] = true else signed_parts_only.remove(mail_item_id)
+        }
+    }
+
+    fun uses_signed_parts_only(mail_item_id: String): Boolean =
+        synchronized(store) { signed_parts_only.containsKey(mail_item_id) }
+
     fun keep_from_plaintext(mail_item_id: String?, plaintext: String, plaintext_bytes: ByteArray? = null) {
         if (mail_item_id.isNullOrBlank()) return
         val parts = if (plaintext_bytes != null) {
@@ -146,6 +161,7 @@ object DecryptedMimeAttachments {
             store.clear()
             listings.clear()
             read_without_files.clear()
+            signed_parts_only.clear()
         }
     }
 

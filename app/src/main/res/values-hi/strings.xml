@@ -479,6 +479,7 @@
     <string name="stop_senders_body">Aster इनमें से हर प्रेषक से कहेगा कि वे आपको अपनी सूची से हटा दें। जब तक वे इस पर काम करते हैं, कुछ दिन मेल आती रह सकती है, और आप इनमें से किसी को भी सदस्यता छोड़ी गई टैब से कभी भी वापस चालू कर सकते हैं।</string>
     <string name="compose_reply">जवाब दें</string>
     <string name="compose_forward">फ़ॉरवर्ड करें</string>
+    <string name="compose_include_original">मूल संदेश शामिल करें</string>
     <string name="new_message">नया संदेश</string>
     <string name="attach">अटैच करें</string>
     <string name="from">प्रेषक</string>
@@ -2938,7 +2939,8 @@
     <string name="connected_account_no_password">कनेक्ट किए गए खातों के लिए संदेश पासवर्ड उपलब्ध नहीं है। पासवर्ड हटाएँ या कोई Aster पता चुनें।</string>
     <string name="connected_account_no_expiration">कनेक्ट किए गए खातों के लिए समाप्ति समय उपलब्ध नहीं है। समाप्ति समय हटाएँ या कोई Aster पता चुनें।</string>
     <string name="connected_account_no_required_encryption">एन्क्रिप्शन अनिवार्य करने का विकल्प चालू है और कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते। यह संदेश भेजने के लिए कोई Aster पता चुनें।</string>
-    <string name="connected_account_encryption_removed">कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते, इसलिए एन्क्रिप्शन अब बंद है। इसके बिना भेजने के लिए फिर से भेजें पर टैप करें या कोई Aster पता चुनें।</string>
+    <string name="connected_account_encryption_removed">कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते। एन्क्रिप्शन बंद करें या कोई Aster पता चुनें।</string>
+    <string name="turn_off_encryption">एन्क्रिप्शन बंद करें</string>
     <string name="external_send_reconnect_required">इस खाते से भेजने के लिए, इसे फिर से कनेक्ट करें और Aster Mail को मेल भेजने की अनुमति दें।</string>
     <string name="scheduled_send_failed">यह संदेश नहीं भेजा जा सका। फिर से कोशिश करने के लिए भेजने का नया समय चुनें।</string>
     <string name="scheduled_send_now">अभी भेजें</string>
@@ -3019,6 +3021,8 @@
     <string name="pgp_signature_label">डिजिटल हस्ताक्षर</string>
     <string name="pgp_signature_none">हस्ताक्षरित नहीं</string>
     <string name="pgp_signature_unverified">हस्ताक्षरित, सत्यापित नहीं</string>
+    <string name="pgp_signature_signed">हस्ताक्षरित</string>
+    <string name="pgp_signature_signed_description">यह संदेश प्रेषक की प्रकाशित कुंजी से हस्ताक्षरित है। Aster यह पुष्टि नहीं कर सकता कि हस्ताक्षर में विषय, प्रेषक का नाम, प्राप्तकर्ता या तारीख शामिल हैं।</string>
     <string name="pgp_signature_valid">हस्ताक्षर सत्यापित</string>
     <string name="pgp_signature_invalid">हस्ताक्षर मेल नहीं खाता</string>
     <string name="pgp_recipient_description">भेजने वाले ने भेजने से पहले इस संदेश को OpenPGP से एन्क्रिप्ट किया। इसे केवल वही डिवाइस डिक्रिप्ट कर सकता है जिसमें आपकी निजी कुंजी है, इसलिए बीच में कोई इसे नहीं पढ़ सकता।</string>
@@ -3910,4 +3914,6 @@
     <string name="route_change_confirm">एन्क्रिप्शन के बिना भेजें</string>
     <string name="route_change_notice">इस डिवाइस पर %1$s का एंड-टू-एंड एन्क्रिप्शन रिकॉर्ड है, लेकिन सर्वर अब इस पते को Aster से बाहर का बता रहा है। भेजने से पहले किसी दूसरे माध्यम से प्राप्तकर्ता से पुष्टि करें।</string>
     <string name="recipient_lookup_unavailable">%1$s तक संदेश पहुंचाने का तरीका पक्का नहीं हो सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
+    <string name="draft_send_options_review">भेजने से पहले पासवर्ड या समाप्ति फिर से सेट करें, या उसे हटाएँ।</string>
+    <string name="draft_password_protected">पासवर्ड से सुरक्षित</string>
 </resources>

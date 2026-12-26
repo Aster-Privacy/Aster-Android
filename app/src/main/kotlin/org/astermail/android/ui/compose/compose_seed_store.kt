@@ -212,6 +212,7 @@ fun thread_snapshot_from(state: ThreadUiState): compose_thread_snapshot {
                 raw_headers = message.raw_headers,
                 delivered_to = extract_delivered_to(message.raw_headers),
                 is_sent = message.raw_item.item_type == "sent",
+                pgp_encrypted = message.pgp_encrypted,
             )
         },
     )

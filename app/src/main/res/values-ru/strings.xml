@@ -288,6 +288,7 @@
 
     <string name="compose_reply">Ответить</string>
     <string name="compose_forward">Переслать</string>
+    <string name="compose_include_original">Добавить исходное сообщение</string>
     <string name="new_message">Новое сообщение</string>
     <string name="attach">Прикрепить</string>
     <string name="from">От</string>
@@ -3035,7 +3036,8 @@
     <string name="connected_account_no_password">Пароли сообщений недоступны для подключенных аккаунтов. Удалите пароль или выберите адрес Aster.</string>
     <string name="connected_account_no_expiration">Срок действия недоступен для подключенных аккаунтов. Удалите срок действия или выберите адрес Aster.</string>
     <string name="connected_account_no_required_encryption">Включено обязательное шифрование, а подключенные аккаунты не могут отправлять зашифрованные сообщения. Чтобы отправить это сообщение, выберите адрес Aster.</string>
-    <string name="connected_account_encryption_removed">Подключенные аккаунты не могут отправлять зашифрованные сообщения, поэтому шифрование выключено. Нажмите «Отправить» еще раз, чтобы отправить без него, или выберите адрес Aster.</string>
+    <string name="connected_account_encryption_removed">Подключенные аккаунты не могут отправлять зашифрованные сообщения. Выключите шифрование или выберите адрес Aster.</string>
+    <string name="turn_off_encryption">Выключить шифрование</string>
     <string name="external_send_reconnect_required">Чтобы отправлять письма с этой учётной записи, подключите её заново и разрешите Aster Mail отправлять почту.</string>
     <string name="scheduled_send_failed">Не удалось отправить это сообщение. Выберите новое время отправки, чтобы повторить попытку.</string>
     <string name="scheduled_send_now">Отправить сейчас</string>
@@ -3176,6 +3178,8 @@
     <string name="pgp_signature_label">Цифровая подпись</string>
     <string name="pgp_signature_none">Без подписи</string>
     <string name="pgp_signature_unverified">Подписано, не проверено</string>
+    <string name="pgp_signature_signed">Подписано</string>
+    <string name="pgp_signature_signed_description">Это сообщение подписано опубликованным ключом отправителя. Aster не может подтвердить, что подпись охватывает тему, имя отправителя, получателей или дату.</string>
     <string name="pgp_signature_valid">Подпись проверена</string>
     <string name="pgp_signature_invalid">Подпись не совпадает</string>
     <string name="pgp_recipient_description">Отправитель зашифровал это сообщение с помощью OpenPGP перед отправкой. Расшифровать его может только устройство с вашим закрытым ключом, поэтому никто другой его не прочитает.</string>
@@ -4086,4 +4090,6 @@
     <string name="route_change_confirm">Отправить без шифрования</string>
     <string name="route_change_notice">На этом устройстве есть запись о сквозном шифровании для %1$s, но сервер теперь сообщает, что адрес находится вне Aster. Перед отправкой уточните это у получателя по другому каналу.</string>
     <string name="recipient_lookup_unavailable">Не удалось определить, как доставить сообщение для %1$s. Проверьте подключение и повторите попытку.</string>
+    <string name="draft_send_options_review">Перед отправкой задайте пароль или срок действия заново либо удалите их.</string>
+    <string name="draft_password_protected">Защищено паролем</string>
 </resources>

@@ -92,6 +92,8 @@ class ChangedIdentitySessionTest {
     private var use_records_unreadable = false
     private lateinit var pins: RatchetIdentityPinStore
     private lateinit var sender_keys: SessionKeyStore
+    private lateinit var keys_api: KeysApi
+    private lateinit var sender_pins: RatchetIdentityPinStore
     private lateinit var sender_source: AddressKeySource
     private lateinit var owner_fingerprint: String
     private lateinit var bundle: PrekeyBundleResponse
@@ -178,7 +180,7 @@ class ChangedIdentitySessionTest {
                 text = PrekeyBindingSigner.canonical_binding(ik_b64, spk_b64),
             ).toByteArray(Charsets.UTF_8),
         )
-        val keys_api = mockk<KeysApi>(relaxed = true)
+        keys_api = mockk<KeysApi>(relaxed = true)
         coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
             PublicKeyResponse(username = "reader", public_key = armor { pgp.publicKey.encode(it) })
         bundle = PrekeyBundleResponse(
@@ -246,7 +248,7 @@ class ChangedIdentitySessionTest {
         )
         val sender_context = mockk<android.content.Context>(relaxed = true)
         every { SecurePrefs.open(sender_context, any()) } returns fake_prefs(sender_pin_values)
-        val sender_pins = RatchetIdentityPinStore(sender_context, sender_keys)
+        sender_pins = RatchetIdentityPinStore(sender_context, sender_keys)
         val sender_store = mockk<RatchetStateStore>(relaxed = true)
         coEvery { sender_store.load(any()) } answers { sender_states[firstArg()]?.let { copy(it) } }
         coEvery { sender_store.save(any()) } answers {
@@ -723,5 +725,69 @@ class ChangedIdentitySessionTest {
 
         assertEquals("m0", open(first, "id-0-again"))
         assertEquals(moved, local_states.getValue(conversation_id).remote_identity_key)
+    }
+
+    private fun encryptor_with_own_store(values: MutableMap<String, Any?>, on_write: () -> Unit): RatchetEncryptor {
+        val prefs = fake_prefs(values)
+        val editor = prefs.edit()
+        every { prefs.edit() } answers {
+            on_write()
+            editor
+        }
+        val context = mockk<android.content.Context>(relaxed = true)
+        every { SecurePrefs.open(context, any()) } returns prefs
+        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
+        coEvery { syncer.sync(any(), any()) } returns true
+        coEvery { syncer.fetch_from_server(any()) } returns null
+        return RatchetEncryptor(
+            RatchetStateStore(context, sender_keys),
+            sender_keys,
+            ratchet_api,
+            syncer,
+            ConversationLocks(),
+            keys_api,
+            sender_pins,
+            AddressIdentityDirectory(sender_keys, ratchet_api, sender_pins),
+            mockk<RatchetSenderKeyHeal>(relaxed = true),
+        )
+    }
+
+    private fun accounts_with_a_session(values: Map<String, Any?>): Set<String> =
+        values.keys.filter { it.contains("ratchet_state_") }.map { it.split(':')[2] }.toSet()
+
+    @Test
+    fun `an account switch during a send keeps the session with the sending account and can be retried`() = runTest {
+        val values = mutableMapOf<String, Any?>()
+        sender_keys.put_user_id("user-a")
+        var switch_to: String? = "user-b"
+        val own_encryptor = encryptor_with_own_store(values) { switch_to?.let { sender_keys.put_user_id(it) } }
+
+        val refused = try {
+            own_encryptor.encrypt_confirmed(replier, listOf(me), "during", allow_non_post_quantum = true)
+            false
+        } catch (_: QueuedSendOwnerChangedException) {
+            true
+        }
+
+        assertTrue(refused)
+        assertEquals("user-b", sender_keys.get_user_id())
+        assertEquals(setOf("user-a"), accounts_with_a_session(values))
+
+        switch_to = null
+        sender_keys.put_user_id("user-a")
+
+        assertNotNull(own_encryptor.encrypt_confirmed(replier, listOf(me), "again", allow_non_post_quantum = true))
+        assertEquals(setOf("user-a"), accounts_with_a_session(values))
+    }
+
+    @Test
+    fun `a send without an account switch saves the session`() = runTest {
+        val values = mutableMapOf<String, Any?>()
+        sender_keys.put_user_id("user-a")
+        val own_encryptor = encryptor_with_own_store(values) {}
+
+        assertNotNull(own_encryptor.encrypt_confirmed(replier, listOf(me), "hello", allow_non_post_quantum = true))
+
+        assertEquals(setOf("user-a"), accounts_with_a_session(values))
     }
 }

@@ -34,6 +34,7 @@ import kotlinx.serialization.json.Json
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.keys.PublicKeyResponse
+import org.astermail.android.api.ratchet.PqPrekeyInfo
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.PgpKeyGenerator
@@ -45,6 +46,7 @@ import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -194,9 +196,9 @@ class RatchetEncryptorRecipientLookupTest {
         mockk<RatchetSenderKeyHeal>(relaxed = true),
     ).also { it.require_verified_prekey_bundle = true }
 
-    private suspend fun send(recipient: String): Result<String?> = runCatching {
+    private suspend fun send(recipient: String, encryptor: RatchetEncryptor = new_encryptor()): Result<String?> = runCatching {
         kotlinx.coroutines.withContext(PostQuantumConsent(mapOf(recipient to recipient_identity_b64))) {
-            new_encryptor().encrypt_envelope(sender_email, listOf(recipient), "hello", allow_non_post_quantum = true)
+            encryptor.encrypt_envelope(sender_email, listOf(recipient), "hello", allow_non_post_quantum = true)
         }
     }
 
@@ -414,5 +416,161 @@ class RatchetEncryptorRecipientLookupTest {
         assertTrue(thrown is RatchetEncryptionException)
         assertFalse(thrown is RecipientKeyUntrustedException)
         coVerify { ratchet_api.fetch_prekey_bundle("someone", "someone@example.com") }
+    }
+
+    private fun one_time_pq_bundle(): PrekeyBundleResponse {
+        val pq_identity = RatchetCrypto.b64_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val one_time = RatchetCrypto.b64_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val signing_key = checkNotNull(
+            HandshakeV5.derive_bundle_signing_key(to_private_jwk(RatchetCrypto.generate_p256_keypair())),
+        )
+        return account_bound_bundle(pq_identity).copy(
+            signed_prekey_signature = signed(
+                PrekeyBindingSigner.canonical_binding_v2(recipient_identity_b64, recipient_spk_b64, pq_identity),
+            ),
+            signing_public_key = signing_key.identity_public,
+            account_signature = signed(
+                PrekeyBindingSigner.canonical_binding_v3(
+                    kem_identity_key_b64 = recipient_identity_b64,
+                    signed_prekey_b64 = recipient_spk_b64,
+                    pq_identity_key_b64 = pq_identity,
+                    signing_public_key_b64 = signing_key.identity_public,
+                    x3dh_max_version = HandshakeV5.VERSION,
+                ),
+            ),
+            pq_prekey = PqPrekeyInfo(
+                key_id = 7,
+                public_key = one_time,
+                signature = HandshakeV5.sign_one_time_prekey(signing_key, HandshakeV5.KIND_PQ, 7, one_time),
+            ),
+        )
+    }
+
+    private suspend fun open_one_time_pq_session(): Pair<RatchetRecipientData, RatchetState> {
+        val saved = mutableListOf<RatchetState>()
+        coEvery { state_store.save(capture(saved)) } returns Unit
+        serve(one_time_pq_bundle())
+        val first = recipient_data(send(primary_email).getOrThrow(), primary_email)
+        assertEquals(HandshakeV5.VERSION, first.x3dh_v)
+        assertEquals(7, first.pq_key_id)
+        val conversation_id = X3dh.derive_conversation_id(sender_email, primary_email)
+        return first to saved.last { it.conversation_id == conversation_id }
+    }
+
+    @Test
+    fun `a session opened with a signed one-time post-quantum key is reused by the next send`() = runTest {
+        val (first, session) = open_one_time_pq_session()
+        coEvery { state_store.load(session.conversation_id) } returns session
+
+        val second = recipient_data(send(primary_email).getOrThrow(), primary_email)
+
+        assertEquals(first.ephemeral_key, second.ephemeral_key)
+        assertEquals(first.header.message_number + 1, second.header.message_number)
+    }
+
+    @Test
+    fun `a one-time post-quantum session saved without a signed record is replaced`() = runTest {
+        val (first, session) = open_one_time_pq_session()
+        session.bootstrap = session.bootstrap!!.copy(recipient_pq_signed = null)
+        coEvery { state_store.load(session.conversation_id) } returns session
+
+        val second = recipient_data(send(primary_email).getOrThrow(), primary_email)
+
+        assertNotEquals(first.ephemeral_key, second.ephemeral_key)
+    }
+    private suspend fun open_session(encryptor: RatchetEncryptor = new_encryptor()): RatchetRecipientData {
+        val saved = mutableListOf<RatchetState>()
+        coEvery { state_store.save(capture(saved)) } returns Unit
+        val first = recipient_data(send(primary_email, encryptor).getOrThrow(), primary_email)
+        val conversation_id = X3dh.derive_conversation_id(sender_email, primary_email)
+        val session = saved.last { it.conversation_id == conversation_id }
+        coEvery { state_store.load(conversation_id) } returns session
+        return first
+    }
+
+    private fun owner_fingerprint(owner: PgpKeyPairResult): String =
+        checkNotNull(PrekeyBindingVerifier.owner_fingerprint(owner.armored_public_key))
+
+    private fun other_owner(): PgpKeyPairResult =
+        PgpKeyGenerator.generate("Recipient", primary_email, passphrase.toCharArray())
+
+    private fun serve_owner(owner: PgpKeyPairResult) {
+        coEvery { keys_api.get_recipient_public_key("kchaos", primary_email) } returns
+            PublicKeyResponse("kchaos", owner.armored_public_key)
+    }
+
+    @Test
+    fun `a session is reused when no owner key is saved`() = runTest {
+        val first = open_session()
+
+        val second = recipient_data(send(primary_email).getOrThrow(), primary_email)
+
+        assertEquals(first.ephemeral_key, second.ephemeral_key)
+    }
+
+    @Test
+    fun `a session is reused when the saved owner key is still served`() = runTest {
+        val first = open_session()
+        every { identity_pins.owner_key_pin(any()) } returns owner_fingerprint(recipient_pgp)
+
+        val second = recipient_data(send(primary_email).getOrThrow(), primary_email)
+
+        assertEquals(first.ephemeral_key, second.ephemeral_key)
+        coVerify(exactly = 0) { identity_pins.flag_owner_key_change(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a session is not reused when the served owner key differs from the saved one`() = runTest {
+        open_session()
+        every { identity_pins.owner_key_pin(any()) } returns owner_fingerprint(recipient_pgp)
+        val changed = other_owner()
+        serve_owner(changed)
+
+        val thrown = send(primary_email).exceptionOrNull()
+
+        assertTrue(thrown is RecipientKeyUntrustedException)
+        coVerify { identity_pins.flag_owner_key_change(primary_email, owner_fingerprint(changed), any()) }
+    }
+
+    @Test
+    fun `a session is not reused when the saved owner keys conflict`() = runTest {
+        open_session()
+        every { identity_pins.owner_key_pin(any()) } returns
+            "${owner_fingerprint(recipient_pgp)}|${owner_fingerprint(other_owner())}"
+
+        val thrown = send(primary_email).exceptionOrNull()
+
+        assertTrue(thrown is RecipientKeyUntrustedException)
+        coVerify { identity_pins.flag_owner_key_change(primary_email, owner_fingerprint(recipient_pgp), any()) }
+    }
+
+    @Test
+    fun `a session is not reused when the saved owner key cannot be read`() = runTest {
+        open_session()
+        every { identity_pins.owner_key_pin(any()) } throws IllegalStateException("saved contact key unavailable")
+
+        assertTrue(send(primary_email).exceptionOrNull() is RecipientLookupUnavailableException)
+    }
+
+    @Test
+    fun `an unreadable owner key stops a session send while the key directory is offline`() = runTest {
+        open_session()
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } throws ApiError.ServerError(503)
+        every { identity_pins.owner_key_pin(any()) } throws IllegalStateException("saved contact key unavailable")
+
+        assertTrue(send(primary_email).exceptionOrNull() is RecipientLookupUnavailableException)
+    }
+
+    @Test
+    fun `a session is reused after the new owner key was accepted during the same run`() = runTest {
+        val encryptor = new_encryptor()
+        val first = open_session(encryptor)
+        val accepted = other_owner()
+        serve_owner(accepted)
+        every { identity_pins.owner_key_pin(any()) } returns owner_fingerprint(accepted)
+
+        val second = recipient_data(send(primary_email, encryptor).getOrThrow(), primary_email)
+
+        assertEquals(first.ephemeral_key, second.ephemeral_key)
     }
 }

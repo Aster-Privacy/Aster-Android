@@ -150,6 +150,19 @@ class SendBlockersTest {
     }
 
     @Test
+    fun `requested encryption stays until the user turns it off`() {
+        assertEquals(true, pgp_override_after_choice(true, turn_off_confirmed = false))
+        assertNull(pgp_override_after_choice(true, turn_off_confirmed = true))
+    }
+
+    @Test
+    fun `a password alone blocks scheduling`() {
+        assertEquals(true, blocks_scheduling(null, "secret"))
+        assertEquals(true, blocks_scheduling("2030-01-01T00:00:00Z", null))
+        assertEquals(false, blocks_scheduling(null, ""))
+    }
+
+    @Test
     fun `a plain send is not blocked`() {
         assertNull(blocker(listOf("someone@example.com")))
         assertNull(blocker(listOf("friend@astermail.org")))

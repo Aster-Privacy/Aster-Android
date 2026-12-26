@@ -94,7 +94,7 @@ class LinkDeviceFingerprintTest {
             mockk(relaxed = true),
             org.astermail.android.ui.guard.guard_current_user { null },
         )
-        val vm = LinkDeviceViewModel(api, session_key_store, approver)
+        val vm = LinkDeviceViewModel(api, session_key_store, approver, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
         vm.on_code_change(code)
         vm.verify_code()
         vm.state.first { !it.is_verifying }

@@ -406,4 +406,19 @@ class RatchetPlaintextCacheBoundTest {
         assertTrue(cache.is_undecided("message_0"))
         assertTrue(RatchetPlaintextCache(mockk(relaxed = true), state_store).is_undecided("message_0"))
     }
+    @Test
+    fun `text opened for one account is not cached under the key of the next`() = runTest {
+        var current = "user-a"
+        kotlinx.coroutines.withContext(SavedCopyOwner("user-a") { current }) {
+            cache.put("before", "body")
+            every { state_store.derive_state_encryption_key() } answers {
+                current = "user-b"
+                ByteArray(32) { 3 }
+            }
+            cache.put("after", "body")
+        }
+
+        assertEquals("body", cache.get("before"))
+        assertNull(cache.get("after"))
+    }
 }

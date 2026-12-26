@@ -289,6 +289,7 @@
 
     <string name="compose_reply">Antworten</string>
     <string name="compose_forward">Weiterleiten</string>
+    <string name="compose_include_original">Originalnachricht einfügen</string>
     <string name="new_message">Neue Nachricht</string>
     <string name="attach">Anhängen</string>
     <string name="from">Von</string>
@@ -2992,7 +2993,8 @@
     <string name="connected_account_no_password">Nachrichtenpasswörter sind für verbundene Konten nicht verfügbar. Entfernen Sie das Passwort oder wählen Sie eine Aster-Adresse.</string>
     <string name="connected_account_no_expiration">Ein Ablaufdatum ist für verbundene Konten nicht verfügbar. Entfernen Sie das Ablaufdatum oder wählen Sie eine Aster-Adresse.</string>
     <string name="connected_account_no_required_encryption">Verschlüsselung ist als erforderlich festgelegt, und verbundene Konten können keine verschlüsselten Nachrichten senden. Wählen Sie eine Aster-Adresse, um diese Nachricht zu senden.</string>
-    <string name="connected_account_encryption_removed">Verbundene Konten können keine verschlüsselten Nachrichten senden, deshalb ist die Verschlüsselung jetzt aus. Tippen Sie erneut auf Senden, um ohne sie zu senden, oder wählen Sie eine Aster-Adresse.</string>
+    <string name="connected_account_encryption_removed">Verbundene Konten können keine verschlüsselten Nachrichten senden. Schalten Sie die Verschlüsselung aus oder wählen Sie eine Aster-Adresse.</string>
+    <string name="turn_off_encryption">Verschlüsselung ausschalten</string>
     <string name="external_send_reconnect_required">Um von diesem Konto zu senden, verbinden Sie es erneut und erlauben Sie Aster Mail, E-Mails zu senden.</string>
     <string name="scheduled_send_failed">Diese Nachricht konnte nicht gesendet werden. Wählen Sie eine neue Sendezeit, um es erneut zu versuchen.</string>
     <string name="scheduled_send_now">Jetzt senden</string>
@@ -3129,6 +3131,8 @@
     <string name="pgp_signature_label">Digitale Signatur</string>
     <string name="pgp_signature_none">Nicht signiert</string>
     <string name="pgp_signature_unverified">Signiert, nicht verifiziert</string>
+    <string name="pgp_signature_signed">Signiert</string>
+    <string name="pgp_signature_signed_description">Diese Nachricht ist mit dem veröffentlichten Schlüssel des Absenders signiert. Aster kann nicht bestätigen, dass die Signatur Betreff, Absendername, Empfänger oder Datum umfasst.</string>
     <string name="pgp_signature_valid">Signatur verifiziert</string>
     <string name="pgp_signature_invalid">Signatur stimmt nicht überein</string>
     <string name="pgp_recipient_description">Der Absender hat diese Nachricht vor dem Senden mit OpenPGP verschlüsselt. Nur ein Gerät mit Ihrem privaten Schlüssel kann sie entschlüsseln, niemand dazwischen kann sie lesen.</string>
@@ -4019,4 +4023,6 @@
     <string name="route_change_confirm">Ohne Verschlüsselung senden</string>
     <string name="route_change_notice">Auf diesem Gerät ist für %1$s ein Eintrag zur Ende-zu-Ende-Verschlüsselung gespeichert, aber der Server meldet jetzt eine Adresse außerhalb von Aster. Klären Sie das über einen anderen Kanal mit der Empfängerin oder dem Empfänger, bevor Sie senden.</string>
     <string name="recipient_lookup_unavailable">Es konnte nicht bestätigt werden, wie die Nachricht an %1$s zugestellt wird. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+    <string name="draft_send_options_review">Lege das Passwort oder den Ablauf vor dem Senden neu fest oder entferne sie.</string>
+    <string name="draft_password_protected">Passwortgeschützt</string>
 </resources>

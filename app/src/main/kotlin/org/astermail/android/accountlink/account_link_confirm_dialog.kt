@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,32 +36,53 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.astermail.android.R
+import org.astermail.android.auth.request_passkey_json
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.components.AsterDialog
+import org.astermail.android.settings.host_activity
+import org.astermail.android.ui.settings.detail.reauth_dialog
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun account_link_confirm_dialog(
     request_id: String,
     on_done: () -> Unit,
-    approvals: AccountLinkApprovals = AccountLinkApprovals.shared,
+    vm: AccountLinkViewModel = hiltViewModel(key = "account_link_$request_id"),
 ) {
-    val prompt = remember(request_id) { approvals.prompt_for(request_id) }
+    val prompt = remember(request_id) { AccountLinkApprovals.shared.prompt_for(request_id) }
     if (prompt == null) {
         LaunchedEffect(request_id) { on_done() }
         return
     }
-    val activity = LocalContext.current as? Activity
+    val state by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val colors = AsterMaterial.colors
-    val decline = {
-        approvals.decline(request_id)
+    LaunchedEffect(state.finished) {
+        if (!state.finished) return@LaunchedEffect
         on_done()
-        activity?.moveTaskToBack(true)
-        Unit
+        if (state.return_to_caller) (context as? Activity)?.moveTaskToBack(true)
+    }
+    if (state.finished) return
+    state.reauth?.let { reauth ->
+        reauth_dialog(
+            title = stringResource(R.string.confirm_its_you),
+            message = stringResource(R.string.account_link_confirm_message, prompt.caller_label, prompt.account_email),
+            confirm_label = stringResource(R.string.confirm),
+            prompt = reauth,
+            on_dismiss = { vm.decline(request_id) },
+            on_confirm = { password, code ->
+                vm.confirm_reauth(request_id, password, code) { json ->
+                    request_passkey_json(context.host_activity() ?: context, json)
+                }
+            },
+        )
+        return
     }
     AsterDialog(
-        on_dismiss = decline,
+        on_dismiss = { vm.decline(request_id) },
         title = stringResource(R.string.account_link_confirm_title),
         message = stringResource(R.string.account_link_confirm_message, prompt.caller_label, prompt.account_email),
         footer = {
@@ -70,25 +92,23 @@ fun account_link_confirm_dialog(
             ) {
                 TextButton(
                     modifier = Modifier.testTag("account_link_cancel"),
-                    onClick = decline,
+                    enabled = !state.linking,
+                    onClick = { vm.decline(request_id) },
                 ) {
                     Text(
                         text = stringResource(R.string.cancel),
-                        color = colors.text_secondary,
+                        color = if (state.linking) colors.text_muted else colors.text_secondary,
                         fontSize = 14.sp,
                     )
                 }
                 TextButton(
                     modifier = Modifier.testTag("account_link_confirm"),
-                    onClick = {
-                        val approved = approvals.approve(request_id)
-                        on_done()
-                        if (approved) activity?.moveTaskToBack(true)
-                    },
+                    enabled = !state.linking,
+                    onClick = { vm.confirm(request_id) },
                 ) {
                     Text(
                         text = stringResource(R.string.confirm),
-                        color = colors.accent_blue,
+                        color = if (state.linking) colors.text_muted else colors.accent_blue,
                         fontSize = 14.sp,
                     )
                 }

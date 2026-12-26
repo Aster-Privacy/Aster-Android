@@ -65,6 +65,7 @@ data class compose_thread_message(
     val raw_headers: List<Pair<String, String>> = emptyList(),
     val delivered_to: String? = null,
     val is_sent: Boolean = false,
+    val pgp_encrypted: Boolean = false,
 )
 
 data class compose_thread_snapshot(
@@ -255,7 +256,7 @@ fun build_compose_initial_state(
         else -> ""
     }
 
-    val quoted_html = target?.let { msg ->
+    val quoted_html = target?.takeUnless { it.pgp_encrypted }?.let { msg ->
         org.astermail.android.mail.quotable_html(msg.body_html, msg.body_text)
     }
 

@@ -225,4 +225,19 @@ class RatchetStateContainerTest {
 
         assertEquals(2, (decoded as RatchetStateContainerResult.Accepted).state.bootstrap?.x3dh_version)
     }
+
+    @Test
+    fun `the signed post-quantum key record survives a round trip and stays absent when it was never saved`() {
+        for (signed in listOf(true, false, null)) {
+            val state = sample_state("conv-a").apply {
+                bootstrap = BootstrapData(ephemeral_key = "eph", recipient_pq_signed = signed)
+            }
+            val text = RatchetStateContainer.encode("conv-a", state, 5L)
+
+            val decoded = RatchetStateContainer.decode(text, "conv-a", floor = 0L, opened_bound = false)
+
+            assertEquals(signed != null, text.contains("recipient_pq_signed"))
+            assertEquals(signed, (decoded as RatchetStateContainerResult.Accepted).state.bootstrap?.recipient_pq_signed)
+        }
+    }
 }

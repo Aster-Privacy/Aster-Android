@@ -94,7 +94,7 @@ class RatchetStateStore @Inject constructor(
         if (kept.size != entries.size) write_archive(state.conversation_id, kept)
     }
 
-    private fun read_archive(conversation_id: String): List<ArchivedRatchetState> {
+    private suspend fun read_archive(conversation_id: String): List<ArchivedRatchetState> {
         val raw = prefs.getString(archive_key_for(conversation_id), null) ?: return emptyList()
         val oldest = System.currentTimeMillis() - max_archived_age_ms
         return try {
@@ -110,7 +110,7 @@ class RatchetStateStore @Inject constructor(
         }
     }
 
-    private fun write_archive(conversation_id: String, entries: List<ArchivedRatchetState>) {
+    private suspend fun write_archive(conversation_id: String, entries: List<ArchivedRatchetState>) {
         val key = archive_key_for(conversation_id)
         val editor = prefs.edit()
         if (entries.isEmpty()) editor.remove(key) else editor.putString(key, json.encodeToString(entries))
@@ -180,6 +180,13 @@ class RatchetStateStore @Inject constructor(
         }
     }
 
+    fun placeholder_state_keys(): List<ByteArray> {
+        val materials = StorageWriteKey.stored_identity_materials(session_key_store)
+        return StorageWriteKey.placeholder_probe_keys(materials).flatMap { raw ->
+            listOf(raw, derive_sync_state_key(raw), derive_state_key(raw))
+        }
+    }
+
     private fun derive_sync_state_key(master: ByteArray): ByteArray = sync_state_key_from_master(master)
 
     private fun derive_state_key(master: ByteArray): ByteArray = state_key_from_master(master)
@@ -217,6 +224,8 @@ class RatchetStateStore @Inject constructor(
     internal inner class CopyHistory(private val epoch: Long, private val key: String) {
         private fun current() = epoch == session_key_store.account_session_epoch()
 
+        fun is_current(): Boolean = current()
+
         suspend fun allows_older(): Boolean = mutex.withLock {
             if (!current() || key in pending_copies) return@withLock false
             try {
@@ -245,13 +254,15 @@ class RatchetStateStore @Inject constructor(
         }
     }
 
-    private fun scope() = account_prefix(requireNotNull(session_key_store.get_user_id()))
+    fun current_owner(): String? = session_key_store.get_user_id()
 
-    private fun key_for(conversation_id: String): String = scope() + "ratchet_state_$conversation_id"
+    private suspend fun scope() = account_prefix(requireNotNull(session_state_owner(current_owner())))
 
-    private fun archive_key_for(conversation_id: String): String = scope() + "ratchet_archive_$conversation_id"
+    private suspend fun key_for(conversation_id: String): String = scope() + "ratchet_state_$conversation_id"
 
-    private fun floor_key_for(conversation_id: String): String = scope() + "ratchet_sync_floor_$conversation_id"
+    private suspend fun archive_key_for(conversation_id: String): String = scope() + "ratchet_archive_$conversation_id"
+
+    private suspend fun floor_key_for(conversation_id: String): String = scope() + "ratchet_sync_floor_$conversation_id"
 
     companion object {
         const val prefs_name = "aster_ratchet_state_v1"

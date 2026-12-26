@@ -288,6 +288,7 @@
 
     <string name="compose_reply">Beantwoorden</string>
     <string name="compose_forward">Doorsturen</string>
+    <string name="compose_include_original">Oorspronkelijk bericht opnemen</string>
     <string name="new_message">Nieuw bericht</string>
     <string name="attach">Bijvoegen</string>
     <string name="from">Van</string>
@@ -2991,7 +2992,8 @@
     <string name="connected_account_no_password">Berichtwachtwoorden zijn niet beschikbaar voor gekoppelde accounts. Verwijder het wachtwoord of kies een Aster-adres.</string>
     <string name="connected_account_no_expiration">Een vervaldatum is niet beschikbaar voor gekoppelde accounts. Verwijder de vervaldatum of kies een Aster-adres.</string>
     <string name="connected_account_no_required_encryption">Versleuteling verplichten staat aan en gekoppelde accounts kunnen geen versleutelde berichten verzenden. Kies een Aster-adres om dit bericht te verzenden.</string>
-    <string name="connected_account_encryption_removed">Gekoppelde accounts kunnen geen versleutelde berichten verzenden, dus versleuteling staat nu uit. Tik opnieuw op Verzenden om zonder te verzenden, of kies een Aster-adres.</string>
+    <string name="connected_account_encryption_removed">Gekoppelde accounts kunnen geen versleutelde berichten verzenden. Schakel versleuteling uit of kies een Aster-adres.</string>
+    <string name="turn_off_encryption">Versleuteling uitschakelen</string>
     <string name="external_send_reconnect_required">Als je vanaf dit account wilt verzenden, koppel je het opnieuw en geef je Aster Mail toestemming om e-mail te verzenden.</string>
     <string name="scheduled_send_failed">Dit bericht kon niet worden verzonden. Kies een nieuwe verzendtijd om het opnieuw te proberen.</string>
     <string name="scheduled_send_now">Nu verzenden</string>
@@ -3128,6 +3130,8 @@
     <string name="pgp_signature_label">Digitale handtekening</string>
     <string name="pgp_signature_none">Niet ondertekend</string>
     <string name="pgp_signature_unverified">Ondertekend, niet geverifieerd</string>
+    <string name="pgp_signature_signed">Ondertekend</string>
+    <string name="pgp_signature_signed_description">Dit bericht is ondertekend met de gepubliceerde sleutel van de afzender. Aster kan niet bevestigen dat de handtekening het onderwerp, de naam van de afzender, de ontvangers of de datum omvat.</string>
     <string name="pgp_signature_valid">Handtekening geverifieerd</string>
     <string name="pgp_signature_invalid">Handtekening komt niet overeen</string>
     <string name="pgp_recipient_description">De afzender heeft dit bericht met OpenPGP versleuteld voordat het werd verzonden. Alleen een apparaat met jouw privésleutel kan het ontsleutelen, dus niemand onderweg kan het lezen.</string>
@@ -4018,4 +4022,6 @@
     <string name="route_change_confirm">Zonder versleuteling verzenden</string>
     <string name="route_change_notice">Dit apparaat heeft een record voor end-to-end-versleuteling voor %1$s, maar de server meldt nu een adres buiten Aster. Controleer dit via een ander kanaal bij de ontvanger voordat je verzendt.</string>
     <string name="recipient_lookup_unavailable">Kan niet bevestigen hoe het bericht bij %1$s moet worden bezorgd. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="draft_send_options_review">Stel het wachtwoord of de vervaldatum opnieuw in, of verwijder ze, voordat je verzendt.</string>
+    <string name="draft_password_protected">Beveiligd met wachtwoord</string>
 </resources>

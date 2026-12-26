@@ -27,11 +27,14 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.api.keys.PublicKeyResponse
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.crypto.PgpKeyGenerator
 import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import io.mockk.unmockkStatic
 import org.junit.After
 import org.junit.Before
@@ -50,6 +53,7 @@ class DirectoryOwnerPinOrderTest {
     private val session_key_store = mockk<SessionKeyStore>(relaxed = true)
     private val identity_pins = mockk<RatchetIdentityPinStore>(relaxed = true)
     private val directory = mockk<AddressIdentityDirectory>(relaxed = true)
+    private val keys_api = mockk<KeysApi>(relaxed = true)
 
     private val bundle = PrekeyBundleResponse(
         user_id = "u_1",
@@ -81,7 +85,7 @@ class DirectoryOwnerPinOrderTest {
         mockk<RatchetApi>(relaxed = true),
         mockk<RatchetStateSyncer>(relaxed = true),
         ConversationLocks(),
-        mockk<KeysApi>(relaxed = true),
+        keys_api,
         identity_pins,
         directory,
         mockk<RatchetSenderKeyHeal>(relaxed = true),
@@ -180,5 +184,43 @@ class DirectoryOwnerPinOrderTest {
 
         coVerify(exactly = 0) { directory.commit_owner_pin(any(), any()) }
         coVerify(exactly = 0) { identity_pins.adopt_endorsed_identity(any(), any(), any(), any()) }
+    }
+    private fun serve_changed_owner() {
+        val served = PgpKeyGenerator.generate("Recipient", recipient_email, "owner-pin-fixture".toCharArray())
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", served.armored_public_key)
+        every { identity_pins.owner_key_pin(recipient_email) } returns "saved-owner"
+    }
+
+    @Test
+    fun `an entry without an owner check is refused when the served owner key differs from the saved one`() = runTest {
+        serve_changed_owner()
+        for (trust in listOf(DirectoryTrust.ENTRY, DirectoryTrust.ENDORSED)) {
+            coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any(), any()) } returns
+                ResolvedRecipientBundle(bundle, true, trust)
+
+            assertTrue(send() is RecipientKeyUntrustedException)
+        }
+        coVerify(exactly = 2) { identity_pins.flag_owner_key_change(recipient_email, any(), any()) }
+        coVerify(exactly = 0) { identity_pins.adopt_endorsed_identity(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an existing session with an unchecked entry is not reused under a changed owner key`() = runTest {
+        serve_changed_owner()
+        coEvery { state_store.load(conversation_id) } returns stored_session()
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any(), any()) } returns
+            ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENTRY)
+
+        assertTrue(send() is RecipientKeyUntrustedException)
+    }
+
+    @Test
+    fun `an existing session is not reused when the directory reports a changed owner key`() = runTest {
+        coEvery { state_store.load(conversation_id) } returns stored_session()
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any(), any()) } returns
+            ResolvedRecipientBundle(bundle, true, DirectoryTrust.REPLACED)
+
+        assertTrue(send() is RecipientKeyUntrustedException)
     }
 }

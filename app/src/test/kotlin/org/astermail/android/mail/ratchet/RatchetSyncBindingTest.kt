@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail.ratchet
 
+import android.content.SharedPreferences
 import android.util.Base64
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -434,5 +435,54 @@ class RatchetSyncBindingTest {
         assertTrue(vault.recorded.isEmpty())
         assertTrue(vault.dropped.isEmpty())
         assertEquals(mapOf(conversation_id to 9L), vault.intents)
+    }
+
+    private suspend fun merge_with_server_copy(switch_to: String?): RatchetStateStore {
+        val values = mutableMapOf<String, Any?>()
+        val editor = mockk<SharedPreferences.Editor>()
+        every { editor.putString(any(), any()) } answers { values[firstArg()] = secondArg<String?>(); editor }
+        every { editor.putLong(any(), any()) } answers { values[firstArg()] = secondArg<Long>(); editor }
+        every { editor.remove(any()) } answers { values.remove(firstArg<String>()); editor }
+        every { editor.commit() } returns true
+        val prefs = mockk<SharedPreferences>(relaxed = true)
+        every { prefs.edit() } returns editor
+        every { prefs.getLong(any(), any()) } answers { values[firstArg()] as? Long ?: secondArg<Long>() }
+        every { prefs.getString(any(), any()) } answers {
+            val name = firstArg<String>()
+            if (switch_to != null && name.contains("ratchet_archive_")) session_key_store.put_user_id(switch_to)
+            values[name] as? String ?: secondArg<String?>()
+        }
+        every { SecurePrefs.open(any(), any()) } returns prefs
+        val peer = state("shared", 2, send = 9)
+        coEvery { ratchet_api.fetch_state(any()) } returns old_format(current_master, peer, 3L)
+        coEvery { ratchet_api.put_state(any(), any(), any(), any()) } returns
+            PutStateOutcome.Success(old_format(current_master, peer, 4L).copy(state_version = 4))
+        val store = RatchetStateStore(mockk(relaxed = true), session_key_store)
+        store.save(state("shared", 2, send = 4))
+
+        RatchetStateSyncer(store, ratchet_api, FakeVault(RatchetVaultFloors.empty), SyncFormatGate.never)
+            .sync(conversation_id, state("shared", 2, send = 4))
+        return store
+    }
+
+    @Test
+    fun `an account switch during a merge keeps the merged state with the account that started it`() = runTest {
+        val store = merge_with_server_copy(switch_to = "user-2")
+
+        assertEquals("user-2", session_key_store.get_user_id())
+        assertNull(store.load(conversation_id))
+        coVerify(exactly = 0) { ratchet_api.put_state(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { ratchet_api.post_state(any(), any(), any()) }
+
+        session_key_store.put_user_id("user-1")
+        assertEquals(9, store.load(conversation_id)?.send_message_number)
+    }
+
+    @Test
+    fun `a merge without an account switch saves and uploads the merged state`() = runTest {
+        val store = merge_with_server_copy(switch_to = null)
+
+        assertEquals(9, store.load(conversation_id)?.send_message_number)
+        coVerify(exactly = 1) { ratchet_api.put_state(any(), any(), any(), 3) }
     }
 }

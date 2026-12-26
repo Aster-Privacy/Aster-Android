@@ -1846,7 +1846,7 @@ class MailViewModelTest {
     fun `an undo send is refused when the account changed since compose opened`() = runTest {
         var queued = 0
         coEvery {
-            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } coAnswers {
             queued++
             Result.success("pend_1")
@@ -1898,7 +1898,7 @@ class MailViewModelTest {
         var undo_owner: String? = null
         var schedule_owner: String? = null
         coEvery {
-            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } coAnswers {
             undo_owner = arg(22)
             Result.success("pend_1")
@@ -5722,7 +5722,7 @@ class MailViewModelTest {
 
         assert_limited(result)
         coVerify(exactly = 0) {
-            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         }
     }
 

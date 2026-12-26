@@ -220,4 +220,79 @@ class RatchetStateRetiredKeyTest {
         assertNull(RatchetStateSyncer(state_store, ratchet_api).fetch_from_server(conversation_id))
         assertNotEquals(ciphertext.captured, RatchetCrypto.b64_encode(bytes))
     }
+
+    private fun placeholder_responses(): List<RatchetStateResponse> {
+        val master = StorageWriteKey.public_mail_kek_raws().first()
+        val stored = state("stored", 1_000_000_000)
+        val version = 9_000_000_000_000L
+        val plaintext = RatchetStateContainer.encode(conversation_id, stored, version).toByteArray(Charsets.UTF_8)
+        val nonce = RatchetCrypto.random_bytes(12)
+        val header = RatchetStateContainer.encode_header(RatchetStateHeader(stored.epoch.toLong(), version))
+        val synced = header + RatchetCrypto.aes_gcm_encrypt(
+            plaintext,
+            RatchetStateStore.sync_state_key_from_master(master),
+            nonce,
+            RatchetStateContainer.sync_aad("user-1", conversation_id, header),
+        )
+        return listOf(
+            response(synced, nonce),
+            response(RatchetCrypto.aes_gcm_encrypt(plaintext, master, nonce, null), nonce),
+            sealed_v2(master, stored, version, true),
+            sealed_v2(master, stored, version, false),
+        )
+    }
+
+    @Test
+    fun `a stored copy under a placeholder key is replaced by the local state`() = runTest {
+        for (stored in placeholder_responses()) {
+            val api = mockk<RatchetApi>(relaxed = true)
+            coEvery { api.fetch_state(any()) } returns stored
+            coEvery { api.put_state(any(), any(), any(), any()) } returns
+                PutStateOutcome.Success(stored.copy(state_version = 4))
+            val saved = mutableListOf<RatchetState>()
+            coEvery { state_store.save(capture(saved)) } returns Unit
+
+            val synced = RatchetStateSyncer(state_store, api).sync(conversation_id, state("local", 2))
+
+            assertEquals(true, synced)
+            coVerify(exactly = 1) { api.put_state(any(), any(), any(), 3) }
+            assertEquals(emptyList<String>(), saved.map { it.root_key }.filter { it == "stored" })
+        }
+    }
+
+    @Test
+    fun `a stored copy under a placeholder key is never restored`() = runTest {
+        for (stored in placeholder_responses()) {
+            coEvery { ratchet_api.fetch_state(any()) } returns stored
+
+            assertNull(RatchetStateSyncer(state_store, ratchet_api).fetch_from_server(conversation_id))
+        }
+    }
+
+    @Test
+    fun `a stored copy that does not open is never replaced`() = runTest {
+        val unknown_master = ByteArray(32) { (it + 99).toByte() }
+        coEvery { ratchet_api.fetch_state(any()) } returns sealed_v2(unknown_master, state("stored", 3), 5L, true)
+
+        val synced = RatchetStateSyncer(state_store, ratchet_api).sync(conversation_id, state("local", 2))
+
+        assertEquals(false, synced)
+        coVerify(exactly = 0) { ratchet_api.put_state(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { ratchet_api.post_state(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a stored copy is never replaced when reading it or the placeholder keys fails`() = runTest {
+        val stored = placeholder_responses().first()
+        coEvery { ratchet_api.fetch_state(any()) } returns stored andThenThrows java.io.IOException("offline")
+
+        assertEquals(false, RatchetStateSyncer(state_store, ratchet_api).sync(conversation_id, state("local", 2)))
+
+        coEvery { ratchet_api.fetch_state(any()) } returns stored
+        every { StorageWriteKey.placeholder_probe_keys(any()) } throws IllegalStateException("unavailable")
+        assertEquals(false, RatchetStateSyncer(state_store, ratchet_api).sync(conversation_id, state("local", 2)))
+
+        coVerify(exactly = 0) { ratchet_api.put_state(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { ratchet_api.post_state(any(), any(), any()) }
+    }
 }

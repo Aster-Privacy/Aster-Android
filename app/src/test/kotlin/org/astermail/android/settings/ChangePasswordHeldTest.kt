@@ -22,6 +22,7 @@ package org.astermail.android.settings
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +36,10 @@ import org.astermail.android.api.totp.TotpApi
 import org.astermail.android.api.totp.TotpStatusResponse
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.guard.guard_hold_kind
+import org.astermail.android.mail.LockedSentMailStore
+import org.astermail.android.mail.SentMailResealSummary
+import org.astermail.android.mail.int_prefs_context
+import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,6 +89,38 @@ class ChangePasswordHeldTest {
         assertFalse(s.success)
         assertFalse(s.is_submitting)
         assertEquals("new-password-456", s.new_password)
+    }
+
+    @Test
+    fun `an incomplete reseal keeps the earlier locked count`() = runTest(dispatcher) {
+        val store = LockedSentMailStore(int_prefs_context(mutableMapOf()))
+        store.write("account-1", 1)
+        val session = mockk<SessionKeyStore>(relaxed = true)
+        every { session.get_user_id() } returns "account-1"
+        val auth = mockk<AuthRepository>(relaxed = true)
+        suspend fun change(summary: SentMailResealSummary) {
+            coEvery { auth.change_password(any(), any(), any(), any()) } returns Result.success(summary)
+            ChangePasswordViewModel(
+                auth,
+                session,
+                store,
+                mockk(relaxed = true),
+                mockk(relaxed = true),
+                mockk(relaxed = true),
+            ).apply {
+                set_current("old-password-123")
+                set_new("new-password-456")
+                set_confirm("new-password-456")
+                submit()
+            }
+        }
+
+        change(SentMailResealSummary(failed = 1))
+        advanceUntilIdle()
+        assertEquals(1, store.read("account-1"))
+        change(SentMailResealSummary(checked = 2))
+        advanceUntilIdle()
+        assertEquals(0, store.read("account-1"))
     }
 
     private fun two_factor_view_model(auth: AuthRepository): ChangePasswordViewModel {

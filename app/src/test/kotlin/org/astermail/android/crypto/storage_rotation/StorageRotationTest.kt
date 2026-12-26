@@ -32,6 +32,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.astermail.android.auth.STORAGE_REKEY_DONE
 import org.astermail.android.auth.STORAGE_REKEY_PENDING
 import org.astermail.android.auth.is_weak_storage_vault
+import org.astermail.android.crypto.StorageWriteKey
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -243,6 +244,58 @@ class StorageRotationTest {
         assertEquals(puts, server.puts)
         assertEquals(StorageRekeyFinish.SUPERSEDED, rot.mark_storage_rekey_done(encode_b64(key(3))))
         assertFalse(rot.server_storage_key_matches(encode_b64(key(3))))
+    }
+
+    private fun legacy_entries(vault: JSONObject): List<Pair<String, String>> {
+        val entries = vault.getJSONArray("legacy_keks")
+        return (0 until entries.length()).map { index ->
+            val entry = entries.getJSONObject(index)
+            entry.getString("k") to entry.getString("added_at")
+        }
+    }
+
+    private fun pending_vault(prior_keys: List<String>): JSONObject =
+        weak_vault(fresh_key)
+            .put("data_kek_random", true)
+            .put(
+                "storage_rekey",
+                JSONObject().put("state", STORAGE_REKEY_PENDING).put("prior_keys", JSONArray(prior_keys)),
+            )
+
+    @Test
+    fun finish_moves_a_missing_prior_key_to_the_legacy_keys() = runBlocking {
+        val server = VaultServer(pending_vault(listOf(encode_b64(v1_key), encode_b64(v2_key))))
+
+        assertEquals(StorageRekeyFinish.DONE, rotator(server).mark_storage_rekey_done(encode_b64(fresh_key)))
+
+        val rekey = server.vault.getJSONObject("storage_rekey")
+        assertEquals(STORAGE_REKEY_DONE, rekey.getString("state"))
+        assertFalse(rekey.has("prior_keys"))
+        assertEquals(
+            listOf(
+                encode_b64(key(200)) to "x",
+                encode_b64(v1_key) to "2026-11-06T00:00:00Z",
+                encode_b64(v2_key) to "2026-11-06T00:00:00Z",
+            ),
+            legacy_entries(server.vault),
+        )
+    }
+
+    @Test
+    fun finish_adds_only_missing_usable_prior_keys() = runBlocking {
+        val placeholder = "Undefined"
+        val unusable = StorageWriteKey.placeholder_probe_keys(listOf(placeholder)).map(::encode_b64) +
+            listOf(encode_b64(ByteArray(16) { 5 }), "not a key", encode_b64(fresh_key), encode_b64(key(200)))
+        val vault = pending_vault(unusable + listOf(encode_b64(v1_key), encode_b64(v1_key)))
+            .put("identity_key", placeholder)
+        val server = VaultServer(vault)
+
+        assertEquals(StorageRekeyFinish.DONE, rotator(server).mark_storage_rekey_done(encode_b64(fresh_key)))
+
+        assertEquals(
+            listOf(encode_b64(key(200)), encode_b64(v1_key)),
+            legacy_entries(server.vault).map { it.first },
+        )
     }
 
     private fun pending_view(): VaultKeyView = VaultKeyView(

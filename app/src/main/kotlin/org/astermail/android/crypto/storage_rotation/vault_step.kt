@@ -26,9 +26,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.astermail.android.auth.STORAGE_REKEY_DONE
 import org.astermail.android.auth.STORAGE_REKEY_PENDING
+import org.astermail.android.auth.carry_missing_storage_keys
 import org.astermail.android.auth.collect_prior_storage_keys
 import org.astermail.android.auth.install_random_storage_key
 import org.astermail.android.auth.is_weak_storage_vault
+import org.astermail.android.auth.json_strings
+import org.astermail.android.auth.vault_identity_key_materials
+import org.astermail.android.crypto.StorageWriteKey
+import org.json.JSONArray
 import org.json.JSONObject
 
 interface StorageVaultCodec {
@@ -120,6 +125,16 @@ class StorageVaultRotator(
 
     suspend fun ensure_random_storage_key(): StorageVaultOutcome = lock.withLock { rotate_locked() }
 
+    private fun keep_prior_keys(vault: JSONObject, rekey: JSONObject) {
+        val placeholders = StorageWriteKey.placeholder_variant_keys(vault_identity_key_materials(vault))
+            .map(::encode_b64)
+            .toSet()
+        val prior = StorageWriteKey.real_decrypt_keks(json_strings(rekey.optJSONArray("prior_keys")))
+            .filter { it !in placeholders }
+        val source = JSONObject().put("storage_rekey", JSONObject().put("prior_keys", JSONArray(prior)))
+        carry_missing_storage_keys(vault, listOf(source), now())
+    }
+
     private suspend fun finish_locked(expected_data_kek: String): StorageRekeyFinish {
         var finish = StorageRekeyFinish.DONE
         val outcome = updater.update_locked(allow_storage_key_change = true) { draft ->
@@ -136,6 +151,7 @@ class StorageVaultRotator(
                 rekey.opt("started_at")?.let { finished.put("started_at", it) }
                 finished.put("done_at", now())
                 vault.put("storage_rekey", finished)
+                keep_prior_keys(vault, rekey)
                 finish = StorageRekeyFinish.DONE
                 VaultEdit.CHANGED
             }

@@ -289,6 +289,7 @@
 
     <string name="compose_reply">Responder</string>
     <string name="compose_forward">Reenviar</string>
+    <string name="compose_include_original">Incluir el mensaje original</string>
     <string name="new_message">Nuevo mensaje</string>
     <string name="attach">Adjuntar</string>
     <string name="from">De</string>
@@ -3012,7 +3013,8 @@
     <string name="connected_account_no_password">Las contraseñas de mensaje no están disponibles en las cuentas conectadas. Quita la contraseña o elige una dirección de Aster.</string>
     <string name="connected_account_no_expiration">La caducidad no está disponible en las cuentas conectadas. Quita la caducidad o elige una dirección de Aster.</string>
     <string name="connected_account_no_required_encryption">La opción de exigir cifrado está activada y las cuentas conectadas no pueden enviar mensajes cifrados. Elige una dirección de Aster para enviar este mensaje.</string>
-    <string name="connected_account_encryption_removed">Las cuentas conectadas no pueden enviar mensajes cifrados, así que el cifrado se ha desactivado. Toca Enviar otra vez para enviar sin él o elige una dirección de Aster.</string>
+    <string name="connected_account_encryption_removed">Las cuentas conectadas no pueden enviar mensajes cifrados. Desactiva el cifrado o elige una dirección de Aster.</string>
+    <string name="turn_off_encryption">Desactivar el cifrado</string>
     <string name="external_send_reconnect_required">Para enviar desde esta cuenta, vuelve a conectarla y permite que Aster Mail envíe correo.</string>
     <string name="scheduled_send_failed">No se pudo enviar este mensaje. Elige una nueva hora de envío para volver a intentarlo.</string>
     <string name="scheduled_send_now">Enviar ahora</string>
@@ -3151,6 +3153,8 @@
     <string name="pgp_signature_label">Firma digital</string>
     <string name="pgp_signature_none">Sin firmar</string>
     <string name="pgp_signature_unverified">Firmado, sin verificar</string>
+    <string name="pgp_signature_signed">Firmado</string>
+    <string name="pgp_signature_signed_description">Este mensaje está firmado con la clave publicada del remitente. Aster no puede confirmar que la firma abarque el asunto, el nombre del remitente, los destinatarios ni la fecha.</string>
     <string name="pgp_signature_valid">Firma verificada</string>
     <string name="pgp_signature_invalid">La firma no coincide</string>
     <string name="pgp_recipient_description">El remitente cifró este mensaje con OpenPGP antes de enviarlo. Solo un dispositivo con tu clave privada puede descifrarlo, así que nadie más puede leerlo.</string>
@@ -4045,4 +4049,6 @@
     <string name="route_change_confirm">Enviar sin cifrado</string>
     <string name="route_change_notice">Este dispositivo tiene un registro de cifrado de extremo a extremo para %1$s, pero el servidor indica ahora una dirección externa a Aster. Compruébalo con el destinatario por otro canal antes de enviar.</string>
     <string name="recipient_lookup_unavailable">No se pudo confirmar cómo entregar el mensaje a %1$s. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="draft_send_options_review">Antes de enviar, vuelve a definir la contraseña o la caducidad, o quítalas.</string>
+    <string name="draft_password_protected">Protegido con contraseña</string>
 </resources>

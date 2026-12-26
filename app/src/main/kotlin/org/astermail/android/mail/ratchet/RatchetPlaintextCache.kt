@@ -170,6 +170,10 @@ class RatchetPlaintextCache @Inject constructor(
             }
             return
         }
+        if (!saved_copy_owner_holds()) {
+            key.fill(0)
+            return
+        }
         try {
             val payload = if (binding != null) {
                 MessageEscrow.encode_bound_payload(binding.sender, binding.conversation_id, plaintext, unconfirmed_sender)

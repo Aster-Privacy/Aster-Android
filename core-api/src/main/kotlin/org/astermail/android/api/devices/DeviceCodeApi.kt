@@ -27,6 +27,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -34,6 +35,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.security.ReauthProofRequest
+import org.astermail.android.api.security.StepUpKeyAssertion
 
 const val DEVICE_CODE_LENGTH = 8
 
@@ -59,6 +62,9 @@ data class DeviceCodeConfirmRequest(
     val code: String,
     val sealed_envelope: String,
     val action: org.astermail.android.api.guard.SignedAction? = null,
+    val password_hash: String? = null,
+    val totp_code: String? = null,
+    val hardware_key_assertion: StepUpKeyAssertion? = null,
 )
 
 @Serializable
@@ -82,6 +88,7 @@ interface DeviceCodeApi {
         code: String,
         sealed_envelope: String,
         action: org.astermail.android.api.guard.SignedAction? = null,
+        proof: ReauthProofRequest? = null,
     ): DeviceCodeConfirmResponse
 }
 
@@ -144,16 +151,23 @@ class DeviceCodeApiImpl(private val client: ApiClient) : DeviceCodeApi {
         code: String,
         sealed_envelope: String,
         action: org.astermail.android.api.guard.SignedAction?,
+        proof: ReauthProofRequest?,
     ): DeviceCodeConfirmResponse {
         val normalized = require_normalized(code)
         val response = client.http.post("${client.base_url}$base/confirm") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            if (proof?.hardware_key_assertion != null) {
+                header(HttpHeaders.Origin, client.webauthn_origin.trimEnd('/'))
+            }
             setBody(
                 DeviceCodeConfirmRequest(
                     code = normalized,
                     sealed_envelope = sealed_envelope,
                     action = action,
+                    password_hash = proof?.password_hash,
+                    totp_code = proof?.totp_code,
+                    hardware_key_assertion = proof?.hardware_key_assertion,
                 ),
             )
         }

@@ -288,6 +288,7 @@
 
     <string name="compose_reply">رد</string>
     <string name="compose_forward">تحويل</string>
+    <string name="compose_include_original">تضمين الرسالة الأصلية</string>
     <string name="new_message">رسالة جديدة</string>
     <string name="attach">إرفاق</string>
     <string name="from">من</string>
@@ -3079,7 +3080,8 @@
     <string name="connected_account_no_password">كلمات مرور الرسائل غير متاحة للحسابات المتصلة. أزل كلمة المرور، أو اختر عنوان Aster.</string>
     <string name="connected_account_no_expiration">انتهاء الصلاحية غير متاح للحسابات المتصلة. أزل تاريخ انتهاء الصلاحية، أو اختر عنوان Aster.</string>
     <string name="connected_account_no_required_encryption">خيار طلب التشفير مفعّل، ولا يمكن للحسابات المتصلة إرسال رسائل مشفّرة. اختر عنوان Aster لإرسال هذه الرسالة.</string>
-    <string name="connected_account_encryption_removed">لا يمكن للحسابات المتصلة إرسال رسائل مشفّرة، لذلك أُوقف التشفير. انقر على إرسال مرة أخرى للإرسال من دونه، أو اختر عنوان Aster.</string>
+    <string name="connected_account_encryption_removed">لا يمكن للحسابات المتصلة إرسال رسائل مشفّرة. أوقف التشفير أو اختر عنوان Aster.</string>
+    <string name="turn_off_encryption">إيقاف التشفير</string>
     <string name="external_send_reconnect_required">للإرسال من هذا الحساب، أعد ربطه واسمح لـ Aster Mail بإرسال البريد.</string>
     <string name="scheduled_send_failed">تعذّر إرسال هذه الرسالة. اختر وقت إرسال جديدًا لإعادة المحاولة.</string>
     <string name="scheduled_send_now">إرسال الآن</string>
@@ -3224,6 +3226,8 @@
     <string name="pgp_signature_label">التوقيع الرقمي</string>
     <string name="pgp_signature_none">غير موقّع</string>
     <string name="pgp_signature_unverified">موقّع، غير متحقق منه</string>
+    <string name="pgp_signature_signed">موقّعة</string>
+    <string name="pgp_signature_signed_description">هذه الرسالة موقّعة بمفتاح المرسل المنشور. لا يستطيع Aster تأكيد أن التوقيع يشمل الموضوع أو اسم المرسل أو المستلمين أو التاريخ.</string>
     <string name="pgp_signature_valid">تم التحقق من التوقيع</string>
     <string name="pgp_signature_invalid">التوقيع غير مطابق</string>
     <string name="pgp_recipient_description">شفّر المرسل هذه الرسالة باستخدام OpenPGP قبل إرسالها. لا يمكن فك تشفيرها إلا على جهاز يحمل مفتاحك الخاص، لذا لا يستطيع أي طرف وسيط قراءتها.</string>
@@ -4153,4 +4157,6 @@
     <string name="route_change_confirm">الإرسال بدون تشفير</string>
     <string name="route_change_notice">يوجد على هذا الجهاز سجل تشفير تام بين الطرفين لـ %1$s، لكن الخادم يفيد الآن بأن العنوان خارج Aster. تحقق مع المُستلِم عبر قناة أخرى قبل الإرسال.</string>
     <string name="recipient_lookup_unavailable">تعذر التأكد من طريقة التسليم إلى %1$s. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="draft_send_options_review">عيّن كلمة المرور أو تاريخ انتهاء الصلاحية مرة أخرى، أو أزلهما، قبل الإرسال.</string>
+    <string name="draft_password_protected">محمية بكلمة مرور</string>
 </resources>

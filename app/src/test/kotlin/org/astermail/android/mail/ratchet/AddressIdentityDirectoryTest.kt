@@ -790,4 +790,20 @@ class AddressIdentityDirectoryTest {
         val control = call_private_suspend(directory, "confirm_sender_identity", alias) as DerivedAddressKey?
         assertEquals(own_source.identity_public, control?.identity_public)
     }
+    @Test
+    fun `an unreadable owner pin makes the lookup unavailable instead of leaving the entry unchecked`() = runTest {
+        val passphrase = "owner-binding-fixture"
+        val owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
+        val entry = owner_signed_entry(peer_source, owner, passphrase)
+        pinned = "fp:" + entry.kem_identity_key
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns entry
+        every { identity_pins.owner_key_pin(any()) } throws IllegalStateException("saved contact key unavailable")
+        val owner_keys = mockk<AddressOwnerKeys>()
+        coEvery { owner_keys.account_public_key(any(), any()) } returns owner.armored_public_key
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, owner_keys).also { it.now_ms = { clock } }
+
+        val thrown = runCatching { directory.resolve_recipient_bundle("peer", peer_alias, conversation_id) }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
+    }
 }
