@@ -2746,6 +2746,24 @@ class MailViewModelTest {
         assertTrue(state.attachments.isEmpty())
     }
 
+    @Test
+    fun `a failed attachment list request is retried without user action`() = runTest {
+        val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
+            Result.success(listOf(thread_message("msg_1", true)))
+        var calls = 0
+        coEvery { repository.fetch_raw_attachment_metas(any()) } answers {
+            calls++
+            if (calls < 3) Result.failure(RuntimeException("slow link")) else Result.success(emptyMap())
+        }
+
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+
+        assertFalse(vm.thread_state.value.attachments_failed)
+    }
+
     private fun report_attachment(message_id: String) = MessageAttachment(
         id = "att_" + message_id,
         filename = "report.pdf",
