@@ -1,0 +1,4 @@
+Fixed:
+
+- Mail does less work at startup and waits until you stop scrolling before it prepares the message viewer. On low-memory devices, Mail skips this step.
+- Fixed a crash that could happen when several connections closed at the same time.
