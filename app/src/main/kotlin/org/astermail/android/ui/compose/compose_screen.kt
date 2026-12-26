@@ -2593,7 +2593,8 @@ private fun compose_screen_content(
                     org.astermail.android.ui.upgrade.UpgradeStore.show_plan_limit(null, null)
                 SendBlocker.EXPIRY_PASSWORD_INTERNAL -> {
                     expiry_password = null
-                    if (expires_at_iso == null) expiring = false
+                    send_options_review = stored_send_options.message_password != null
+                    if (expires_at_iso == null) expiring = send_options_review
                     send_error = context.getString(R.string.expiry_password_internal_removed)
                 }
                 SendBlocker.EXPIRY_NEEDS_SECURE_MESSAGE ->
@@ -2849,7 +2850,7 @@ private fun compose_screen_content(
                     send_error = context.getString(R.string.scheduled_send_no_attachments)
                     return@launch
                 }
-                if (expires_at_iso != null) {
+                if (blocks_scheduling(expires_at_iso, expiry_password)) {
                     is_sending = false
                     send_lock.set(false)
                     send_error = context.getString(R.string.expiring_not_with_schedule)

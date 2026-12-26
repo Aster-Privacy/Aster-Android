@@ -156,6 +156,13 @@ class SendBlockersTest {
     }
 
     @Test
+    fun `a password alone blocks scheduling`() {
+        assertEquals(true, blocks_scheduling(null, "secret"))
+        assertEquals(true, blocks_scheduling("2030-01-01T00:00:00Z", null))
+        assertEquals(false, blocks_scheduling(null, ""))
+    }
+
+    @Test
     fun `a plain send is not blocked`() {
         assertNull(blocker(listOf("someone@example.com")))
         assertNull(blocker(listOf("friend@astermail.org")))

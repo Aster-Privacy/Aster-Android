@@ -68,6 +68,9 @@ internal fun send_blocker_for(
 internal fun pgp_override_after_choice(pgp_override: Boolean?, turn_off_confirmed: Boolean): Boolean? =
     if (turn_off_confirmed) null else pgp_override
 
+internal fun blocks_scheduling(expires_at: String?, password: String?): Boolean =
+    expires_at != null || !password.isNullOrBlank()
+
 private fun connected_account_blocker_for(
     has_expiry: Boolean,
     has_expiry_password: Boolean,
