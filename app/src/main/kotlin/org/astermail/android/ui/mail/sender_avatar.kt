@@ -79,6 +79,7 @@ fun inbox_logo_root_domain(domain: String): String =
     if (domain.isBlank() || is_shared_tenant_sender_domain(domain)) "" else get_root_domain(domain)
 
 private const val FAVICON_MISS_TTL_MS = 30L * 60L * 1000L
+private const val FAVICON_MIN_MISS_TTL_MS = 60L * 1000L
 private const val FAVICON_TRANSIENT_TTL_MS = 20L * 1000L
 private const val FAVICON_MAX_ATTEMPTS = 3
 private const val FAVICON_RETRY_BASE_DELAY_MS = 700L
@@ -134,10 +135,11 @@ object favicon_miss_store {
 
 internal fun note_favicon_hit(root_domain: String) = clear_favicon_miss(root_domain)
 
-internal fun note_favicon_definitive_miss(root_domain: String) = mark_favicon_definitive_miss(root_domain)
+internal fun note_favicon_definitive_miss(root_domain: String, ttl_ms: Long) =
+    mark_favicon_definitive_miss(root_domain, ttl_ms)
 
-private fun mark_favicon_definitive_miss(root_domain: String) {
-    val until = System.currentTimeMillis() + FAVICON_MISS_TTL_MS
+private fun mark_favicon_definitive_miss(root_domain: String, ttl_ms: Long = FAVICON_MISS_TTL_MS) {
+    val until = System.currentTimeMillis() + ttl_ms
     favicon_blocked_until[root_domain] = until
     favicon_miss_store.remember_miss(root_domain, until)
 }
@@ -162,6 +164,12 @@ private fun http_status_of(error: Throwable?): Int? =
 
 internal fun is_definitive_favicon_miss(error: Throwable?): Boolean =
     http_status_of(error).let { it == 400 || it == 404 || it == 410 }
+
+internal fun definitive_favicon_miss_ttl_ms(error: Throwable?): Long {
+    val max_age_seconds = (error as? coil.network.HttpException)?.response?.cacheControl?.maxAgeSeconds
+    if (max_age_seconds == null || max_age_seconds < 0) return FAVICON_MISS_TTL_MS
+    return (max_age_seconds * 1000L).coerceIn(FAVICON_MIN_MISS_TTL_MS, FAVICON_MISS_TTL_MS)
+}
 
 internal fun is_cancelled_favicon_load(error: Throwable?): Boolean =
     error is java.util.concurrent.CancellationException
@@ -466,7 +474,7 @@ fun SenderAvatar(
                         is_cancelled_favicon_load(error) -> Unit
                         is_definitive_favicon_miss(error) -> {
                             failed = true
-                            mark_favicon_definitive_miss(root_domain)
+                            mark_favicon_definitive_miss(root_domain, definitive_favicon_miss_ttl_ms(error))
                         }
                         pending_attempt < FAVICON_MAX_ATTEMPTS -> pending_attempt += 1
                         else -> {
