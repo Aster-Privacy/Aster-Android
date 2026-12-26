@@ -124,7 +124,7 @@ class LinkDeviceReauthTest {
     }
 
     private suspend fun link(vararg server_answers: Any) {
-        answers += server_answers
+        answers.addAll(server_answers)
         vm.on_code_change("ABCD-2345")
         vm.verify_code()
         vm.state.first { !it.is_verifying }
