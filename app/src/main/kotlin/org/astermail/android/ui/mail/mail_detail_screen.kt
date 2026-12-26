@@ -4221,6 +4221,12 @@ internal fun expanded_message(
                 pgp_encrypted = msg.pgp_encrypted,
                 pgp_label = msg.shows_pgp_label,
                 pgp_signature = msg.pgp_signature,
+                pgp_signed_only = org.astermail.android.mail.is_signed_only(
+                    msg.pgp_signature,
+                    msg.signed_details_covered,
+                    msg.is_external,
+                    msg.item_type,
+                ),
                 tracking_pixel_count = tracker_report.pixel_count,
                 tracking_link_count = tracker_report.cleaned_link_count,
                 date_text = msg.timestamp.format_full_datetime(),
@@ -6054,7 +6060,15 @@ private fun message_details_dialog(
                 if (message.pgp_encrypted) {
                     message_detail_row(
                         stringResource(R.string.pgp_signature_label),
-                        pgp_signature_label(message.pgp_signature),
+                        pgp_signature_label(
+                            message.pgp_signature,
+                            org.astermail.android.mail.is_signed_only(
+                                message.pgp_signature,
+                                message.signed_details_covered,
+                                message.is_external,
+                                message.item_type,
+                            ),
+                        ),
                     )
                 }
                 Spacer(Modifier.height(AsterSpacing.md))
@@ -6116,6 +6130,7 @@ internal fun message_details_panel(
     pgp_label: Boolean = pgp_encrypted,
     pgp_signature: org.astermail.android.crypto.PgpSignatureStatus =
         org.astermail.android.crypto.PgpSignatureStatus.NONE,
+    pgp_signed_only: Boolean = false,
     to_recipients: List<String> = emptyList(),
     cc_recipients: List<String> = emptyList(),
     bcc_recipients: List<String> = emptyList(),
@@ -6203,9 +6218,9 @@ internal fun message_details_panel(
         if (pgp_encrypted) {
             detail_meta_row(
                 label = stringResource(R.string.pgp_signature_label),
-                value = pgp_signature_label(pgp_signature),
+                value = pgp_signature_label(pgp_signature, pgp_signed_only),
                 icon = TablerIcons.ShieldLock,
-                value_tint = pgp_signature_tint(pgp_signature),
+                value_tint = pgp_signature_tint(pgp_signature, pgp_signed_only),
                 modifier = Modifier.testTag("pgp_signature_row"),
             )
         }
@@ -6247,6 +6262,7 @@ internal fun message_details_panel(
             pgp_encrypted = pgp_encrypted,
             pgp_label = pgp_label,
             pgp_signature = pgp_signature,
+            pgp_signed_only = pgp_signed_only,
             tracking_pixel_count = tracking_pixel_count,
             tracking_link_count = tracking_link_count,
             received_on = received_on,
@@ -6264,6 +6280,7 @@ private fun security_details_dialog(
     pgp_encrypted: Boolean,
     pgp_label: Boolean,
     pgp_signature: org.astermail.android.crypto.PgpSignatureStatus,
+    pgp_signed_only: Boolean,
     tracking_pixel_count: Int,
     tracking_link_count: Int,
     received_on: String?,
@@ -6323,10 +6340,17 @@ private fun security_details_dialog(
                 if (pgp_encrypted) {
                     detail_meta_row(
                         label = stringResource(R.string.pgp_signature_label),
-                        value = pgp_signature_label(pgp_signature),
+                        value = pgp_signature_label(pgp_signature, pgp_signed_only),
                         icon = TablerIcons.ShieldLock,
-                        value_tint = pgp_signature_tint(pgp_signature),
+                        value_tint = pgp_signature_tint(pgp_signature, pgp_signed_only),
                     )
+                    if (pgp_signed_only) {
+                        Text(
+                            text = stringResource(R.string.pgp_signature_signed_description),
+                            color = colors.text_muted,
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
                 detail_meta_row(
                     label = stringResource(R.string.tracker_protection),
@@ -6372,8 +6396,10 @@ private fun security_details_dialog(
 @Composable
 private fun pgp_signature_tint(
     status: org.astermail.android.crypto.PgpSignatureStatus,
+    signed_only: Boolean,
 ): androidx.compose.ui.graphics.Color {
     val colors = AsterMaterial.colors
+    if (signed_only) return colors.text_muted
     return when (status) {
         org.astermail.android.crypto.PgpSignatureStatus.VALID -> colors.success
         org.astermail.android.crypto.PgpSignatureStatus.INVALID -> colors.danger
@@ -10774,8 +10800,11 @@ internal fun encryption_badge_label(is_encrypted: Boolean, is_pgp: Boolean = fal
         stringResource(R.string.protected_in_transit)
 
 @Composable
-internal fun pgp_signature_label(status: org.astermail.android.crypto.PgpSignatureStatus): String =
-    when (status) {
+internal fun pgp_signature_label(
+    status: org.astermail.android.crypto.PgpSignatureStatus,
+    signed_only: Boolean = false,
+): String =
+    if (signed_only) stringResource(R.string.pgp_signature_signed) else when (status) {
         org.astermail.android.crypto.PgpSignatureStatus.NONE ->
             stringResource(R.string.pgp_signature_none)
         org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED ->

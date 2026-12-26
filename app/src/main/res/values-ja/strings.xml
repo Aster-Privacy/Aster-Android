@@ -3110,6 +3110,8 @@
     <string name="pgp_signature_label">デジタル署名</string>
     <string name="pgp_signature_none">署名なし</string>
     <string name="pgp_signature_unverified">署名あり、未検証</string>
+    <string name="pgp_signature_signed">署名あり</string>
+    <string name="pgp_signature_signed_description">このメッセージは送信者の公開鍵で確認できる署名が付いています。ただし、件名、送信者名、宛先、日付が署名の対象かどうかは Aster では確認できません。</string>
     <string name="pgp_signature_valid">署名を検証済み</string>
     <string name="pgp_signature_invalid">署名が一致しません</string>
     <string name="pgp_recipient_description">送信者はこのメッセージを送信前に OpenPGP で暗号化しました。復号できるのは秘密鍵を持つデバイスだけなので、途中の誰にも読めません。</string>

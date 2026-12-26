@@ -3021,6 +3021,8 @@
     <string name="pgp_signature_label">डिजिटल हस्ताक्षर</string>
     <string name="pgp_signature_none">हस्ताक्षरित नहीं</string>
     <string name="pgp_signature_unverified">हस्ताक्षरित, सत्यापित नहीं</string>
+    <string name="pgp_signature_signed">हस्ताक्षरित</string>
+    <string name="pgp_signature_signed_description">यह संदेश प्रेषक की प्रकाशित कुंजी से हस्ताक्षरित है। Aster यह पुष्टि नहीं कर सकता कि हस्ताक्षर में विषय, प्रेषक का नाम, प्राप्तकर्ता या तारीख शामिल हैं।</string>
     <string name="pgp_signature_valid">हस्ताक्षर सत्यापित</string>
     <string name="pgp_signature_invalid">हस्ताक्षर मेल नहीं खाता</string>
     <string name="pgp_recipient_description">भेजने वाले ने भेजने से पहले इस संदेश को OpenPGP से एन्क्रिप्ट किया। इसे केवल वही डिवाइस डिक्रिप्ट कर सकता है जिसमें आपकी निजी कुंजी है, इसलिए बीच में कोई इसे नहीं पढ़ सकता।</string>

@@ -3178,6 +3178,8 @@
     <string name="pgp_signature_label">Podpis cyfrowy</string>
     <string name="pgp_signature_none">Niepodpisana</string>
     <string name="pgp_signature_unverified">Podpisana, niezweryfikowana</string>
+    <string name="pgp_signature_signed">Podpisana</string>
+    <string name="pgp_signature_signed_description">Ta wiadomość jest podpisana opublikowanym kluczem nadawcy. Aster nie może potwierdzić, że podpis obejmuje temat, nazwę nadawcy, odbiorców ani datę.</string>
     <string name="pgp_signature_valid">Podpis zweryfikowany</string>
     <string name="pgp_signature_invalid">Podpis się nie zgadza</string>
     <string name="pgp_recipient_description">Nadawca zaszyfrował tę wiadomość za pomocą OpenPGP przed wysłaniem. Odszyfrować ją może tylko urządzenie z Twoim kluczem prywatnym, więc nikt inny jej nie przeczyta.</string>

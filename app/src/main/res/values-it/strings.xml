@@ -3152,6 +3152,8 @@
     <string name="pgp_signature_label">Firma digitale</string>
     <string name="pgp_signature_none">Non firmato</string>
     <string name="pgp_signature_unverified">Firmato, non verificato</string>
+    <string name="pgp_signature_signed">Firmato</string>
+    <string name="pgp_signature_signed_description">Questo messaggio è firmato con la chiave pubblicata del mittente. Aster non può confermare che la firma includa l\'oggetto, il nome del mittente, i destinatari o la data.</string>
     <string name="pgp_signature_valid">Firma verificata</string>
     <string name="pgp_signature_invalid">La firma non corrisponde</string>
     <string name="pgp_recipient_description">Il mittente ha crittografato questo messaggio con OpenPGP prima di inviarlo. Solo un dispositivo con la tua chiave privata può decifrarlo, quindi nessun altro può leggerlo.</string>

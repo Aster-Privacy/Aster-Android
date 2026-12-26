@@ -3108,6 +3108,8 @@
     <string name="pgp_signature_label">数字签名</string>
     <string name="pgp_signature_none">未签名</string>
     <string name="pgp_signature_unverified">已签名，未验证</string>
+    <string name="pgp_signature_signed">已签名</string>
+    <string name="pgp_signature_signed_description">此邮件使用发件人公开的密钥签名。Aster 无法确认签名是否涵盖主题、发件人姓名、收件人或日期。</string>
     <string name="pgp_signature_valid">签名已验证</string>
     <string name="pgp_signature_invalid">签名不匹配</string>
     <string name="pgp_recipient_description">发件人在发送前使用 OpenPGP 加密了此邮件。只有持有您的私钥的设备才能解密，因此中间的任何人都无法阅读。</string>
