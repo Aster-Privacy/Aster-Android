@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -52,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -108,9 +111,16 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
     var resend_pending by rememberSaveable { mutableStateOf(false) }
     var email_save_pending by rememberSaveable { mutableStateOf(false) }
 
+    val editor = rememberTextFieldState(initialText = email)
+    var focused by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(editor) {
+        snapshotFlow { editor.text.toString() }.collect { email = it }
+    }
+
     LaunchedEffect(state.recovery_email_address) {
-        if (email.isBlank() && !state.recovery_email_address.isNullOrBlank()) {
-            email = state.recovery_email_address!!
+        if (!focused && editor.text.isEmpty()) {
+            state.recovery_email_address?.let { editor.setTextAndPlaceCursorAtEnd(it) }
         }
     }
 
@@ -301,8 +311,8 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
         }
 
         AsterTextField(
-            value = email,
-            onValueChange = { email = it },
+            editor = editor,
+            on_focus = { focused = true },
             label = stringResource(R.string.recovery_email),
             placeholder = stringResource(R.string.recovery_email_placeholder),
             keyboard_options = KeyboardOptions(
@@ -320,7 +330,7 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                         } else {
                             email_save_pending = true
                             vm.save_recovery_email(
-                                email,
+                                editor.text.toString(),
                                 null,
                                 null,
                                 get_credential = { json -> request_passkey_json(context.host_activity() ?: context, json) },
@@ -357,14 +367,14 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                 } else {
                     email_save_pending = true
                     vm.save_recovery_email(
-                        email,
+                        editor.text.toString(),
                         null,
                         null,
                         get_credential = { json -> request_passkey_json(context.host_activity() ?: context, json) },
                     )
                 }
             },
-            enabled = email.trim().contains("@") && state.save_status != SaveStatus.SAVING,
+            enabled = editor.text.trim().contains("@") && state.save_status != SaveStatus.SAVING,
             is_loading = state.save_status == SaveStatus.SAVING,
         )
 

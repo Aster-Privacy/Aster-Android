@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActionScope
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentType
@@ -64,6 +68,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -79,8 +84,8 @@ import org.astermail.android.design.field_surface_color
 
 @Composable
 fun AsterTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
+    value: String = "",
+    onValueChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     label: String? = null,
     placeholder: String? = null,
@@ -99,6 +104,8 @@ fun AsterTextField(
     max_lines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     text_style: TextStyle? = null,
     rest_border: Boolean = false,
+    editor: TextFieldState? = null,
+    on_focus: (() -> Unit)? = null,
 ) {
     val colors = AsterMaterial.colors
     val interaction_source = remember { MutableInteractionSource() }
@@ -182,7 +189,7 @@ fun AsterTextField(
                     modifier = Modifier.weight(1f),
                     contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
                 ) {
-                    if (value.isEmpty() && placeholder != null) {
+                    if ((editor?.text ?: value).isEmpty() && placeholder != null) {
                         Text(
                             text = placeholder,
                             color = colors.text_muted,
@@ -195,43 +202,70 @@ fun AsterTextField(
                             },
                         )
                     }
-                    BasicTextField(
-                        value = field_value,
-                        onValueChange = { updated ->
-                            field_state = updated
-                            if (updated.text != value) onValueChange(updated.text)
-                        },
-                        enabled = enabled,
-                        singleLine = singleLine,
-                        minLines = min_lines,
-                        maxLines = max_lines,
-                        textStyle = LocalTextStyle.current.copy(
-                            color = colors.text_primary,
-                            fontSize = 16.sp,
-                        ).merge(text_style),
-                        cursorBrush = SolidColor(colors.accent_blue),
-                        interactionSource = interaction_source,
-                        keyboardOptions = keyboard_options,
-                        keyboardActions = keyboard_actions,
-                        visualTransformation = visual_transformation,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (singleLine) {
-                                    Modifier
+                    val input_style = LocalTextStyle.current.copy(
+                        color = colors.text_primary,
+                        fontSize = 16.sp,
+                    ).merge(text_style)
+                    val input_modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (singleLine) {
+                                Modifier
+                            } else {
+                                Modifier.heightIn(min = (min_height - vertical_inset * 2).coerceAtLeast(0.dp))
+                            }
+                        )
+                        .onFocusChanged { if (it.isFocused) on_focus?.invoke() }
+                        .focusRequester(focus_requester)
+                        .then(
+                            if (content_type != null) {
+                                Modifier.semantics { contentType = content_type }
+                            } else {
+                                Modifier
+                            }
+                        )
+                    if (editor != null) {
+                        BasicTextField(
+                            state = editor,
+                            enabled = enabled,
+                            lineLimits = TextFieldLineLimits.SingleLine,
+                            textStyle = input_style,
+                            cursorBrush = SolidColor(colors.accent_blue),
+                            interactionSource = interaction_source,
+                            keyboardOptions = keyboard_options,
+                            onKeyboardAction = { default_action ->
+                                val on_done = keyboard_actions.onDone
+                                if (on_done == null) {
+                                    default_action()
                                 } else {
-                                    Modifier.heightIn(min = (min_height - vertical_inset * 2).coerceAtLeast(0.dp))
+                                    val scope = object : KeyboardActionScope {
+                                        override fun defaultKeyboardAction(imeAction: ImeAction) = default_action()
+                                    }
+                                    on_done(scope)
                                 }
-                            )
-                            .focusRequester(focus_requester)
-                            .then(
-                                if (content_type != null) {
-                                    Modifier.semantics { contentType = content_type }
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                    )
+                            },
+                            modifier = input_modifier,
+                        )
+                    } else {
+                        BasicTextField(
+                            value = field_value,
+                            onValueChange = { updated ->
+                                field_state = updated
+                                if (updated.text != value) onValueChange(updated.text)
+                            },
+                            enabled = enabled,
+                            singleLine = singleLine,
+                            minLines = min_lines,
+                            maxLines = max_lines,
+                            textStyle = input_style,
+                            cursorBrush = SolidColor(colors.accent_blue),
+                            interactionSource = interaction_source,
+                            keyboardOptions = keyboard_options,
+                            keyboardActions = keyboard_actions,
+                            visualTransformation = visual_transformation,
+                            modifier = input_modifier,
+                        )
+                    }
                 }
                 if (trailing_icon != null) {
                     Box(modifier = Modifier.sizeIn(minWidth = 20.dp, minHeight = 20.dp), contentAlignment = Alignment.Center) {
