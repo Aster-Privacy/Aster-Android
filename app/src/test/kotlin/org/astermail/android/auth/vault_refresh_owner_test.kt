@@ -183,6 +183,18 @@ class vault_refresh_owner_test {
     }
 
     @Test
+    fun a_vault_the_stored_password_cannot_open_raises_the_notice() = runBlocking {
+        coEvery { auth_api.get_vault() } returns served
+        store.put_passphrase(next_password.toByteArray())
+        val repository = repository()
+        assertFalse(repository.try_refresh_vault_keys())
+        assertTrue(first_id in repository.vault_open_failed.value)
+        assertTrue(first_id in repository().vault_open_failed.value)
+        assertEquals("held_first_key", store.get_identity_key())
+        coVerify(exactly = 0) { token_store.clear() }
+    }
+
+    @Test
     fun an_account_switch_during_the_fetch_keeps_the_new_account_as_it_was() = runBlocking {
         coEvery { auth_api.get_vault() } answers {
             sign_in(second_id, "held_second")

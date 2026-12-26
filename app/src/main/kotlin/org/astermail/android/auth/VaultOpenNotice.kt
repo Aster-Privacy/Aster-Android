@@ -25,19 +25,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class VaultOpenNotice {
-    private val _failed = MutableStateFlow(false)
-    val failed: StateFlow<Boolean> = _failed.asStateFlow()
+class VaultOpenNotice(
+    load: () -> Set<String> = { emptySet() },
+    private val save: (Set<String>) -> Unit = {},
+) {
+    private val _failed = MutableStateFlow(load())
+    val failed: StateFlow<Set<String>> = _failed.asStateFlow()
 
-    fun report_failed() {
-        _failed.value = true
+    fun report_failed(account_id: String) {
+        if (account_id.isEmpty()) return
+        store(_failed.value + account_id)
     }
 
-    fun report_opened() {
-        _failed.value = false
+    fun report_opened(account_id: String) {
+        store(_failed.value - account_id)
     }
 
-    fun consume() {
-        _failed.value = false
+    fun dismiss(account_id: String) {
+        store(_failed.value - account_id)
+    }
+
+    private fun store(accounts: Set<String>) {
+        if (accounts == _failed.value) return
+        _failed.value = accounts
+        save(accounts)
     }
 }

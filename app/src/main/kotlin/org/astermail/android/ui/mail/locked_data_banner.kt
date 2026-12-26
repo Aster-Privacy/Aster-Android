@@ -128,6 +128,55 @@ fun locked_data_banner(
 }
 
 @Composable
+fun vault_open_failed_banner(
+    on_dismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AsterMaterial.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs)
+            .clip(SquircleShape(12.dp))
+            .background(colors.bg_card)
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = TablerIcons.Lock,
+                contentDescription = null,
+                tint = colors.text_muted,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.vault_open_failed_notice),
+                color = colors.text_primary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            Text(
+                text = stringResource(R.string.locked_data_banner_dismiss),
+                color = colors.text_muted,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .clip(SquircleShape(8.dp))
+                    .clickable(role = Role.Button, onClick = on_dismiss)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
 fun recover_data_dialog(
     is_recovering: Boolean,
     outcome: LockedDataRecoveryOutcome?,

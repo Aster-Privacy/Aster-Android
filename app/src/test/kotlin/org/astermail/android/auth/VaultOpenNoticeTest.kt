@@ -27,29 +27,33 @@ import org.junit.Test
 
 class VaultOpenNoticeTest {
     @Test
-    fun `a vault that cannot be opened raises the notice until it is shown`() {
-        val notice = VaultOpenNotice()
-        assertFalse(notice.failed.value)
-        notice.report_failed()
-        assertTrue(notice.failed.value)
-        notice.consume()
-        assertFalse(notice.failed.value)
+    fun `a vault that cannot be opened stays reported until it is dismissed`() {
+        var saved = emptySet<String>()
+        val notice = VaultOpenNotice(load = { saved }, save = { saved = it })
+        assertTrue(notice.failed.value.isEmpty())
+        notice.report_failed("a")
+        assertTrue("a" in VaultOpenNotice(load = { saved }).failed.value)
+        notice.dismiss("a")
+        assertFalse("a" in notice.failed.value)
+        assertTrue(saved.isEmpty())
     }
 
     @Test
-    fun `a later sign-in that opens the vault clears a pending notice`() {
+    fun `opening one account does not clear the notice for another`() {
         val notice = VaultOpenNotice()
-        notice.report_failed()
-        notice.report_opened()
-        assertFalse(notice.failed.value)
+        notice.report_failed("a")
+        notice.report_failed("b")
+        notice.report_opened("a")
+        assertFalse("a" in notice.failed.value)
+        assertTrue("b" in notice.failed.value)
     }
 
     @Test
     fun `sign-in reports both outcomes of opening the vault`() {
         val source = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
-        val failure = source.indexOf("vault_open_notice.report_failed()")
+        val failure = source.indexOf("vault_open_notice.report_failed(login_resp.user_id)")
         assertTrue(failure > 0)
         assertTrue(source.indexOf("vault decryption failed", failure) in failure..(failure + 300))
-        assertTrue(source.contains("vault_open_notice.report_opened()"))
+        assertTrue(source.contains("vault_open_notice.report_opened(login_resp.user_id)"))
     }
 }
