@@ -82,6 +82,20 @@ class SendGatesTest {
     }
 
     @Test
+    fun a_scheduled_send_with_pgp_turned_on_is_blocked_for_outside_recipients() {
+        val now = 1_000_000L
+        fun block(recipient: String) = scheduled_send_block(
+            recipients = listOf(recipient),
+            scheduled_at_ms = now + 1,
+            now_ms = now,
+            require_encryption = false,
+            encryption_requested = true,
+        )
+        assertEquals(ScheduledSendBlock.REQUESTED_ENCRYPTION, block("b@example.com"))
+        assertNull(block("a@astermail.org"))
+    }
+
+    @Test
     fun `schedule block checks the window first`() {
         val block = scheduled_send_block(
             recipients = listOf("a@astermail.org", "b@example.com"),
