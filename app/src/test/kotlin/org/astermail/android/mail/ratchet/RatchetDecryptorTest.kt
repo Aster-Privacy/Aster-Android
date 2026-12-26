@@ -3481,8 +3481,10 @@ class RatchetDecryptorTest {
 
     private suspend fun dated_key_outcome(
         required: Boolean,
-        first_published_us: Long,
+        first_published_us: Long?,
         committed: Boolean = false,
+        received_at_us: Long? = null,
+        history_unavailable: Boolean = false,
     ): Pair<String, List<Boolean>> {
         DoubleRatchet.require_key_commitment = required
         val fixture = build_fixture()
@@ -3495,9 +3497,14 @@ class RatchetDecryptorTest {
         val identity_pins = real_pin_store()
         identity_pins.remember_sender_identity(sender_email, sender_identity)
         val ratchet_api = directory_publishing(sender_identity)
-        coEvery { ratchet_api.fetch_identity_history(any(), any()) } returns listOf(
-            RatchetIdentityHistoryEntry(sender_identity, rfc3339(first_published_us), rfc3339(first_published_us)),
+        val history = listOfNotNull(
+            first_published_us?.let { RatchetIdentityHistoryEntry(sender_identity, rfc3339(it), rfc3339(it)) },
         )
+        if (history_unavailable) {
+            coEvery { ratchet_api.fetch_identity_history(any(), any()) } throws java.io.IOException("offline")
+        } else {
+            coEvery { ratchet_api.fetch_identity_history(any(), any()) } returns history
+        }
         val decryptor = chain_decryptor(
             fixture,
             stateful_store(),
@@ -3512,7 +3519,7 @@ class RatchetDecryptorTest {
             plaintext_cache.put("msg_dated", "from a dated key", any(), capture(unconfirmed), any())
         } returns Unit
 
-        val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_dated")
+        val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_dated", received_at_us)
         return result to unconfirmed
     }
 
@@ -3548,6 +3555,59 @@ class RatchetDecryptorTest {
                 required = true,
                 first_published_us = RatchetKeyCommitment.required_from_us,
                 committed = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `the switch leaves an uncommitted message received from the full requirement sealed`() = runTest {
+        val old_key = RatchetKeyCommitment.required_from_us - 1L
+        for ((first_published, unavailable) in listOf(old_key to false, null to false, null to true)) {
+            assertEquals(
+                RATCHET_UNDECRYPTABLE_SENTINEL to emptyList<Boolean>(),
+                dated_key_outcome(
+                    required = true,
+                    first_published_us = first_published,
+                    received_at_us = RatchetKeyCommitment.required_for_all_from_us,
+                    history_unavailable = unavailable,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `the switch shows an uncommitted message received just before the full requirement as unconfirmed`() = runTest {
+        assertEquals(
+            "from a dated key" to listOf(true),
+            dated_key_outcome(
+                required = true,
+                first_published_us = null,
+                received_at_us = RatchetKeyCommitment.required_for_all_from_us - 1L,
+            ),
+        )
+    }
+
+    @Test
+    fun `the full requirement changes nothing while the switch is off`() = runTest {
+        assertEquals(
+            "from a dated key" to listOf(false),
+            dated_key_outcome(
+                required = false,
+                first_published_us = null,
+                received_at_us = RatchetKeyCommitment.required_for_all_from_us,
+            ),
+        )
+    }
+
+    @Test
+    fun `the switch opens a committed message received after the full requirement`() = runTest {
+        assertEquals(
+            "from a dated key" to listOf(false),
+            dated_key_outcome(
+                required = true,
+                first_published_us = RatchetKeyCommitment.required_from_us - 1L,
+                committed = true,
+                received_at_us = RatchetKeyCommitment.required_for_all_from_us,
             ),
         )
     }

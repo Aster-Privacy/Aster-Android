@@ -32,6 +32,7 @@ object RatchetKeyCommitment {
     private const val encoded_max_length = 48
     const val mismatch_error = "ratchet key commitment mismatch"
     const val required_from_us = 1_799_971_200_000_000L
+    const val required_for_all_from_us = 1_807_747_200_000_000L
 
     fun is_missing_when_required(recipient: RatchetRecipientData): Boolean =
         DoubleRatchet.require_key_commitment && recipient.kc == null
@@ -40,6 +41,9 @@ object RatchetKeyCommitment {
         val first_published = SenderKeyRetirement.first_published_at_us(identity_key, entries) ?: return false
         return first_published >= required_from_us
     }
+
+    fun is_received_from_full_requirement(received_at_us: Long?): Boolean =
+        received_at_us != null && received_at_us >= required_for_all_from_us
 
     fun derive(message_key: ByteArray): ByteArray =
         RatchetCrypto.hkdf_sha256(message_key, ByteArray(32), label, commitment_length)
