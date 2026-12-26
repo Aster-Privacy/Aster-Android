@@ -31,7 +31,9 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
@@ -289,6 +291,44 @@ class stale_connection_test {
         idle_connections.note_background(now_elapsed_ms = 1_000L)
         assertTrue(idle_connections.note_foreground(now_elapsed_ms = 1_000L + 30 * 60_000L))
         assertTrue("live socket was not dropped", failed.await(1, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun concurrent_resets_and_socket_closes_keep_the_registry_consistent() {
+        val workers = Executors.newFixedThreadPool(4)
+        val start = CountDownLatch(1)
+        val cancellations = AtomicInteger()
+        val socket = io.mockk.mockk<WebSocket>()
+        io.mockk.every { socket.cancel() } answers {
+            cancellations.incrementAndGet()
+            Unit
+        }
+        try {
+            val jobs = (0 until 4).map { worker ->
+                workers.submit {
+                    start.await()
+                    repeat(500) {
+                        if (worker < 2) {
+                            idle_connections.track_socket(socket)
+                            idle_connections.release_socket(socket)
+                        } else {
+                            idle_connections.drop_all()
+                        }
+                    }
+                }
+            }
+            start.countDown()
+            jobs.forEach { it.get(10, TimeUnit.SECONDS) }
+            idle_connections.drop_all()
+            val before = cancellations.get()
+            idle_connections.track_socket(socket)
+            idle_connections.drop_all()
+            idle_connections.drop_all()
+            assertEquals(before + 1, cancellations.get())
+        } finally {
+            workers.shutdownNow()
+            idle_connections.release_socket(socket)
+        }
     }
 
     @Test

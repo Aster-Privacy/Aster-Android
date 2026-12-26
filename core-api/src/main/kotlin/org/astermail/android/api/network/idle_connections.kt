@@ -55,26 +55,26 @@ object idle_connections {
     }
 
     fun track(pool: ConnectionPool): ConnectionPool {
-        pools.removeAll { it.get() == null }
+        pools.removeIf { it.get() == null }
         pools.add(WeakReference(pool))
         return pool
     }
 
     fun track_socket(socket: WebSocket): WebSocket {
-        sockets.removeAll { it.get() == null }
+        sockets.removeIf { it.get() == null }
         sockets.add(WeakReference(socket))
         return socket
     }
 
     fun release_socket(socket: WebSocket?) {
-        sockets.removeAll { it.get() == null || it.get() === socket }
+        sockets.removeIf { it.get() == null || it.get() === socket }
     }
 
     fun drop_all() {
         pools.forEach { ref -> ref.get()?.let { runCatching { it.evictAll() } } }
-        pools.removeAll { it.get() == null }
-        val dropped = sockets.toList()
-        sockets.removeAll(dropped.toSet())
+        pools.removeIf { it.get() == null }
+        val dropped = ArrayList<WeakReference<WebSocket>>()
+        sockets.removeIf { dropped.add(it) }
         dropped.forEach { ref -> ref.get()?.let { runCatching { it.cancel() } } }
     }
 
