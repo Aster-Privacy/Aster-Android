@@ -3998,4 +3998,6 @@
     <string name="recipient_lookup_unavailable">无法确认如何将邮件投递给 %1$s。请检查网络连接后重试。</string>
     <string name="draft_send_options_review">发送前，请重新设置密码或有效期，或将其移除。</string>
     <string name="draft_password_protected">受密码保护</string>
+    <string name="conversation_stack">堆叠会话</string>
+    <string name="conversation_stack_subtitle">在邮件列表中将会话显示为堆叠卡片</string>
 </resources>

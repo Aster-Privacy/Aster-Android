@@ -4030,4 +4030,6 @@
     <string name="recipient_lookup_unavailable">Kan niet bevestigen hoe het bericht bij %1$s moet worden bezorgd. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="draft_send_options_review">Stel het wachtwoord of de vervaldatum opnieuw in, of verwijder ze, voordat je verzendt.</string>
     <string name="draft_password_protected">Beveiligd met wachtwoord</string>
+    <string name="conversation_stack">Gestapelde gesprekken</string>
+    <string name="conversation_stack_subtitle">Gesprekken als gestapelde kaarten in de e-maillijst tonen</string>
 </resources>

@@ -4031,4 +4031,6 @@
     <string name="recipient_lookup_unavailable">Es konnte nicht bestätigt werden, wie die Nachricht an %1$s zugestellt wird. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
     <string name="draft_send_options_review">Lege das Passwort oder den Ablauf vor dem Senden neu fest oder entferne sie.</string>
     <string name="draft_password_protected">Passwortgeschützt</string>
+    <string name="conversation_stack">Gestapelte Konversationen</string>
+    <string name="conversation_stack_subtitle">Konversationen in der E-Mail-Liste als Kartenstapel anzeigen</string>
 </resources>

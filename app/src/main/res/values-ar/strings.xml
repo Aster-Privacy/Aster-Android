@@ -4165,4 +4165,6 @@
     <string name="recipient_lookup_unavailable">تعذر التأكد من طريقة التسليم إلى %1$s. تحقق من اتصالك وحاول مرة أخرى.</string>
     <string name="draft_send_options_review">عيّن كلمة المرور أو تاريخ انتهاء الصلاحية مرة أخرى، أو أزلهما، قبل الإرسال.</string>
     <string name="draft_password_protected">محمية بكلمة مرور</string>
+    <string name="conversation_stack">المحادثات المكدسة</string>
+    <string name="conversation_stack_subtitle">عرض المحادثات كبطاقات مكدسة في قائمة البريد</string>
 </resources>

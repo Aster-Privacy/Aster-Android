@@ -4083,4 +4083,6 @@
     <string name="recipient_lookup_unavailable">Couldn\'t confirm how to deliver to %1$s. Check your connection and try again.</string>
     <string name="draft_send_options_review">Set the password or expiration again, or remove it, before you send.</string>
     <string name="draft_password_protected">Password protected</string>
+    <string name="conversation_stack">Stacked conversations</string>
+    <string name="conversation_stack_subtitle">Show conversations as stacked cards in the mail list</string>
 </resources>

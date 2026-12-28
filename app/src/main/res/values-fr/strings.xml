@@ -4085,4 +4085,6 @@
     <string name="recipient_lookup_unavailable">Impossible de confirmer comment distribuer le message à %1$s. Vérifiez votre connexion et réessayez.</string>
     <string name="draft_send_options_review">Avant d’envoyer, définissez à nouveau le mot de passe ou l’expiration, ou retirez-les.</string>
     <string name="draft_password_protected">Protégé par mot de passe</string>
+    <string name="conversation_stack">Conversations empilées</string>
+    <string name="conversation_stack_subtitle">Afficher les conversations sous forme de cartes empilées dans la liste des e-mails</string>
 </resources>

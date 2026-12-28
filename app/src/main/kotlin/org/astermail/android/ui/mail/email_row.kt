@@ -96,20 +96,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -128,8 +120,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.pluralStringResource
@@ -816,7 +806,7 @@ fun ThreadInboxRow(
         email.received_at.format_relative_time(yesterday_label)
     }
     val group_shape = remember(is_first, is_last) { inbox_group_shape(is_first, is_last) }
-    val stack_depth = conversation_stack_depth(thread.message_count)
+    val stack_depth = conversation_stack_depth(thread.message_count, show_conversation_stack())
     val select_tap_label = stringResource(
         if (is_selected) R.string.inbox_a11y_deselect_thread else R.string.inbox_a11y_select_thread,
     )
@@ -906,7 +896,7 @@ fun ThreadInboxRow(
                 end = inbox_card_horizontal_margin,
                 bottom = if (is_last) 0.dp else inbox_group_split,
             )
-            .conversation_stack(stack_depth, is_first, group_shape, colors) { row_bg.value }
+            .conversation_stack(stack_depth, group_shape, colors) { row_bg.value }
             .drawBehind { drawRect(row_bg.value) },
     ) {
     Row(
@@ -1272,106 +1262,6 @@ internal fun inbox_group_shape(is_first: Boolean, is_last: Boolean): Shape = whe
     is_first -> inbox_group_shape_top
     is_last -> inbox_group_shape_bottom
     else -> inbox_group_shape_middle
-}
-
-private const val conversation_stack_max_depth = 2
-private val conversation_stack_step = 4.dp
-private val conversation_stack_inset = 10.dp
-private val conversation_stack_corner = 16.dp
-private val conversation_stack_inner_corner = 8.dp
-private const val conversation_stack_front_tint = 0.11f
-private const val conversation_stack_back_tint = 0.04f
-
-internal fun conversation_stack_depth(message_count: Int): Int =
-    (message_count - 1).coerceIn(0, conversation_stack_max_depth)
-
-internal fun conversation_stack_height(message_count: Int): Dp =
-    conversation_stack_step * conversation_stack_depth(message_count)
-
-internal fun conversation_stack_color(row_color: Color, colors: AsterSemanticColors, level: Int): Color {
-    val tint = if (level == 1) conversation_stack_front_tint else conversation_stack_back_tint
-    return lerp(row_color.copy(alpha = 1f), colors.text_primary.copy(alpha = 1f), tint).copy(alpha = row_color.alpha)
-}
-
-private class ConversationStackCard(val level: Int, val outline: Path, val visible: Path)
-
-private class ConversationStackPaths(val cards: List<ConversationStackCard>, val silhouette: Path)
-
-private fun conversation_stack_paths(
-    size: Size,
-    layout_direction: LayoutDirection,
-    density: Density,
-    depth: Int,
-    is_first: Boolean,
-    row_shape: Shape,
-): ConversationStackPaths = with(density) {
-    val step = conversation_stack_step.toPx()
-    val inset = conversation_stack_inset.toPx()
-    val corner = CornerRadius((if (is_first) conversation_stack_corner else conversation_stack_inner_corner).toPx())
-    val row_top = step * depth
-    var covered = Path().apply {
-        addOutline(row_shape.createOutline(Size(size.width, size.height - row_top), layout_direction, density))
-        translate(Offset(0f, row_top))
-    }
-    val cards = (1..depth).map { level ->
-        val outline = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    left = inset * level,
-                    top = row_top - step * level,
-                    right = size.width - inset * level,
-                    bottom = row_top + inbox_group_corner.toPx(),
-                    topLeftCornerRadius = corner,
-                    topRightCornerRadius = corner,
-                ),
-            )
-        }
-        val visible = Path.combine(PathOperation.Difference, outline, covered)
-        covered = Path.combine(PathOperation.Union, covered, outline)
-        ConversationStackCard(level, outline, visible)
-    }
-    ConversationStackPaths(cards.reversed(), covered)
-}
-
-private class ConversationStackShape(
-    private val depth: Int,
-    private val is_first: Boolean,
-    private val row_shape: Shape,
-) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(conversation_stack_paths(size, layoutDirection, density, depth, is_first, row_shape).silhouette)
-}
-
-@Composable
-private fun Modifier.conversation_stack(
-    depth: Int,
-    is_first: Boolean,
-    row_shape: Shape,
-    colors: AsterSemanticColors,
-    row_color: () -> Color,
-): Modifier {
-    if (depth == 0) return this.clip(row_shape).acrylic_backdrop(colors)
-    val backdrop = if (colors.is_translucent) {
-        val silhouette = remember(depth, is_first, row_shape) { ConversationStackShape(depth, is_first, row_shape) }
-        this.clip(silhouette).acrylic_backdrop(colors)
-    } else {
-        this
-    }
-    return backdrop
-        .drawWithCache {
-            val paths = conversation_stack_paths(size, layoutDirection, this, depth, is_first, row_shape)
-            onDrawBehind {
-                val row = row_color()
-                paths.cards.forEach { card ->
-                    drawPath(
-                        if (row.alpha < 1f) card.visible else card.outline,
-                        conversation_stack_color(row, colors, card.level),
-                    )
-                }
-            }
-        }
-        .padding(top = conversation_stack_step * depth)
-        .clip(row_shape)
 }
 
 private fun shift_lightness(base: Color, delta: Float, saturation_boost: Float): Color {
