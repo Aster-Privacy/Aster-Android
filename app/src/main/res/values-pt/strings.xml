@@ -111,7 +111,7 @@
     <string name="enter_recovery_code">Introduza o código de recuperação</string>
     <string name="enter_recovery_code_description">Introduza um dos códigos de recuperação que guardou ao criar a conta. Cada código funciona uma vez.</string>
     <string name="recovery_code">Código de recuperação</string>
-    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-XXXX-XXXX</string>
+    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-…</string>
     <string name="verify_code">Verificar código</string>
     <string name="create_new_password">Criar nova palavra-passe</string>
     <string name="choose_strong_password">Escolha uma palavra-passe forte para a sua conta</string>
@@ -1141,7 +1141,7 @@
     <string name="error_username_taken">Este nome de utilizador já está em uso. Escolha outro.</string>
 
     <string name="error_send_recovery">Não foi possível enviar o e-mail de recuperação</string>
-    <string name="error_invalid_recovery_code">Um código de recuperação tem o formato ASTER-XXXX-XXXX-XXXX-XXXX. Verifique o código e introduza-o novamente.</string>
+    <string name="error_invalid_recovery_code">Um código de recuperação tem o formato ASTER-XXXX-XXXX-XXXX-XXXX. Os códigos mais antigos têm o formato ASTER-XXXX-XXXX-XXXX. Verifique o código e introduza-o novamente.</string>
     <string name="error_invalid_code">Esse código não corresponde a esta conta. Verifique-o na sua lista guardada e introduza-o novamente. Os espaços e as letras maiúsculas não importam.</string>
     <string name="error_recovery_failed">A recuperação não foi concluída. Verifique a sua ligação à internet e tente novamente.</string>
     <string name="error_send_reset_link">Não foi possível enviar a ligação de reposição. Verifique a sua ligação à internet e tente novamente.</string>

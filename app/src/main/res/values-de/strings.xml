@@ -112,7 +112,7 @@
     <string name="enter_recovery_code">Wiederherstellungscode eingeben</string>
     <string name="enter_recovery_code_description">Geben Sie einen der Wiederherstellungscodes ein, die Sie beim Erstellen Ihres Kontos gespeichert haben. Jeder Code funktioniert einmal.</string>
     <string name="recovery_code">Wiederherstellungscode</string>
-    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-XXXX-XXXX</string>
+    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-…</string>
     <string name="verify_code">Code verifizieren</string>
     <string name="create_new_password">Neues Passwort erstellen</string>
     <string name="choose_strong_password">Wählen Sie ein sicheres Passwort für Ihr Konto</string>
@@ -1142,7 +1142,7 @@
     <string name="error_username_taken">Dieser Benutzername ist bereits vergeben. Wähle einen anderen.</string>
 
     <string name="error_send_recovery">Wiederherstellungs-E-Mail konnte nicht gesendet werden</string>
-    <string name="error_invalid_recovery_code">Ein Wiederherstellungscode sieht so aus: ASTER-XXXX-XXXX-XXXX-XXXX. Prüfen Sie den Code und geben Sie ihn erneut ein.</string>
+    <string name="error_invalid_recovery_code">Ein Wiederherstellungscode sieht so aus: ASTER-XXXX-XXXX-XXXX-XXXX. Ältere Codes sehen so aus: ASTER-XXXX-XXXX-XXXX. Prüfen Sie den Code und geben Sie ihn erneut ein.</string>
     <string name="error_invalid_code">Dieser Code passt nicht zu diesem Konto. Gleichen Sie ihn mit Ihrer gespeicherten Liste ab und geben Sie ihn erneut ein. Leerzeichen und Großschreibung spielen keine Rolle.</string>
     <string name="error_recovery_failed">Die Wiederherstellung wurde nicht abgeschlossen. Prüfen Sie Ihre Verbindung und versuchen Sie es dann erneut.</string>
     <string name="error_send_reset_link">Der Link zum Zurücksetzen konnte nicht gesendet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es dann erneut.</string>

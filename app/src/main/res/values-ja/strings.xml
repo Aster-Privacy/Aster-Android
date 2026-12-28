@@ -111,7 +111,7 @@
     <string name="enter_recovery_code">リカバリーコードを入力</string>
     <string name="enter_recovery_code_description">アカウント作成時に保存したリカバリーコードのいずれかを入力してください。各コードは一度だけ使用できます。</string>
     <string name="recovery_code">リカバリーコード</string>
-    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-XXXX-XXXX</string>
+    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-…</string>
     <string name="verify_code">コードを確認</string>
     <string name="create_new_password">新しいパスワードを作成</string>
     <string name="choose_strong_password">アカウントの強力なパスワードを選択してください</string>
@@ -1141,7 +1141,7 @@
     <string name="error_username_taken">このユーザ名はすでに使われています。別の名前を選んでください。</string>
 
     <string name="error_send_recovery">復旧用メールを送信できませんでした</string>
-    <string name="error_invalid_recovery_code">リカバリーコードは ASTER-XXXX-XXXX-XXXX-XXXX の形式です。コードを確認して、もう一度入力してください。</string>
+    <string name="error_invalid_recovery_code">リカバリーコードは ASTER-XXXX-XXXX-XXXX-XXXX の形式です。以前のコードは ASTER-XXXX-XXXX-XXXX の形式です。コードを確認して、もう一度入力してください。</string>
     <string name="error_invalid_code">そのコードはこのアカウントと一致しません。保存した一覧と照らし合わせて、もう一度入力してください。スペースや大文字・小文字は区別されません。</string>
     <string name="error_recovery_failed">リカバリーが完了しませんでした。接続を確認してから、もう一度お試しください。</string>
     <string name="error_send_reset_link">リセット用リンクを送信できませんでした。接続を確認してから、もう一度お試しください。</string>

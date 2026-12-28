@@ -111,7 +111,7 @@
     <string name="enter_recovery_code">복구 코드 입력</string>
     <string name="enter_recovery_code_description">계정을 만들 때 저장한 복구 코드 중 하나를 입력하세요. 각 코드는 한 번만 사용할 수 있습니다.</string>
     <string name="recovery_code">복구 코드</string>
-    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-XXXX-XXXX</string>
+    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-…</string>
     <string name="verify_code">코드 확인</string>
     <string name="create_new_password">새 비밀번호 만들기</string>
     <string name="choose_strong_password">계정을 위한 강력한 비밀번호를 선택하세요</string>
@@ -1141,7 +1141,7 @@
     <string name="error_username_taken">이미 사용 중인 사용자 이름입니다. 다른 이름을 선택하세요.</string>
 
     <string name="error_send_recovery">복구 이메일을 보내지 못했습니다</string>
-    <string name="error_invalid_recovery_code">복구 코드는 ASTER-XXXX-XXXX-XXXX-XXXX 형식입니다. 코드를 확인하고 다시 입력하세요.</string>
+    <string name="error_invalid_recovery_code">복구 코드는 ASTER-XXXX-XXXX-XXXX-XXXX 형식입니다. 이전 코드는 ASTER-XXXX-XXXX-XXXX 형식입니다. 코드를 확인하고 다시 입력하세요.</string>
     <string name="error_invalid_code">이 코드는 이 계정과 일치하지 않습니다. 저장한 목록과 비교해 다시 입력하세요. 띄어쓰기와 대소문자는 구분하지 않습니다.</string>
     <string name="error_recovery_failed">복구가 완료되지 않았습니다. 연결을 확인한 후 다시 시도하세요.</string>
     <string name="error_send_reset_link">재설정 링크를 보낼 수 없습니다. 연결을 확인한 후 다시 시도하세요.</string>

@@ -157,7 +157,7 @@
     <string name="enter_recovery_code">Enter recovery code</string>
     <string name="enter_recovery_code_description">Enter one of the recovery codes you saved when you created your account. Each code works once.</string>
     <string name="recovery_code">Recovery code</string>
-    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-XXXX-XXXX</string>
+    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-…</string>
     <string name="verify_code">Verify code</string>
     <string name="create_new_password">Create new password</string>
     <string name="choose_strong_password">Choose a strong password for your account.</string>
@@ -1735,7 +1735,7 @@
 
     <!-- Recovery -->
     <string name="error_send_recovery">Couldn\'t send the recovery email</string>
-    <string name="error_invalid_recovery_code">A recovery code looks like ASTER-XXXX-XXXX-XXXX-XXXX. Check the code and enter it again.</string>
+    <string name="error_invalid_recovery_code">A recovery code looks like ASTER-XXXX-XXXX-XXXX-XXXX. Older codes look like ASTER-XXXX-XXXX-XXXX. Check the code and enter it again.</string>
     <string name="error_invalid_code">That code does not match this account. Check it against your saved list and enter it again. Spacing and capital letters do not matter.</string>
     <string name="error_recovery_too_many_attempts">This account has had too many recovery attempts. You can try again in about 30 minutes. None of your codes were used, so you still have all of them.</string>
     <string name="error_recovery_locked_until">This account has had too many recovery attempts. You can try again in %1$s. None of your codes were used, so you still have all of them.</string>
