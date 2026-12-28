@@ -455,7 +455,8 @@ class ContactsRepository @Inject constructor(
         val key = write_contacts_key()
         try {
             val token = generate_contact_token(contact, key)
-            if (has_duplicate_token(account, token, key)) throw ApiError.Conflict("Contact already exists", null)
+            val emailless = contact.email.isBlank() && contact.work_email.isBlank()
+            if (has_duplicate_token(account, token, key, emailless)) throw ApiError.Conflict("Contact already exists", null)
             val id = LOCAL_CONTACT_PREFIX + java.util.UUID.randomUUID().toString()
             val cipher = encrypt_contact_cipher(contact, key, id)
             val created_at = java.time.Instant.now().toString()
@@ -470,7 +471,12 @@ class ContactsRepository @Inject constructor(
         }
     }
 
-    private suspend fun has_duplicate_token(account: String, token: String, key: ByteArray): Boolean {
+    private suspend fun has_duplicate_token(
+        account: String,
+        token: String,
+        key: ByteArray,
+        emailless: Boolean,
+    ): Boolean {
         val dao = cache_dao() ?: return false
         val rows = dao.get_for_account(account).map { it.to_item() }
         val visible = overlay_pending(account, rows, include_missing = true)
@@ -479,7 +485,9 @@ class ContactsRepository @Inject constructor(
             if (item.id in pending_ids) {
                 decrypt_contact(item)?.let { generate_contact_token(it, key) } == token
             } else {
-                item.contact_token == token
+                item.contact_token == token || emailless && decrypt_contact(item)
+                    ?.takeIf { it.email.isBlank() && it.work_email.isBlank() }
+                    ?.let { generate_contact_token(it, key) } == token
             }
         }
     }

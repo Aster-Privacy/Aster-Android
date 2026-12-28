@@ -130,6 +130,21 @@ private fun lists_stale_row(
         }
     }
 
+internal fun contact_reseal_token_input(record: JsonObject): String {
+    val emails = record.strings("emails")
+    val identity = "${lists_js_string(record["first_name"])} ${lists_js_string(record["last_name"])} " +
+        emails.joinToString(" ")
+    val first_entry = (record["phone_entries"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val phone = record.str("phone")?.trim().orEmpty().ifEmpty { first_entry?.str("value")?.trim().orEmpty() }
+    if (identity.isNotBlank()) {
+        val suffix = if (emails.isEmpty() && phone.isNotEmpty()) "\u0000$phone" else ""
+        return "$identity$suffix".lowercase()
+    }
+    val company = record.str("company")?.trim().orEmpty()
+    if (company.isEmpty() && phone.isEmpty()) return identity
+    return "\u0000contact-v1\u0000$company\u0000$phone".lowercase()
+}
+
 private fun build_contact_item(ctx: ResealContext, row: JsonObject): JsonObject? {
     val keys = ctx.keys
     val aad = AccountFieldRead.binding(AccountField.DATA, ctx.owner_id, row.str("id").orEmpty())
@@ -149,7 +164,7 @@ private fun build_contact_item(ctx: ResealContext, row: JsonObject): JsonObject?
         val contact_token = sign_under_new(
             keys,
             CONTACTS_HMAC_INFO,
-            "$first_name $last_name ${emails.joinToString(" ")}".lowercase(),
+            contact_reseal_token_input(record),
         )
         val full_name = lists_trim("$first_name $last_name")
         val pairs = mutableListOf<Pair<String, Any?>>(

@@ -74,5 +74,8 @@ internal fun contact_short_name(contact: Contact): String =
 
 internal fun contact_for_sender(contacts: List<Contact>, address: String): Contact? {
     if (address.isEmpty()) return null
-    return contacts.firstOrNull { it.email.trim().lowercase() == address }
+    return contacts.firstOrNull { contact ->
+        val known = sequenceOf(contact.email, contact.work_email) + contact.emails.asSequence().map { it.value }
+        known.any { it.trim().lowercase() == address }
+    }
 }

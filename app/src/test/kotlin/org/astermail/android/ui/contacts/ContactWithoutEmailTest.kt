@@ -54,6 +54,13 @@ class ContactWithoutEmailTest {
     }
 
     @Test
+    fun `a sender is found by their work address`() {
+        val contacts = listOf(Contact(id = "c_work", name = "Ada", email = "ada@example.org", work_email = "ada@example.net"))
+
+        assertEquals("c_work", contact_for_sender(contacts, "ada@example.net")?.id)
+    }
+
+    @Test
     fun `a blank sender address matches no contact`() {
         assertNull(contact_for_sender(listOf(phone_only), ""))
     }
