@@ -146,7 +146,7 @@ fun sender_profile_sheet(
     val is_system = avatar_authenticated && is_system_sender_address(normalized)
     val shows_verified = !is_internal && !shows_official && trust?.show_verified_badge == true
     val existing_contact = remember(contacts_state.contacts, normalized) {
-        contacts_state.contacts.firstOrNull { it.email.trim().lowercase() == normalized }
+        contacts_state.contacts.firstOrNull { normalized.isNotEmpty() && it.email.trim().lowercase() == normalized }
     }
     val display_name = remember(sender_name, normalized) {
         sender_name.trim().takeUnless { it.isBlank() || it.equals(normalized, ignoreCase = true) }

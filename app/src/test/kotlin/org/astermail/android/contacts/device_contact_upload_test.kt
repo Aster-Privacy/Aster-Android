@@ -539,4 +539,14 @@ class device_contact_upload_test {
         val merged = merge_tombstones(listOf("a", "b", "c"), listOf("d", "a"), removed = setOf("b"), cap = 3)
         assertEquals(listOf("c", "d", "a"), merged)
     }
+
+    @Test
+    fun `same named contacts without an email are both imported when the phones differ`() {
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0199"),
+        )
+
+        assertEquals(2, plan_contact_import(incoming, emptyList()).new_contacts.size)
+    }
 }

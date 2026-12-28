@@ -1561,10 +1561,12 @@ class ContactsRepository @Inject constructor(
         try {
             val (first, last) = split_name(contact.name)
             val emails = listOf(contact.email, contact.work_email).filter { it.isNotBlank() }
+            val phone = contact.phone.trim()
             val searchable = if (contact.name.isBlank() && emails.isEmpty()) {
                 contact.unnamed_identity()
             } else {
-                "$first $last ${emails.joinToString(" ")}".lowercase(java.util.Locale.ROOT)
+                val suffix = if (emails.isEmpty() && phone.isNotEmpty()) "\u0000$phone" else ""
+                "$first $last ${emails.joinToString(" ")}$suffix".lowercase(java.util.Locale.ROOT)
             }
             val hash = hmac_sha256(sub, searchable.toByteArray(Charsets.UTF_8))
             return b64(hash)
@@ -1868,7 +1870,9 @@ class ContactsRepository @Inject constructor(
         val emails = org.json.JSONArray()
         if (contact.email.isNotBlank()) emails.put(contact.email)
         if (contact.work_email.isNotBlank()) emails.put(contact.work_email)
-        if (previous_emails != null) {
+        val keeps_emails = contact.email.isNotBlank() || contact.work_email.isNotBlank()
+        if (!keeps_emails) obj.remove("email_entries")
+        if (keeps_emails && previous_emails != null) {
             val seen = mutableSetOf(contact.email.lowercase(), contact.work_email.lowercase())
             for (i in 1 until previous_emails.length()) {
                 val extra = previous_emails.optString(i, "")

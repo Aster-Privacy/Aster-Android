@@ -88,6 +88,13 @@ private fun import_match_keys(contact: Contact): List<String> {
     return listOfNotNull(name_key(contact))
 }
 
+private fun batch_match_keys(contact: Contact, keys: List<String>): List<String> {
+    if (email_match_keys(contact).isNotEmpty()) return keys
+    val phones = contact.phone_entries().map { phone_digits_key(it.value) }.filter { it.isNotEmpty() }
+    if (phones.isEmpty()) return keys
+    return keys.flatMap { key -> phones.map { "$key|$it" } }
+}
+
 private fun stored_match_keys(contacts: List<Contact>): Set<String> = buildSet {
     for (contact in contacts) {
         addAll(email_match_keys(contact))
@@ -259,8 +266,9 @@ fun plan_contact_import(
             }
             continue
         }
-        if (keys.any { it in seen }) continue
-        seen.addAll(keys)
+        val batch_keys = batch_match_keys(contact, keys)
+        if (batch_keys.any { it in seen }) continue
+        seen.addAll(batch_keys)
         if (keys.any { it in trashed_keys }) {
             in_trash++
             continue

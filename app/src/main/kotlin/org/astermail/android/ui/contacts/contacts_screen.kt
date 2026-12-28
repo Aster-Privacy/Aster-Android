@@ -293,7 +293,7 @@ fun ContactsScreen(
         if (recent_mode) {
             org.astermail.android.contacts.recently_added_sorted(matched)
         } else {
-            matched.sortedBy { it.name.uppercase() }
+            matched.sortedBy { it.name.ifBlank { it.display_name }.uppercase() }
         }
     }
 
@@ -520,15 +520,17 @@ fun ContactsScreen(
                             expanded = show_bulk_menu,
                             on_dismiss = { show_bulk_menu = false },
                         ) {
-                            aster_menu_item(
-                                label = stringResource(R.string.compose),
-                                icon = TablerIcons.Mail,
-                                test_tag = "bulk_compose",
-                                on_click = {
-                                    show_bulk_menu = false
-                                    on_compose_selection()
-                                },
-                            )
+                            if (ui_state.selected_contacts.any { it.email.isNotBlank() || it.work_email.isNotBlank() }) {
+                                aster_menu_item(
+                                    label = stringResource(R.string.compose),
+                                    icon = TablerIcons.Mail,
+                                    test_tag = "bulk_compose",
+                                    on_click = {
+                                        show_bulk_menu = false
+                                        on_compose_selection()
+                                    },
+                                )
+                            }
                             val favorite_target = org.astermail.android.contacts.favorite_target(
                                 ui_state.selected_contacts,
                             )
@@ -1080,7 +1082,7 @@ fun ContactsScreen(
             title = stringResource(R.string.swipe_delete_forever),
             message = stringResource(
                 R.string.alias_delete_confirm_message,
-                target.name.ifBlank { target.email },
+                target.display_name,
             ),
             confirm_label = stringResource(R.string.delete),
             cancel_label = stringResource(R.string.cancel),
@@ -1936,7 +1938,11 @@ private fun favorites_strip(
                     )
                     Spacer(Modifier.height(AsterSpacing.sm))
                     Text(
-                        text = contact.display_name.substringBefore(" "),
+                        text = if (contact.name.isBlank()) {
+                contact.display_name
+            } else {
+                contact.display_name.substringBefore(" ")
+            },
                         color = colors.text_secondary,
                         fontSize = 12.sp,
                         maxLines = 1,
