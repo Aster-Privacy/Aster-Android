@@ -588,6 +588,16 @@ class device_contact_upload_test {
     }
 
     @Test
+    fun `a same named entry with other details is still imported`() {
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "", name = "John Smith", email = "", company = "Aster"),
+        )
+
+        assertEquals(2, plan_contact_import(incoming, emptyList()).new_contacts.size)
+    }
+
+    @Test
     fun `a same named entry without a phone is not imported twice`() {
         val incoming = listOf(
             Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),

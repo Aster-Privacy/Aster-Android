@@ -88,6 +88,11 @@ private fun import_match_keys(contact: Contact): List<String> {
     return listOfNotNull(name_key(contact))
 }
 
+private fun is_name_only(contact: Contact): Boolean =
+    email_match_keys(contact).isEmpty() &&
+        listOf(contact.company, contact.title, contact.birthday, contact.address, contact.notes)
+            .all { it.isBlank() }
+
 private fun emailless_phone_keys(contact: Contact): List<String> {
     if (email_match_keys(contact).isNotEmpty()) return emptyList()
     val name = name_key(contact) ?: return emptyList()
@@ -285,7 +290,7 @@ fun plan_contact_import(
             }
             continue
         }
-        if (phone_keys.isEmpty() && email_match_keys(contact).isEmpty() && keys.any { it in phone_named }) continue
+        if (phone_keys.isEmpty() && is_name_only(contact) && keys.any { it in phone_named }) continue
         val batch_keys = phone_keys.ifEmpty { keys }
         if (batch_keys.any { it in seen }) continue
         seen.addAll(batch_keys)
