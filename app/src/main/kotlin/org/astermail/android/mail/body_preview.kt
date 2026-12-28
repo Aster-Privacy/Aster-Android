@@ -25,6 +25,8 @@ const val PREVIEW_MAX_LENGTH = 140
 
 private val INVISIBLE_CHAR_PATTERN = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2060\\u2066-\\u2069\\uFEFF\\u00AD\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180E\\u3164\\uFFA0\\uFFF9-\\uFFFC]")
 
+internal fun strip_invisible_characters(text: String): String = text.replace(INVISIBLE_CHAR_PATTERN, "")
+
 private val WHITESPACE_RUN_PATTERN = Regex("\\s+")
 
 private val BREAK_TAG_PATTERN = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
