@@ -1694,9 +1694,25 @@ fun MailDetailScreen(
 
     val chrome_scroll = remember_chrome_scroll(
         state = list_state,
-        keep_visible = reaction_picker_open_state.value || search_controller != null || email == null,
+        keep_visible = reaction_picker_open_state.value || search_controller != null || email == null ||
+            thread_state.offline,
     )
     val chrome_visible by chrome_scroll.visible
+    val chrome_reduce_motion = aster_reduce_motion()
+    val chrome_hidden = animateFloatAsState(
+        targetValue = if (chrome_visible) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = when {
+                chrome_reduce_motion -> 0
+                chrome_visible -> AsterMotionSpec.fade_enter_ms
+                else -> AsterMotionSpec.icon_ms
+            },
+            easing = if (chrome_visible) AsterEasing.emphasized_decelerate else AsterEasing.emphasized_accelerate,
+        ),
+        label = "detail_chrome",
+    )
+    val top_bar_height = 56.dp
+    val list_top_inset = if (thread_state.offline && email != null) 0.dp else top_bar_height
 
     Box(modifier = Modifier.fillMaxSize().page_surface(colors)) {
     Box(
@@ -1712,45 +1728,6 @@ fun MailDetailScreen(
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = chrome_visible,
-                enter = expandVertically(tween(AsterMotionSpec.fade_enter_ms, easing = AsterEasing.emphasized_decelerate)) + fadeIn(),
-                exit = shrinkVertically(tween(AsterMotionSpec.icon_ms, easing = AsterEasing.emphasized_accelerate)) + fadeOut(),
-            ) {
-            detail_top_bar(
-                flags = detail_flags,
-                on_back = on_back,
-                on_archive = on_archive,
-                on_delete = on_delete,
-                swipe_direction = swipe_direction,
-                chained = chained,
-                email_id = email_id,
-                email = email,
-                api_item = api_item,
-                messages = messages,
-                report_target = report_target,
-                translated_thread_subject = translated_thread_subject,
-                show_topbar_subject_state = show_topbar_subject_state,
-                thread_settled = thread_settled,
-                metadata_shows_transit = metadata_shows_transit,
-                show_encryption_indicators = show_encryption_indicators,
-                is_thread_encrypted = is_thread_encrypted,
-                is_thread_pgp = is_thread_pgp,
-                categories_enabled = categories_enabled,
-                block_external_images = block_external_images,
-                allow_external_ids = allow_external_ids + domain_image_ids,
-                image_grant_allowed = image_grant_allowed,
-                settings_state = settings_state,
-                is_spam = is_spam,
-                is_trashed = is_trashed,
-                thread_trash_flags = thread_trash_flags,
-                scope = scope,
-                mail_vm = mail_vm,
-                settings_vm = settings_vm,
-                show_toast = { message -> show_toast(message) },
-            )
-            }
-
             val subject_base = translated_thread_subject?.ifBlank { null }
                 ?: email?.subject?.ifBlank { stringResource(R.string.no_subject) }
                 ?: stringResource(R.string.no_subject)
@@ -1783,7 +1760,10 @@ fun MailDetailScreen(
 
             if (email == null && load_requested && !thread_state.is_loading) {
                 Box(
-                    Modifier.fillMaxSize().detail_swipe_navigation(detail_swipe, on_next, on_previous),
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = top_bar_height)
+                        .detail_swipe_navigation(detail_swipe, on_next, on_previous),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -1820,6 +1800,7 @@ fun MailDetailScreen(
                 thread_offline_notice(
                     server_unreachable = thread_state.server_unreachable,
                     modifier = Modifier
+                        .padding(top = top_bar_height)
                         .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs)
                         .testTag("thread_offline_notice"),
                 )
@@ -1851,9 +1832,10 @@ fun MailDetailScreen(
             }
             if (email != null) LazyColumn(
                 state = list_state,
+                contentPadding = PaddingValues(top = list_top_inset),
                 modifier = Modifier
                     .fillMaxSize()
-                    .horizontal_scroll_indicator(pan_signal, bottom_inset = bottom_bar_height)
+                    .horizontal_scroll_indicator(pan_signal, bottom_inset = if (chrome_visible) bottom_bar_height else 0.dp)
                     .detail_content_handoff { detail_content_alpha_state.value }
                     .clipToBounds()
                     .nestedScroll(chrome_scroll.connection)
@@ -2310,11 +2292,13 @@ fun MailDetailScreen(
             if (email != null) vertical_scroll_bar(
                 state = list_state,
                 modifier = Modifier.align(Alignment.TopEnd),
-                bottom_inset = bottom_bar_height,
+                top_inset = if (chrome_visible) list_top_inset else 0.dp,
+                bottom_inset = if (chrome_visible) bottom_bar_height else 0.dp,
             )
             detail_skeleton_layer(
                 thread_key = email_id,
                 phase = detail_phase,
+                modifier = Modifier.padding(top = list_top_inset),
                 message_count = expected_message_count,
                 header = skeleton_header,
             )
@@ -2327,15 +2311,58 @@ fun MailDetailScreen(
         }
 
 
-        if (email != null && messages.isNotEmpty()) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = chrome_visible,
-                enter = slideInVertically(tween(AsterMotionSpec.fade_enter_ms, easing = AsterEasing.emphasized_decelerate)) { it } + fadeIn(),
-                exit = slideOutVertically(tween(AsterMotionSpec.icon_ms, easing = AsterEasing.emphasized_accelerate)) { it } + fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter),
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .clipToBounds(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { translationY = -size.height * chrome_hidden.value }
+                    .pointerInput(Unit) {},
             ) {
+                detail_top_bar(
+                    flags = detail_flags,
+                    on_back = on_back,
+                    on_archive = on_archive,
+                    on_delete = on_delete,
+                    swipe_direction = swipe_direction,
+                    chained = chained,
+                    email_id = email_id,
+                    email = email,
+                    api_item = api_item,
+                    messages = messages,
+                    report_target = report_target,
+                    translated_thread_subject = translated_thread_subject,
+                    show_topbar_subject_state = show_topbar_subject_state,
+                    thread_settled = thread_settled,
+                    metadata_shows_transit = metadata_shows_transit,
+                    show_encryption_indicators = show_encryption_indicators,
+                    is_thread_encrypted = is_thread_encrypted,
+                    is_thread_pgp = is_thread_pgp,
+                    categories_enabled = categories_enabled,
+                    block_external_images = block_external_images,
+                    allow_external_ids = allow_external_ids + domain_image_ids,
+                    image_grant_allowed = image_grant_allowed,
+                    settings_state = settings_state,
+                    is_spam = is_spam,
+                    is_trashed = is_trashed,
+                    thread_trash_flags = thread_trash_flags,
+                    scope = scope,
+                    mail_vm = mail_vm,
+                    settings_vm = settings_vm,
+                    show_toast = { message -> show_toast(message) },
+                )
+            }
+        }
+
+        if (email != null && messages.isNotEmpty()) {
             detail_bottom_bar(
-                modifier = Modifier,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { translationY = size.height * chrome_hidden.value },
+                reserve_toast_space = chrome_visible,
                 flags = detail_flags,
                 email_id = email_id,
                 messages = messages,
@@ -2360,7 +2387,6 @@ fun MailDetailScreen(
                 on_delete = on_delete,
                 on_archive = on_archive,
             )
-            }
         }
     }
     }
@@ -2806,6 +2832,7 @@ internal fun detail_top_bar(
 @Composable
 private fun detail_bottom_bar(
     modifier: Modifier,
+    reserve_toast_space: Boolean,
     flags: detail_screen_flags,
     email_id: String,
     messages: List<ThreadMessage>,
@@ -2868,7 +2895,7 @@ private fun detail_bottom_bar(
                 }
             }
             .navigationBarsPadding()
-            .keeps_toast_above(),
+            .then(if (reserve_toast_space) Modifier.keeps_toast_above() else Modifier),
     ) {
         if (!colors.is_glass) AsterDivider(modifier = Modifier.fillMaxWidth())
         val react_target = messages.lastOrNull { reaction_restriction_for(it) == null } ?: latest_msg

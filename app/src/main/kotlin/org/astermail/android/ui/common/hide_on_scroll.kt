@@ -88,9 +88,9 @@ fun remember_chrome_scroll(
     val scrolled_visible = remember(tracker) { mutableStateOf(true) }
     val connection = remember(tracker) {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput) {
-                    scrolled_visible.value = tracker.on_scroll(-available.y)
+                    scrolled_visible.value = tracker.on_scroll(-consumed.y)
                 }
                 return Offset.Zero
             }
