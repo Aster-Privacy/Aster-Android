@@ -1881,6 +1881,8 @@ fun FamilyScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) {
     val context = LocalContext.current
 
     val invites_vm: org.astermail.android.family.FamilyInvitesViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    val answers_vm: org.astermail.android.family.FamilyAnswersViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    val invites_state by invites_vm.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { vm.load_subscription(force = false) }
 
@@ -1895,10 +1897,12 @@ fun FamilyScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) {
         on_back = on_back,
         on_refresh = {
             invites_vm.controller.refresh(force = true)
+            answers_vm.controller.refresh()
             vm.join_launched { vm.load_subscription(force = true) }
         },
     ) {
         org.astermail.android.ui.family.family_invites_section(invites_vm)
+        org.astermail.android.ui.family.family_answers_section(answers_vm, invites_state.joined_serial)
         if (sub == null && state.subscription_load_failed && !state.subscription_loading) {
             load_failed_card(
                 state.subscription_error ?: stringResource(R.string.subscription_load_failed_body),

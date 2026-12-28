@@ -520,6 +520,7 @@ fun InboxScreen(
     on_open_storage: () -> Unit = {},
     on_open_storage_addons: () -> Unit = {},
     on_open_external_accounts: () -> Unit = {},
+    on_open_family: () -> Unit = {},
     on_open_two_factor: () -> Unit = {},
     current_folder: String = "inbox",
     display_title: String? = null,
@@ -765,7 +766,7 @@ fun InboxScreen(
     val show_storage_nudge = storage_nudge_level != null &&
         storage_nudge_account != null &&
         !is_storage_nudge_dismissed(storage_nudge_stored, storage_nudge_level, System.currentTimeMillis())
-    val family_invite = org.astermail.android.ui.family.family_invite_notice_host(current_folder == "inbox")
+    val family_invite = org.astermail.android.ui.family.family_invite_notice_host(current_folder == "inbox", on_open_family)
     val found_us = org.astermail.android.ui.survey.found_us_host(
         account_id = settings_state.user?.user_id,
         is_blocked = show_payment_failed_banner || renewal_approval_url != null || show_storage_nudge || show_vault_open_banner || show_locked_data_banner || show_external_account_banner || family_invite.is_visible,

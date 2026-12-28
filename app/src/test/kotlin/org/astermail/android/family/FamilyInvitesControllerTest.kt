@@ -27,12 +27,16 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.family.FAMILY_POLICY_CHANGED_CODE
 import org.astermail.android.api.family.FamilyAccountChanged
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.api.family.FamilyInvitation
 import org.astermail.android.api.family.FamilyInvitePreview
 import org.astermail.android.api.family.FamilyJoined
+import org.astermail.android.api.family.FamilyPlanPolicy
 import org.astermail.android.api.family.FamilyReplacedPlan
+import org.astermail.android.api.family.FamilyRetentionRule
+import org.astermail.android.api.family.FamilySecurityPolicy
 import org.astermail.android.api.family.ListFamilyInvitationsResponse
 import org.astermail.android.api.family.ListReservationsResponse
 import org.astermail.android.api.family.RegenerateClaimLinkResponse
@@ -66,9 +70,15 @@ class FamilyInvitesControllerTest {
         var gate: CompletableDeferred<Unit>? = null
         var status_gate: CompletableDeferred<Unit>? = null
         var lists = 0
-        val joins = mutableListOf<Boolean>()
+        val joins = mutableListOf<Boolean?>()
         val accepts = mutableListOf<Pair<String, Boolean>>()
         val declines = mutableListOf<String>()
+        val join_versions = mutableListOf<Long?>()
+        val accept_versions = mutableListOf<Long?>()
+        val join_keys = mutableListOf<String?>()
+        val accept_keys = mutableListOf<String?>()
+        val join_policies = mutableListOf<String?>()
+        val accept_policies = mutableListOf<String?>()
 
         override suspend fun list_reservations(): ListReservationsResponse = error("unused")
         override suspend fun release_reservation(id: String) = error("unused")
@@ -89,23 +99,35 @@ class FamilyInvitesControllerTest {
 
         override suspend fun join_with_link(
             link_token: String,
-            confirmed: Boolean,
+            confirmed: Boolean?,
+            accepted_rule_version: Long?,
+            ending_plans_key: String?,
+            accepted_policy_hash: String?,
             still_current: () -> Boolean,
         ): FamilyJoined {
             gate?.await()
             if (!still_current()) throw FamilyAccountChanged()
             joins += confirmed
+            join_versions += accepted_rule_version
+            join_keys += ending_plans_key
+            join_policies += accepted_policy_hash
             return answer()
         }
 
         override suspend fun accept_invitation(
             id: String,
             confirmed: Boolean,
+            accepted_rule_version: Long?,
+            ending_plans_key: String?,
+            accepted_policy_hash: String?,
             still_current: () -> Boolean,
         ): FamilyJoined {
             gate?.await()
             if (!still_current()) throw FamilyAccountChanged()
             accepts += id to confirmed
+            accept_versions += accepted_rule_version
+            accept_keys += ending_plans_key
+            accept_policies += accepted_policy_hash
             return answer()
         }
 
@@ -148,9 +170,14 @@ class FamilyInvitesControllerTest {
     ) = runTest(StandardTestDispatcher()) { block(harness(this, store, account)) }
 
     @Test
-    fun a_ready_link_joins_at_once_and_only_once() = check { h ->
+    fun a_link_never_joins_until_the_person_taps_join() = check { h ->
         h.open()
         h.controller.resume()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertTrue(h.api.joins.isEmpty())
+        h.controller.confirm()
+        h.controller.confirm()
         advanceUntilIdle()
         assertEquals(listOf(false), h.api.joins)
         assertTrue(h.prompt is family_invite_prompt.joined)
@@ -224,6 +251,7 @@ class FamilyInvitesControllerTest {
         check(store) { h ->
             h.controller.resume()
             advanceUntilIdle()
+            tap_join(h)
             assertEquals(listOf(false), h.api.joins)
             assertNull(store.saved)
         }
@@ -237,6 +265,7 @@ class FamilyInvitesControllerTest {
         h.switch("one")
         h.controller.resume()
         advanceUntilIdle()
+        tap_join(h)
         assertEquals(listOf(false), h.api.joins)
     }
 
@@ -273,6 +302,7 @@ class FamilyInvitesControllerTest {
             h.api.status = { invitation() }
             h.controller.retry()
             advanceUntilIdle()
+            tap_join(h)
             assertEquals(listOf(false), h.api.joins)
             assertNull(h.store.saved)
         }
@@ -283,6 +313,7 @@ class FamilyInvitesControllerTest {
         h.api.answer = { throw ApiError.NetworkError }
         h.open()
         advanceUntilIdle()
+        tap_join(h)
         assertTrue(h.prompt is family_invite_prompt.retry)
         h.api.status = { invitation(state = family_invite_states.already_member) }
         h.controller.retry()
@@ -293,7 +324,7 @@ class FamilyInvitesControllerTest {
 
     @Test
     fun an_approved_question_is_not_asked_again_after_a_network_error() = check { h ->
-        h.api.status = { invitation(needs_confirmation = true) }
+        h.api.status = { invitation(needs_confirmation = true, replaces = FamilyReplacedPlan("Star", "card")) }
         h.api.answer = { throw ApiError.NetworkError }
         h.open()
         advanceUntilIdle()
@@ -308,7 +339,7 @@ class FamilyInvitesControllerTest {
 
     @Test
     fun a_changed_plan_is_asked_about_again_after_a_network_error() = check { h ->
-        h.api.status = { invitation(needs_confirmation = true) }
+        h.api.status = { invitation(needs_confirmation = true, replaces = FamilyReplacedPlan("Star", "card")) }
         h.api.answer = { throw ApiError.NetworkError }
         h.open()
         advanceUntilIdle()
@@ -322,13 +353,281 @@ class FamilyInvitesControllerTest {
     }
 
     @Test
-    fun a_server_that_wants_confirmation_makes_the_app_ask() = check { h ->
+    fun a_plan_that_appears_during_the_join_makes_the_app_ask_again() = check { h ->
+        val plan = FamilyReplacedPlan("Star", "card")
+        val answer = h.api.answer
         h.api.answer = { throw ApiError.Conflict("ask", "FAMILY_CONFIRMATION_REQUIRED") }
-        h.api.status = { invitation(needs_confirmation = h.api.joins.isNotEmpty()) }
+        h.api.status = {
+            val has_plan = h.api.joins.isNotEmpty()
+            invitation(needs_confirmation = has_plan, replaces = plan.takeIf { has_plan })
+        }
         h.open()
         advanceUntilIdle()
+        tap_join(h)
         assertEquals(listOf(false), h.api.joins)
+        assertEquals(plan, (h.prompt as family_invite_prompt.confirm).invitation.replaces_plan)
+        h.api.answer = answer
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), h.api.joins)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_link_question_without_a_plan_leaves_the_confirmation_out() {
+        val base = invitation(needs_confirmation = true)
+        for (shown in listOf(base.copy(shares_main_address = true), base.copy(open_link = true))) check { h ->
+            h.api.status = { shown }
+            h.open()
+            advanceUntilIdle()
+            tap_join(h)
+            assertEquals(listOf<Boolean?>(null), h.api.joins)
+            assertTrue(h.prompt is family_invite_prompt.joined)
+        }
+    }
+
+    @Test
+    fun a_plan_that_appears_after_an_address_question_is_asked_about_before_joining() = check { h ->
+        val plan = FamilyReplacedPlan("Star", "card")
+        val joined = h.api.answer
+        h.api.answer = { throw ApiError.Conflict("ask", "FAMILY_CONFIRMATION_REQUIRED") }
+        h.api.status = {
+            invitation(needs_confirmation = true, replaces = plan.takeIf { h.api.joins.isNotEmpty() })
+                .copy(shares_main_address = true)
+        }
+        h.open()
+        advanceUntilIdle()
+        tap_join(h)
+        assertEquals(listOf<Boolean?>(null), h.api.joins)
+        assertEquals(plan, (h.prompt as family_invite_prompt.confirm).invitation.replaces_plan)
+        h.api.answer = joined
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf(null, true), h.api.joins)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun an_address_question_is_checked_again_before_accepting() = check { h ->
+        h.api.invitations = listOf(invitation(needs_confirmation = true).copy(shares_main_address = true))
+        h.controller.refresh()
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        val lists = h.api.lists
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertTrue(h.api.lists > lists)
+        assertEquals(listOf("invite" to true), h.api.accepts)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_plan_that_appears_before_accepting_is_asked_about_and_nothing_is_sent() = check { h ->
+        val plan = FamilyReplacedPlan("Star", "card")
+        val shown = invitation(needs_confirmation = true).copy(shares_main_address = true)
+        h.api.invitations = listOf(shown)
+        h.controller.refresh()
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        h.api.invitations = listOf(shown.copy(replaces_plan = plan))
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertTrue(h.api.accepts.isEmpty())
+        assertEquals(plan, (h.prompt as family_invite_prompt.confirm).invitation.replaces_plan)
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf("invite" to true), h.api.accepts)
+    }
+
+    @Test
+    fun an_accept_that_cannot_be_checked_first_sends_nothing() = check { h ->
+        h.api.invitations = listOf(invitation(needs_confirmation = true).copy(open_link = true))
+        h.controller.refresh()
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        h.api.list_failure = ApiError.NetworkError
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertTrue(h.api.accepts.isEmpty())
+        assertTrue(h.prompt is family_invite_prompt.retry)
+    }
+
+    @Test
+    fun a_join_sends_the_plans_key_that_was_shown_and_asks_again_when_it_changed() = check { h ->
+        val shown = invitation(needs_confirmation = true, replaces = FamilyReplacedPlan("Star", "card"))
+        val joined = h.api.answer
+        h.api.answer = { throw ApiError.Conflict("ask", "FAMILY_CONFIRMATION_REQUIRED") }
+        h.api.status = { shown.copy(ending_plans_key = if (h.api.joins.isEmpty()) "first" else "second") }
+        h.open()
+        advanceUntilIdle()
+        tap_join(h)
+        assertEquals(listOf<String?>("first"), h.api.join_keys)
+        assertEquals("second", (h.prompt as family_invite_prompt.confirm).invitation.ending_plans_key)
+        h.api.answer = joined
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("first", "second"), h.api.join_keys)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_join_that_ends_no_plan_is_confirmed_only_after_the_tap() = check { h ->
+        h.api.status = { invitation(needs_confirmation = true).copy(ending_plans_key = "none") }
+        h.open()
+        advanceUntilIdle()
         assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertTrue(h.api.joins.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<Boolean?>(true), h.api.joins)
+        assertEquals(listOf<String?>("none"), h.api.join_keys)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_plan_that_would_end_after_none_was_shown_is_asked_about_again() = check { h ->
+        val plan = FamilyReplacedPlan("Star", "card")
+        val joined = h.api.answer
+        h.api.answer = { throw ApiError.Conflict("ask", "FAMILY_CONFIRMATION_REQUIRED") }
+        h.api.status = {
+            if (h.api.joins.isEmpty()) {
+                invitation(needs_confirmation = true).copy(ending_plans_key = "none")
+            } else {
+                invitation(needs_confirmation = true, replaces = plan).copy(ending_plans_key = "star")
+            }
+        }
+        h.open()
+        advanceUntilIdle()
+        tap_join(h)
+        assertEquals(listOf<Boolean?>(true), h.api.joins)
+        assertEquals(plan, (h.prompt as family_invite_prompt.confirm).invitation.replaces_plan)
+        h.api.answer = joined
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<Boolean?>(true, true), h.api.joins)
+        assertEquals(listOf<String?>("none", "star"), h.api.join_keys)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_refused_join_without_a_visible_change_offers_no_join() = check { h ->
+        h.api.answer = { throw ApiError.Conflict("ask", "FAMILY_CONFIRMATION_REQUIRED") }
+        h.api.status = { invitation(needs_confirmation = true).copy(ending_plans_key = "none") }
+        h.open()
+        advanceUntilIdle()
+        tap_join(h)
+        assertEquals(family_invite_failure.server, (h.prompt as family_invite_prompt.retry).failure)
+        assertEquals(1, h.api.joins.size)
+        h.controller.retry()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertEquals(1, h.api.joins.size)
+    }
+
+    @Test
+    fun a_refused_accept_without_a_visible_change_offers_no_join() = check { h ->
+        h.api.answer = { throw ApiError.Conflict("ask", "FAMILY_CONFIRMATION_REQUIRED") }
+        h.api.invitations = listOf(invitation(needs_confirmation = true).copy(ending_plans_key = "none"))
+        h.controller.refresh()
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(family_invite_failure.server, (h.prompt as family_invite_prompt.retry).failure)
+        assertEquals(listOf("invite" to true), h.api.accepts)
+        h.controller.retry()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertEquals(1, h.api.accepts.size)
+    }
+
+    @Test
+    fun a_join_retry_asks_again_when_only_the_plans_key_changed() = check { h ->
+        val shown = invitation(needs_confirmation = true, replaces = FamilyReplacedPlan("Star", "card"))
+        h.api.answer = { throw ApiError.NetworkError }
+        h.api.status = { shown.copy(ending_plans_key = "first") }
+        h.open()
+        advanceUntilIdle()
+        tap_join(h)
+        h.api.status = { shown.copy(ending_plans_key = "second") }
+        h.controller.retry()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertEquals(listOf<String?>("first"), h.api.join_keys)
+    }
+
+    @Test
+    fun an_accept_sends_the_plans_key_that_was_shown_and_asks_again_when_it_changed() = check { h ->
+        val shown = invitation(needs_confirmation = true, replaces = FamilyReplacedPlan("Star", "card"))
+            .copy(ending_plans_key = "first")
+        val joined = h.api.answer
+        h.api.answer = { throw ApiError.Conflict("ask", "FAMILY_CONFIRMATION_REQUIRED") }
+        h.api.invitations = listOf(shown)
+        h.controller.refresh()
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        h.api.invitations = listOf(shown.copy(ending_plans_key = "second"))
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("first"), h.api.accept_keys)
+        assertEquals("second", (h.prompt as family_invite_prompt.confirm).invitation.ending_plans_key)
+        h.api.answer = joined
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("first", "second"), h.api.accept_keys)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_plans_key_that_changed_before_accepting_is_asked_about_and_nothing_is_sent() = check { h ->
+        val shown = invitation(needs_confirmation = true)
+            .copy(shares_main_address = true, ending_plans_key = "first")
+        h.api.invitations = listOf(shown)
+        h.controller.refresh()
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        h.api.invitations = listOf(shown.copy(ending_plans_key = "second"))
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertTrue(h.api.accepts.isEmpty())
+        assertEquals("second", (h.prompt as family_invite_prompt.confirm).invitation.ending_plans_key)
+    }
+
+    @Test
+    fun an_older_server_without_a_plans_key_still_joins_and_accepts() {
+        val shown = invitation(needs_confirmation = true, replaces = FamilyReplacedPlan("Star", "card"))
+        check { h ->
+            h.api.status = { shown }
+            h.open()
+            advanceUntilIdle()
+            tap_join(h)
+            assertEquals(listOf<String?>(null), h.api.join_keys)
+            assertTrue(h.prompt is family_invite_prompt.joined)
+        }
+        check { h ->
+            h.api.invitations = listOf(shown)
+            h.controller.refresh()
+            advanceUntilIdle()
+            h.controller.accept("invite")
+            h.controller.confirm()
+            advanceUntilIdle()
+            assertEquals(listOf<String?>(null), h.api.accept_keys)
+            assertTrue(h.prompt is family_invite_prompt.joined)
+        }
+    }
+
+    @Test
+    fun a_retry_asks_again_when_a_plan_would_now_end() = check { h ->
+        h.api.answer = { throw ApiError.NetworkError }
+        h.open()
+        advanceUntilIdle()
+        tap_join(h)
+        assertTrue(h.prompt is family_invite_prompt.retry)
+        h.api.status = { invitation(needs_confirmation = true, replaces = FamilyReplacedPlan("Star", "card")) }
+        h.controller.retry()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertEquals(listOf(false), h.api.joins)
     }
 
     @Test
@@ -336,6 +635,7 @@ class FamilyInvitesControllerTest {
         h.api.gate = CompletableDeferred()
         h.open()
         advanceUntilIdle()
+        tap_join(h)
         h.account = "two"
         h.api.gate?.complete(Unit)
         advanceUntilIdle()
@@ -420,6 +720,7 @@ class FamilyInvitesControllerTest {
         h.switch("two")
         h.controller.resume()
         advanceUntilIdle()
+        tap_join(h)
         assertEquals(listOf(false), h.api.joins)
         assertNull(h.store.saved)
     }
@@ -456,6 +757,7 @@ class FamilyInvitesControllerTest {
         h.switch("two")
         h.controller.resume()
         advanceUntilIdle()
+        tap_join(h)
         assertEquals(listOf(false), h.api.joins)
     }
 
@@ -470,6 +772,7 @@ class FamilyInvitesControllerTest {
             h.switch(next)
             h.controller.resume()
             advanceUntilIdle()
+            if (next == "one") tap_join(h)
             assertEquals(next, joins, h.api.joins)
             assertNull(next, h.store.saved)
             if (next == "two") assertNull(h.prompt)
@@ -486,6 +789,7 @@ class FamilyInvitesControllerTest {
                 h.switch(next)
                 h.controller.resume()
                 advanceUntilIdle()
+                if (next == "one") tap_join(h)
                 assertEquals(next, joins, h.api.joins)
             }
         }
@@ -672,16 +976,191 @@ class FamilyInvitesControllerTest {
         assertTrue(h.controller.is_session_ready())
         h.controller.resume()
         advanceUntilIdle()
+        tap_join(h)
         assertEquals(listOf(false), h.api.joins)
     }
 
+    private fun TestScope.tap_join(h: harness) {
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertTrue(h.api.joins.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+    }
+
+    private fun shown_rule(h: harness): FamilyRetentionRule? =
+        (h.prompt as family_invite_prompt.confirm).invitation.retention_rule
+
+    private suspend fun TestScope.listed_with(h: harness, rule: FamilyRetentionRule?) {
+        h.api.invitations = listOf(invitation(rule = rule))
+        h.controller.refresh(force = true)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun a_link_without_a_rule_joins_without_a_rule_version() = check { h ->
+        h.open()
+        advanceUntilIdle()
+        tap_join(h)
+        assertEquals(listOf<Long?>(null), h.api.join_versions)
+    }
+
+    @Test
+    fun a_link_with_a_rule_shows_it_before_joining_and_sends_its_version() = check { h ->
+        h.api.status = { invitation(rule = first_rule) }
+        h.open()
+        advanceUntilIdle()
+        assertEquals(first_rule, shown_rule(h))
+        assertTrue(h.api.joins.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<Long?>(3L), h.api.join_versions)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_rule_that_changed_during_a_link_join_is_shown_again() = check { h ->
+        h.api.status = { invitation(rule = first_rule) }
+        h.open()
+        advanceUntilIdle()
+        h.api.answer = { throw ApiError.Conflict("changed", "FAMILY_RULE_CHANGED") }
+        h.api.status = { invitation(rule = second_rule) }
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(second_rule, shown_rule(h))
+        assertEquals(listOf<Long?>(3L), h.api.join_versions)
+        h.api.answer = { FamilyJoined("group", "family", 0) }
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<Long?>(3L, 4L), h.api.join_versions)
+        assertTrue(h.prompt is family_invite_prompt.joined)
+    }
+
+    @Test
+    fun a_link_join_retried_after_a_rule_change_asks_first() = check { h ->
+        h.api.status = { invitation(rule = first_rule) }
+        h.api.answer = { throw ApiError.NetworkError }
+        h.open()
+        advanceUntilIdle()
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.retry)
+        h.api.status = { invitation(rule = second_rule) }
+        h.controller.retry()
+        advanceUntilIdle()
+        assertEquals(second_rule, shown_rule(h))
+        assertEquals(listOf<Long?>(3L), h.api.join_versions)
+    }
+
+    @Test
+    fun accepting_an_invitation_with_a_rule_shows_it_and_sends_its_version() = check { h ->
+        listed_with(h, first_rule)
+        h.controller.accept("invite")
+        advanceUntilIdle()
+        assertEquals(first_rule, shown_rule(h))
+        assertTrue(h.api.accepts.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<Long?>(3L), h.api.accept_versions)
+    }
+
+    @Test
+    fun a_rule_that_changed_during_accept_is_shown_again() = check { h ->
+        listed_with(h, first_rule)
+        h.controller.accept("invite")
+        h.api.answer = { throw ApiError.Conflict("changed", "FAMILY_RULE_CHANGED") }
+        h.api.invitations = listOf(invitation(rule = second_rule))
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(second_rule, shown_rule(h))
+        assertEquals(listOf<Long?>(3L), h.api.accept_versions)
+    }
+
+    @Test
+    fun a_rule_change_that_cannot_be_reloaded_is_never_accepted_on_retry() = check { h ->
+        listed_with(h, first_rule)
+        h.controller.accept("invite")
+        h.api.answer = { throw ApiError.Conflict("changed", "FAMILY_RULE_CHANGED") }
+        h.api.list_failure = ApiError.NetworkError
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.retry)
+        h.api.list_failure = null
+        h.api.invitations = listOf(invitation(rule = second_rule))
+        h.controller.retry()
+        advanceUntilIdle()
+        assertEquals(second_rule, shown_rule(h))
+        assertEquals(1, h.api.accepts.size)
+    }
+
+    @Test
+    fun an_approved_rule_is_sent_again_after_a_network_error() = check { h ->
+        listed_with(h, first_rule)
+        h.controller.accept("invite")
+        h.api.answer = { throw ApiError.NetworkError }
+        h.controller.confirm()
+        advanceUntilIdle()
+        h.api.answer = { FamilyJoined("group", "family", 0) }
+        h.controller.retry()
+        advanceUntilIdle()
+        assertEquals(listOf<Long?>(3L, 3L), h.api.accept_versions)
+    }
+
+    @Test
+    fun a_link_with_plan_settings_shows_them_before_joining_and_sends_their_hash() = check { h ->
+        h.api.status = { invitation(policy = first_policy) }
+        h.open()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertTrue(h.api.joins.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("first"), h.api.join_policies)
+    }
+
+    @Test
+    fun a_listed_invitation_with_plan_settings_is_reviewed_before_accepting() = check { h ->
+        val listed = invitation(policy = first_policy)
+        h.api.invitations = listOf(listed)
+        h.api.status = { listed }
+        h.controller.refresh(force = true)
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertTrue(h.api.accepts.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("first"), h.api.accept_policies)
+    }
+
+    @Test
+    fun changed_plan_settings_are_shown_again_and_not_resent() = check { h ->
+        h.api.status = { invitation(policy = first_policy) }
+        h.open()
+        advanceUntilIdle()
+        h.api.status = { invitation(policy = second_policy) }
+        h.api.answer = { throw ApiError.Conflict("changed", FAMILY_POLICY_CHANGED_CODE) }
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(second_policy, (h.prompt as family_invite_prompt.confirm).invitation.plan_policy)
+        assertEquals(listOf<String?>("first"), h.api.join_policies)
+    }
+
     companion object {
+        val first_policy = FamilyPlanPolicy(security = FamilySecurityPolicy(require_2fa = true), payload_hash = "first")
+        val second_policy = FamilyPlanPolicy(security = FamilySecurityPolicy(require_2fa = true), payload_hash = "second")
+
+        val first_rule = FamilyRetentionRule(version = 3, trash_days = 30, spam_days = null)
+        val second_rule = FamilyRetentionRule(version = 4, trash_days = 7, spam_days = null)
+
         fun link() = family_invite_link("invite-link-for-tests")
 
         fun invitation(
             state: String = family_invite_states.ready,
             needs_confirmation: Boolean = false,
             replaces: FamilyReplacedPlan? = null,
+            rule: FamilyRetentionRule? = null,
+            policy: FamilyPlanPolicy? = null,
         ) = FamilyInvitation(
             state = state,
             id = "invite",
@@ -691,6 +1170,8 @@ class FamilyInvitesControllerTest {
             account_address = "me@example.org",
             needs_confirmation = needs_confirmation,
             replaces_plan = replaces,
+            retention_rule = rule,
+            plan_policy = policy,
         )
     }
 }
