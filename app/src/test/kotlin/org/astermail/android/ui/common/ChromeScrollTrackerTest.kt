@@ -26,55 +26,53 @@ import org.junit.Test
 
 class ChromeScrollTrackerTest {
 
-    private fun tracker() = ChromeScrollTracker(hide_after_px = 32, show_after_px = 16)
+    private fun tracker() = ChromeScrollTracker(hide_after_px = 32f, show_after_px = 16f)
 
     @Test
     fun reading_down_past_the_threshold_hides_the_bars() {
         val tracker = tracker()
-        assertTrue(tracker.observe(0, 0, false))
-        assertTrue(tracker.observe(0, 20, true))
-        assertFalse(tracker.observe(0, 40, true))
+        assertTrue(tracker.on_scroll(20f))
+        assertFalse(tracker.on_scroll(20f))
     }
 
     @Test
     fun scrolling_back_up_brings_the_bars_back() {
         val tracker = tracker()
-        tracker.observe(0, 0, false)
-        assertFalse(tracker.observe(0, 60, true))
-        assertFalse(tracker.observe(0, 50, true))
-        assertTrue(tracker.observe(0, 40, true))
+        assertFalse(tracker.on_scroll(60f))
+        assertFalse(tracker.on_scroll(-10f))
+        assertTrue(tracker.on_scroll(-10f))
     }
 
     @Test
     fun small_jitters_do_not_toggle_visible_bars() {
         val tracker = tracker()
-        tracker.observe(0, 0, false)
-        assertTrue(tracker.observe(0, 10, true))
-        assertTrue(tracker.observe(0, 4, true))
-        assertTrue(tracker.observe(0, 14, true))
+        assertTrue(tracker.on_scroll(10f))
+        assertTrue(tracker.on_scroll(-6f))
+        assertTrue(tracker.on_scroll(10f))
+        assertTrue(tracker.on_scroll(-8f))
     }
 
     @Test
-    fun the_top_of_the_message_always_shows_the_bars() {
+    fun a_direction_change_restarts_the_count() {
         val tracker = tracker()
-        tracker.observe(0, 0, false)
-        assertFalse(tracker.observe(0, 80, true))
-        assertTrue(tracker.observe(0, 0, true))
+        assertTrue(tracker.on_scroll(30f))
+        assertTrue(tracker.on_scroll(-10f))
+        assertTrue(tracker.on_scroll(30f))
+        assertFalse(tracker.on_scroll(5f))
     }
 
     @Test
-    fun layout_shifts_without_a_scroll_gesture_are_ignored() {
+    fun showing_resets_the_count_so_a_short_scroll_does_not_hide_again() {
         val tracker = tracker()
-        tracker.observe(0, 0, false)
-        assertTrue(tracker.observe(0, 120, false))
-        assertTrue(tracker.observe(1, 40, false))
+        assertFalse(tracker.on_scroll(40f))
+        assertTrue(tracker.show())
+        assertTrue(tracker.on_scroll(20f))
     }
 
     @Test
-    fun crossing_item_boundaries_counts_as_a_full_step() {
+    fun a_zero_delta_changes_nothing() {
         val tracker = tracker()
-        tracker.observe(0, 0, false)
-        assertFalse(tracker.observe(1, 5, true))
-        assertTrue(tracker.observe(0, 300, true))
+        assertFalse(tracker.on_scroll(50f))
+        assertFalse(tracker.on_scroll(0f))
     }
 }

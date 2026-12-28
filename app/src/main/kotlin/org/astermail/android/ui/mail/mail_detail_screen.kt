@@ -21,7 +21,7 @@
 
 package org.astermail.android.ui.mail
 
-import org.astermail.android.ui.common.remember_chrome_visible_on_scroll
+import org.astermail.android.ui.common.remember_chrome_scroll
 import org.astermail.android.ui.common.bottom_bar_action
 import org.astermail.android.ui.common.aster_modal_sheet
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
@@ -81,6 +81,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -126,6 +127,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
@@ -1690,10 +1692,11 @@ fun MailDetailScreen(
         options_attachment = options_attachment_state,
     )
 
-    val chrome_visible by remember_chrome_visible_on_scroll(
+    val chrome_scroll = remember_chrome_scroll(
         state = list_state,
         keep_visible = reaction_picker_open_state.value || search_controller != null || email == null,
     )
+    val chrome_visible by chrome_scroll.visible
 
     Box(modifier = Modifier.fillMaxSize().page_surface(colors)) {
     Box(
@@ -1850,9 +1853,10 @@ fun MailDetailScreen(
                 state = list_state,
                 modifier = Modifier
                     .fillMaxSize()
-                    .horizontal_scroll_indicator(pan_signal, bottom_inset = if (chrome_visible) bottom_bar_height else 0.dp)
+                    .horizontal_scroll_indicator(pan_signal, bottom_inset = bottom_bar_height)
                     .detail_content_handoff { detail_content_alpha_state.value }
                     .clipToBounds()
+                    .nestedScroll(chrome_scroll.connection)
             ) {
                 item(key = "subject_header") {
                     var subject_expanded by remember(subject_text) { mutableStateOf(false) }
@@ -2306,7 +2310,7 @@ fun MailDetailScreen(
             if (email != null) vertical_scroll_bar(
                 state = list_state,
                 modifier = Modifier.align(Alignment.TopEnd),
-                bottom_inset = if (chrome_visible) bottom_bar_height else 0.dp,
+                bottom_inset = bottom_bar_height,
             )
             detail_skeleton_layer(
                 thread_key = email_id,
@@ -2928,7 +2932,7 @@ private fun detail_bottom_bar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AsterSpacing.md)
-                    .padding(vertical = 2.dp),
+                    .padding(bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -4786,7 +4790,7 @@ private fun reply_action_row(
             on_label_overflow = on_label_overflow,
             on_click = on_reply,
             modifier = Modifier.weight(1f),
-            min_height = 40.dp,
+            min_height = 44.dp,
         )
         if (show_reply_buttons) {
             reply_action_button(
@@ -4798,7 +4802,7 @@ private fun reply_action_row(
                 on_label_overflow = on_label_overflow,
                 on_click = on_forward,
                 modifier = Modifier.weight(1f),
-                min_height = 40.dp,
+                min_height = 44.dp,
             )
         } else {
             Spacer(modifier = Modifier.weight(1f))
@@ -4806,7 +4810,7 @@ private fun reply_action_row(
         if (show_react) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(44.dp)
                     .clip(SquircleShape(999.dp))
                     .background(if (react_enabled) field_surface_color(colors) else disabled_surface_color(colors))
                     .clickable(onClick = on_react)

@@ -53,7 +53,7 @@ fun RowScope.bottom_bar_action(
     Box(
         modifier = modifier
             .weight(1f)
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(SquircleShape(18.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .then(if (test_tag != null) Modifier.testTag(test_tag) else Modifier),

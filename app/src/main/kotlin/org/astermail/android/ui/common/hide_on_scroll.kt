@@ -20,49 +20,38 @@
 
 package org.astermail.android.ui.common
 
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 class ChromeScrollTracker(
-    private val hide_after_px: Int,
-    private val show_after_px: Int,
+    private val hide_after_px: Float,
+    private val show_after_px: Float,
 ) {
     var visible: Boolean = true
         private set
-    private var last_index = 0
-    private var last_offset = 0
-    private var travelled = 0
-    private var seeded = false
+    private var travelled = 0f
 
-    fun observe(index: Int, offset: Int, scroll_in_progress: Boolean): Boolean {
-        if (!seeded) {
-            last_index = index
-            last_offset = offset
-            seeded = true
-        }
-        val delta = when {
-            index > last_index -> hide_after_px
-            index < last_index -> -show_after_px
-            else -> offset - last_offset
-        }
-        last_index = index
-        last_offset = offset
-        if (index == 0 && offset <= 0) {
-            travelled = 0
-            visible = true
-            return visible
-        }
-        if (!scroll_in_progress || delta == 0) return visible
-        travelled = if (travelled == 0 || (delta > 0) == (travelled > 0)) travelled + delta else delta
+    fun on_scroll(delta_px: Float): Boolean {
+        if (delta_px == 0f) return visible
+        travelled = if (travelled == 0f || (delta_px > 0f) == (travelled > 0f)) travelled + delta_px else delta_px
         if (travelled >= hide_after_px) {
             visible = false
         } else if (travelled <= -show_after_px) {
@@ -70,28 +59,56 @@ class ChromeScrollTracker(
         }
         return visible
     }
+
+    fun show(): Boolean {
+        travelled = 0f
+        visible = true
+        return visible
+    }
 }
 
+class ChromeScroll(
+    val visible: State<Boolean>,
+    val connection: NestedScrollConnection,
+)
+
 @Composable
-fun remember_chrome_visible_on_scroll(
+fun remember_chrome_scroll(
     state: LazyListState,
     keep_visible: Boolean,
-): State<Boolean> {
+): ChromeScroll {
     val density = LocalDensity.current
-    val tracker = remember(state, density) {
+    val context = LocalContext.current
+    val tracker = remember(density) {
         ChromeScrollTracker(
-            hide_after_px = with(density) { 32.dp.roundToPx() },
-            show_after_px = with(density) { 16.dp.roundToPx() },
+            hide_after_px = with(density) { 32.dp.toPx() },
+            show_after_px = with(density) { 16.dp.toPx() },
         )
     }
     val scrolled_visible = remember(tracker) { mutableStateOf(true) }
-    LaunchedEffect(tracker, state) {
-        snapshotFlow {
-            Triple(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, state.isScrollInProgress)
-        }.collect { (index, offset, in_progress) ->
-            scrolled_visible.value = tracker.observe(index, offset, in_progress)
+    val connection = remember(tracker) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    scrolled_visible.value = tracker.on_scroll(-available.y)
+                }
+                return Offset.Zero
+            }
         }
     }
-    val keep = rememberUpdatedState(keep_visible)
-    return remember(scrolled_visible) { derivedStateOf { keep.value || scrolled_visible.value } }
+    LaunchedEffect(tracker, state) {
+        snapshotFlow { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset <= 0 }
+            .collect { at_top -> if (at_top) scrolled_visible.value = tracker.show() }
+    }
+    var touch_exploration by remember { mutableStateOf(false) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        touch_exploration = manager?.isTouchExplorationEnabled == true
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { touch_exploration = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    val keep = rememberUpdatedState(keep_visible || touch_exploration)
+    val visible = remember(scrolled_visible) { derivedStateOf { keep.value || scrolled_visible.value } }
+    return remember(visible, connection) { ChromeScroll(visible, connection) }
 }
