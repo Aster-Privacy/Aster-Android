@@ -434,6 +434,10 @@
     <string name="label_name">ラベル名</string>
     <string name="create_alias">エイリアスを作成</string>
     <string name="create_alias_invalid_chars">英字、数字、ドット、アンダースコア、ハイフンのみを使用してください。</string>
+    <string name="create_alias_too_short">3 文字以上で入力してください。</string>
+    <string name="create_alias_too_long">64 文字以下で入力してください。</string>
+    <string name="create_alias_consecutive_dots">エイリアスに連続したドットは使用できません。</string>
+    <string name="create_alias_numeric_only">エイリアス名は数字のみにできません。</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">アカウント</string>
     <string name="switch_workspace">ワークスペースを切り替え</string>

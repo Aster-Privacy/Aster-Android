@@ -434,6 +434,10 @@
     <string name="label_name">اسم التصنيف</string>
     <string name="create_alias">إنشاء اسم مستعار</string>
     <string name="create_alias_invalid_chars">استخدم الأحرف والأرقام والنقاط والشرطات السفلية والشرطات فقط.</string>
+    <string name="create_alias_too_short">استخدم 3 أحرف على الأقل.</string>
+    <string name="create_alias_too_long">استخدم 64 حرفًا أو أقل.</string>
+    <string name="create_alias_consecutive_dots">لا يمكن أن يحتوي الاسم المستعار على نقطتين متتاليتين.</string>
+    <string name="create_alias_numeric_only">لا يمكن أن يتكون الاسم المستعار من أرقام فقط.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">الحسابات</string>
     <string name="switch_workspace">تبديل مساحة العمل</string>

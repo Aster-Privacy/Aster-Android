@@ -1394,6 +1394,24 @@ class SettingsViewModelTest {
         assertEquals("Morning News", shown.encrypted_display_name)
     }
 
+    @Test
+    fun `toggle_alias turns an alias back on when the kept address fills the last slot`() = runTest {
+        val custom = (1..5).map { AliasInfo(id = "a$it", domain = "aster.me", is_enabled = it != 5) }
+        val kept = AliasInfo(id = "kept", domain = "aster.cx", is_enabled = true, is_retained_primary = true)
+        val random = AliasInfo(id = "r1", domain = "aster.me", is_enabled = true, is_random = true)
+        coEvery { settings_api.list_aliases(limit = any(), offset = any()) } returns
+            AliasListResponse(aliases = custom + kept + random, max_aliases = 5)
+        every { session_key_store.get_identity_key() } returns null
+        vm.load_aliases()
+        advanceUntilIdle()
+
+        vm.toggle_alias("a5")
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.aliases.first { it.id == "a5" }.is_enabled)
+        coVerify { settings_api.update_alias("a5", any()) }
+    }
+
     private fun sealed_alias(
         id: String,
         local_part: String,

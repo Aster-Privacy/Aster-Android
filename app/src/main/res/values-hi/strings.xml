@@ -688,6 +688,10 @@
     <string name="label_name">लेबल का नाम</string>
     <string name="create_alias">एलियास बनाएं</string>
     <string name="create_alias_invalid_chars">सिर्फ़ अक्षर, अंक, बिंदु, अंडरस्कोर और हाइफ़न इस्तेमाल करें।</string>
+    <string name="create_alias_too_short">कम से कम 3 वर्ण इस्तेमाल करें।</string>
+    <string name="create_alias_too_long">64 या उससे कम वर्ण इस्तेमाल करें।</string>
+    <string name="create_alias_consecutive_dots">एलियास में लगातार दो बिंदु नहीं हो सकते।</string>
+    <string name="create_alias_numeric_only">एलियास का नाम सिर्फ़ अंकों का नहीं हो सकता।</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">खाते</string>
     <string name="switch_workspace">वर्कस्पेस बदलें</string>

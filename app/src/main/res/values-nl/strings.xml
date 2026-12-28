@@ -434,6 +434,10 @@
     <string name="label_name">Labelnaam</string>
     <string name="create_alias">Alias aanmaken</string>
     <string name="create_alias_invalid_chars">Gebruik alleen letters, cijfers, punten, underscores en koppeltekens.</string>
+    <string name="create_alias_too_short">Gebruik minstens 3 tekens.</string>
+    <string name="create_alias_too_long">Gebruik maximaal 64 tekens.</string>
+    <string name="create_alias_consecutive_dots">Een alias mag geen twee punten achter elkaar bevatten.</string>
+    <string name="create_alias_numeric_only">Een aliasnaam kan niet alleen uit cijfers bestaan.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">Accounts</string>
     <string name="switch_workspace">Werkruimte wisselen</string>

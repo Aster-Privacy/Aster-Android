@@ -434,6 +434,10 @@
     <string name="label_name">Etiket adı</string>
     <string name="create_alias">Takma ad oluştur</string>
     <string name="create_alias_invalid_chars">Yalnızca harf, rakam, nokta, alt çizgi ve tire kullanın.</string>
+    <string name="create_alias_too_short">En az 3 karakter kullanın.</string>
+    <string name="create_alias_too_long">En fazla 64 karakter kullanın.</string>
+    <string name="create_alias_consecutive_dots">Takma ad art arda iki nokta içeremez.</string>
+    <string name="create_alias_numeric_only">Takma ad yalnızca rakamlardan oluşamaz.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">Hesaplar</string>
     <string name="switch_workspace">Çalışma alanını değiştir</string>
