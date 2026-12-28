@@ -46,7 +46,7 @@ fun RowScope.bottom_bar_action(
     enabled: Boolean = true,
     tint: Color = AsterMaterial.colors.text_primary,
     test_tag: String? = null,
-    onClick: () -> Unit,
+    on_click: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
     val resolved_tint = if (enabled) tint else colors.text_muted
@@ -55,7 +55,7 @@ fun RowScope.bottom_bar_action(
             .weight(1f)
             .heightIn(min = 48.dp)
             .clip(SquircleShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, onClick = on_click)
             .then(if (test_tag != null) Modifier.testTag(test_tag) else Modifier),
         contentAlignment = Alignment.Center,
     ) {

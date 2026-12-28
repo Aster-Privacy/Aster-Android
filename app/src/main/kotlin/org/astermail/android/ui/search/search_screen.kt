@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.search
 
+import org.astermail.android.ui.common.bottom_bar_action
 import org.astermail.android.ui.common.keeps_toast_above
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
 import org.astermail.android.ui.common.lazy_top_fade
@@ -61,14 +62,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +82,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -91,7 +91,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -2008,25 +2007,24 @@ internal fun search_select_bottom_bar(
 ) {
     val colors = AsterMaterial.colors
     val enabled = selected_count > 0
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = colors.bg_primary,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .glass_bar(colors)
+            .pointerInput(Unit) {},
     ) {
         Column {
-            AsterDivider(modifier = Modifier.fillMaxWidth())
+            if (!colors.is_glass) AsterDivider(modifier = Modifier.fillMaxWidth())
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .keeps_toast_above()
-                    .padding(horizontal = AsterSpacing.sm, vertical = AsterSpacing.sm),
+                    .padding(horizontal = AsterSpacing.md)
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                val shared_label_size = remember { androidx.compose.runtime.mutableFloatStateOf(11f) }
-                androidx.compose.runtime.CompositionLocalProvider(local_search_label_size provides shared_label_size) {
                 org.astermail.android.ui.mail.resolve_selection_toolbar(
                     custom_actions,
                     selection_all_starred,
@@ -2035,7 +2033,7 @@ internal fun search_select_bottom_bar(
                     is_available = { id -> report_mode.toolbar_allows(id) && (id != "category" || show_category) },
                 ).forEach { action ->
                     val action_id = action.id
-                    search_select_action(
+                    bottom_bar_action(
                         icon = action.icon,
                         label = stringResource(action.label_res),
                         enabled = enabled,
@@ -2044,66 +2042,15 @@ internal fun search_select_bottom_bar(
                         test_tag = "search_sel_action_$action_id",
                     )
                 }
-                search_select_action(
+                bottom_bar_action(
                     icon = TablerIcons.Dots,
                     label = stringResource(R.string.more_actions),
                     enabled = enabled,
                     on_click = on_more,
                     test_tag = "search_sel_action_more",
                 )
-                }
             }
         }
     }
 }
 
-private val local_search_label_size = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableFloatState?> { null }
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.search_select_action(
-    icon: ImageVector,
-    label: String,
-    enabled: Boolean,
-    on_click: () -> Unit,
-    tint: Color = AsterMaterial.colors.text_primary,
-    test_tag: String? = null,
-) {
-    val colors = AsterMaterial.colors
-    val resolved_tint = if (enabled) tint else colors.text_muted
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .clip(SquircleShape(18.dp))
-            .clickable(enabled = enabled, onClick = on_click)
-            .padding(horizontal = 2.dp, vertical = 8.dp)
-            .then(if (test_tag != null) Modifier.testTag(test_tag) else Modifier),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = resolved_tint,
-            modifier = Modifier.size(22.dp),
-        )
-        val shared_size = local_search_label_size.current
-        var own_size by remember(label) { mutableStateOf(11f) }
-        val label_size = shared_size?.floatValue ?: own_size
-        Text(
-            text = label,
-            color = resolved_tint,
-            fontSize = label_size.sp,
-            lineHeight = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { result ->
-                if (result.hasVisualOverflow && label_size > 8f) {
-                    if (shared_size != null) shared_size.floatValue = label_size - 0.5f else own_size = label_size - 0.5f
-                }
-            },
-        )
-    }
-}

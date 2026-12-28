@@ -4473,21 +4473,21 @@ internal fun select_mode_bottom_bar(
                             icon = read_action.icon,
                             label = stringResource(read_action.label_res),
                             enabled = enabled,
-                            onClick = { on_action(read_action.id) },
+                            on_click = { on_action(read_action.id) },
                             test_tag = "mark_read",
                         )
                         bottom_bar_action(
                             icon = TablerIcons.Inbox,
                             label = stringResource(R.string.swipe_restore),
                             enabled = enabled,
-                            onClick = { on_action("restore") },
+                            on_click = { on_action("restore") },
                             test_tag = "sel_action_restore",
                         )
                         bottom_bar_action(
                             icon = TablerIcons.TrashOff,
                             label = stringResource(R.string.swipe_delete_forever),
                             enabled = enabled,
-                            onClick = { on_action("delete_permanent") },
+                            on_click = { on_action("delete_permanent") },
                             tint = colors.danger,
                             test_tag = "sel_action_delete_permanent",
                         )
@@ -4495,7 +4495,7 @@ internal fun select_mode_bottom_bar(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
-                            onClick = on_more,
+                            on_click = on_more,
                             test_tag = "sel_action_more",
                         )
                     }
@@ -4505,14 +4505,14 @@ internal fun select_mode_bottom_bar(
                             icon = read_action.icon,
                             label = stringResource(read_action.label_res),
                             enabled = enabled,
-                            onClick = { on_action(read_action.id) },
+                            on_click = { on_action(read_action.id) },
                             test_tag = "mark_read",
                         )
                         bottom_bar_action(
                             icon = TablerIcons.Inbox,
                             label = stringResource(R.string.swipe_restore),
                             enabled = enabled,
-                            onClick = { on_action("unarchive") },
+                            on_click = { on_action("unarchive") },
                             test_tag = "sel_action_unarchive",
                         )
                         if (!report_blocked) {
@@ -4520,7 +4520,7 @@ internal fun select_mode_bottom_bar(
                                 icon = spam_action_icon(is_spam = false),
                                 label = stringResource(R.string.report_spam),
                                 enabled = enabled,
-                                onClick = { on_action("spam") },
+                                on_click = { on_action("spam") },
                                 tint = colors.danger,
                                 test_tag = "sel_action_spam",
                             )
@@ -4529,7 +4529,7 @@ internal fun select_mode_bottom_bar(
                             icon = TablerIcons.Trash,
                             label = stringResource(if (current_folder == "drafts") R.string.discard_draft else R.string.delete_action),
                             enabled = enabled,
-                            onClick = { on_action("trash") },
+                            on_click = { on_action("trash") },
                             tint = colors.danger,
                             test_tag = "sel_action_trash",
                         )
@@ -4537,7 +4537,7 @@ internal fun select_mode_bottom_bar(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
-                            onClick = on_more,
+                            on_click = on_more,
                             test_tag = "sel_action_more",
                         )
                     }
@@ -4547,21 +4547,21 @@ internal fun select_mode_bottom_bar(
                             icon = read_action.icon,
                             label = stringResource(read_action.label_res),
                             enabled = enabled,
-                            onClick = { on_action(read_action.id) },
+                            on_click = { on_action(read_action.id) },
                             test_tag = "mark_read",
                         )
                         bottom_bar_action(
                             icon = spam_action_icon(is_spam = true),
                             label = stringResource(R.string.swipe_not_spam),
                             enabled = enabled,
-                            onClick = { on_action("not_spam") },
+                            on_click = { on_action("not_spam") },
                             test_tag = "sel_action_not_spam",
                         )
                         bottom_bar_action(
                             icon = TablerIcons.Trash,
                             label = stringResource(R.string.delete_action),
                             enabled = enabled,
-                            onClick = { on_action("trash") },
+                            on_click = { on_action("trash") },
                             tint = colors.danger,
                             test_tag = "sel_action_trash",
                         )
@@ -4569,7 +4569,7 @@ internal fun select_mode_bottom_bar(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
-                            onClick = on_more,
+                            on_click = on_more,
                             test_tag = "sel_action_more",
                         )
                     }
@@ -4592,7 +4592,7 @@ internal fun select_mode_bottom_bar(
                                 icon = action.icon,
                                 label = stringResource(if (discards_draft) R.string.discard else action.label_res),
                                 enabled = enabled,
-                                onClick = { on_action(action.id) },
+                                on_click = { on_action(action.id) },
                                 tint = if (action_id == "trash" || action_id == "spam") colors.danger else colors.text_primary,
                                 test_tag = "sel_action_$action_id",
                             )
@@ -4601,7 +4601,7 @@ internal fun select_mode_bottom_bar(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
-                            onClick = on_more,
+                            on_click = on_more,
                             test_tag = "sel_action_more",
                         )
                     }
