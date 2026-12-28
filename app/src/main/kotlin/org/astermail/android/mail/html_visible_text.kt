@@ -23,9 +23,9 @@ package org.astermail.android.mail
 
 private val non_rendered_tags = setOf("style", "script", "head", "title", "noscript", "template")
 
-private val script_like_tags = setOf("script", "iframe", "object", "applet")
+private val script_like_tags = setOf("script", "iframe")
 
-private fun read_tag_name(html: String, start: Int): String {
+internal fun read_tag_name(html: String, start: Int): String {
     var i = start
     val sb = StringBuilder()
     while (i < html.length) {
@@ -55,7 +55,7 @@ private fun index_of_tag_end(html: String, start: Int): Int {
     return -1
 }
 
-private fun index_of_closing_tag(html: String, name: String, from: Int): Int {
+internal fun index_of_closing_tag(html: String, name: String, from: Int): Int {
     var i = from
     while (i < html.length) {
         val lt = html.indexOf('<', i)
@@ -79,33 +79,17 @@ private fun index_of_body_start(html: String, from: Int): Int {
 
 fun strip_non_rendered_blocks(html: String): String = strip_element_blocks(html, non_rendered_tags)
 
-fun strip_html_comments(html: String): String {
-    if (html.indexOf("<!--") < 0) return html
+fun strip_html_comments(html: String): String = remove_html_comments(html, " ")
 
-    val out = StringBuilder(html.length)
-    var i = 0
+private val visual_content_hint =
+    Regex("<(?:img|svg|picture|video|canvas|v:\\w+)\\b|\\bbackground\\b|url\\(", RegexOption.IGNORE_CASE)
 
-    while (i < html.length) {
-        val start = html.indexOf("<!--", i)
-
-        if (start < 0) {
-            out.append(html, i, html.length)
-            break
-        }
-
-        out.append(html, i, start).append(' ')
-
-        val end = html.indexOf("-->", start + 4)
-        if (end < 0) break
-        i = end + 3
-    }
-
-    return out.toString()
-}
+fun html_shows_nothing(html: String): Boolean =
+    !visual_content_hint.containsMatchIn(html) && strip_body_html(html).isBlank()
 
 fun quotable_html(body_html: String?, body_text: String): String {
     val html = body_html?.takeIf { it.isNotBlank() }
-    if (html != null) return html
+    if (html != null && (body_text.isBlank() || !html_shows_nothing(html))) return html
     return if (looks_like_html_body(body_text)) body_text else build_plain_text_html(body_text)
 }
 
@@ -116,7 +100,18 @@ private fun strip_element_blocks(html: String, names: Set<String>): String {
 
     val out = StringBuilder(html.length)
     val unclosed_after = HashMap<String, Int>()
+    var comments_unclosed = false
+    var raw_text_end = 0
     var i = 0
+
+    fun closing_tag_after(name: String, from: Int): Int {
+        val unclosed_from = unclosed_after[name]
+        if (unclosed_from != null && from >= unclosed_from) return -1
+
+        val close = index_of_closing_tag(html, name, from)
+        if (close < 0) unclosed_after[name] = minOf(unclosed_from ?: Int.MAX_VALUE, from)
+        return close
+    }
 
     while (i < html.length) {
         val lt = html.indexOf('<', i)
@@ -129,10 +124,11 @@ private fun strip_element_blocks(html: String, names: Set<String>): String {
         out.append(html, i, lt)
 
         if (html.startsWith("<!--", lt)) {
-            val end = html.indexOf("-->", lt + 4)
-            if (end < 0) break
-            out.append(html, lt, end + 3)
-            i = end + 3
+            val in_raw_text = lt < raw_text_end
+            val end = if (in_raw_text || comments_unclosed) -1 else html_comment_end(html, lt)
+            if (end < 0 && !in_raw_text) comments_unclosed = true
+            i = if (end < 0) lt + 4 else end
+            out.append(html, lt, i)
             continue
         }
 
@@ -148,13 +144,7 @@ private fun strip_element_blocks(html: String, names: Set<String>): String {
 
         if (!is_close && name.isNotEmpty() && name in names) {
             out.append(' ')
-            val unclosed_from = unclosed_after[name]
-            val close = if (unclosed_from != null && tag_end + 1 >= unclosed_from) {
-                -1
-            } else {
-                index_of_closing_tag(html, name, tag_end + 1)
-            }
-            if (close < 0) unclosed_after[name] = minOf(unclosed_from ?: Int.MAX_VALUE, tag_end + 1)
+            val close = closing_tag_after(name, tag_end + 1)
 
             if (close >= 0) {
                 val close_end = index_of_tag_end(html, close + 2)
@@ -165,6 +155,10 @@ private fun strip_element_blocks(html: String, names: Set<String>): String {
             val body = index_of_body_start(html, tag_end + 1)
             i = if (body >= 0) body else html.length
             continue
+        }
+
+        if (!is_close && lt >= raw_text_end && name in raw_text_tags) {
+            raw_text_end = maxOf(raw_text_end, closing_tag_after(name, tag_end + 1))
         }
 
         out.append(html, lt, tag_end + 1)

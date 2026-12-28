@@ -141,6 +141,7 @@ internal fun prepare_email_body(
     if (simple_dark) repair_dark_text_contrast(root)
     prune_empty_signature_blocks(root)
     reveal_fully_hidden_content(root)
+    reopen_zero_height_content(root)
     collapse_quoted_content(root, forwarded_label)
     if (!hide_quote_label.isNullOrBlank()) append_quote_hide_pills(root, hide_quote_label, show_quote_label ?: hide_quote_label)
     if (simple_dark) BlockedImagePlaceholder.repaint(root, BlockedImagePlaceholder.DARK)
@@ -485,6 +486,26 @@ private fun reveal_fully_hidden_content(root: Element) {
     for (element in sheet_hidden) {
         val style = element.attr("style").trim().trimEnd(';')
         element.attr("style", if (style.isEmpty()) STYLE_REVEAL else "$style;$STYLE_REVEAL")
+    }
+}
+
+private fun gives_height(node: Node, collapsed: Set<Element>, sheet_hidden: Set<Element>, is_text: Boolean): Boolean =
+    generateSequence(node) { it.parentNode() }.none { it in collapsed } && !is_hidden(node, sheet_hidden, is_text)
+
+private fun reopen_zero_height_content(root: Element) {
+    val collapsed: MutableSet<Element> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
+    root.select("[style]").filterTo(collapsed) {
+        ZERO_HEIGHT.containsMatchIn(it.attr("style")) && !clips_to_zero_height(it.attr("style"))
+    }
+    if (collapsed.isEmpty()) return
+    val sheet_hidden = stylesheet_hidden_elements(root)
+    val texts = collect_text_nodes(root).filter { it.wholeText.replace(INVISIBLE_CHARACTERS, "").isNotBlank() }
+    if (texts.any { gives_height(it, collapsed, sheet_hidden, is_text = true) }) return
+    val media = root.select("img, video, picture, svg, canvas").filterNot { it.normalName() == "img" && is_tracking_pixel(it) }
+    if (media.any { gives_height(it, collapsed, sheet_hidden, is_text = false) }) return
+    for (element in collapsed) {
+        val style = ZERO_HEIGHT.replace(element.attr("style"), "").trim()
+        if (style.isEmpty()) element.removeAttr("style") else element.attr("style", style)
     }
 }
 
