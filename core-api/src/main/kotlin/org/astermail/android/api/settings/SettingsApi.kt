@@ -255,6 +255,7 @@ data class AliasListResponse(
     val total: Long = 0,
     val has_more: Boolean = false,
     val max_aliases: Int = 0,
+    val short_aliases_allowed: Boolean = false,
 )
 
 @Serializable

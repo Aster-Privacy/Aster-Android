@@ -434,6 +434,10 @@
     <string name="label_name">Название метки</string>
     <string name="create_alias">Создать псевдоним</string>
     <string name="create_alias_invalid_chars">Используйте только буквы, цифры, точки, подчёркивания и дефисы.</string>
+    <string name="create_alias_too_short">Используйте не менее 3 символов.</string>
+    <string name="create_alias_too_long">Используйте не более 64 символов.</string>
+    <string name="create_alias_consecutive_dots">Псевдоним не может содержать две точки подряд.</string>
+    <string name="create_alias_numeric_only">Имя псевдонима не может состоять только из цифр.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">Аккаунты</string>
     <string name="switch_workspace">Сменить рабочее пространство</string>
@@ -1026,6 +1030,7 @@
     <string name="vault_open_failed_title">Некоторые письма не открываются</string>
     <string name="vault_open_failed_body">Войдите в браузере, а затем снова войдите здесь.</string>
     <string name="storage_key_update_pending_notice">Aster Mail не удалось завершить обновление ключа, который защищает ваши сохраненные данные. Изменения по-прежнему сохраняются, а Aster Mail продолжает попытки в фоновом режиме.</string>
+    <string name="storage_key_saved_chats_pending_notice">Часть сохраненных данных чатов не удалось перенести на новый ключ, поэтому Aster Mail по-прежнему принимает старый ключ. Aster Mail продолжает попытки.</string>
     <string name="could_not_start_checkout">Не удалось перейти к оплате</string>
     <string name="could_not_open_portal">Не удалось открыть портал оплаты</string>
     <string name="cancel_failed">Не удалось отменить подписку</string>

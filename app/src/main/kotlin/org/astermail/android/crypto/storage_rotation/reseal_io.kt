@@ -62,6 +62,7 @@ data class StepProgress(
     var done: Boolean = false,
     var cursor: String? = null,
     var unsettled_rows: Int? = null,
+    var openable_rows: Int? = null,
 )
 
 @Serializable

@@ -797,6 +797,10 @@
     <string name="label_name">Label name</string>
     <string name="create_alias">Create alias</string>
     <string name="create_alias_invalid_chars">Use only letters, numbers, dots, underscores, and hyphens.</string>
+    <string name="create_alias_too_short">Use at least 3 characters.</string>
+    <string name="create_alias_too_long">Use 64 characters or fewer.</string>
+    <string name="create_alias_consecutive_dots">An alias can\'t contain two dots in a row.</string>
+    <string name="create_alias_numeric_only">An alias name can\'t be only numbers.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">Accounts</string>
     <string name="switch_workspace">Switch workspace</string>
@@ -1603,6 +1607,7 @@
     <string name="vault_open_failed_title">Some mail can\'t open</string>
     <string name="vault_open_failed_body">Sign in on the web, then sign in here again.</string>
     <string name="storage_key_update_pending_notice">Aster Mail couldn\'t finish updating the key that protects your saved data. Your changes still save, and Aster Mail keeps trying in the background.</string>
+    <string name="storage_key_saved_chats_pending_notice">Some saved chat data couldn\'t be moved to your new key, so Aster Mail still accepts your older key. Aster Mail keeps trying.</string>
     <string name="could_not_start_checkout">Could not start checkout</string>
     <string name="could_not_open_portal">Could not open billing portal</string>
     <string name="cancel_failed">Could not cancel subscription</string>

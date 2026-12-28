@@ -434,6 +434,10 @@
     <string name="label_name">ラベル名</string>
     <string name="create_alias">エイリアスを作成</string>
     <string name="create_alias_invalid_chars">英字、数字、ドット、アンダースコア、ハイフンのみを使用してください。</string>
+    <string name="create_alias_too_short">3 文字以上で入力してください。</string>
+    <string name="create_alias_too_long">64 文字以下で入力してください。</string>
+    <string name="create_alias_consecutive_dots">エイリアスに連続したドットは使用できません。</string>
+    <string name="create_alias_numeric_only">エイリアス名は数字のみにできません。</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">アカウント</string>
     <string name="switch_workspace">ワークスペースを切り替え</string>
@@ -1026,6 +1030,7 @@
     <string name="vault_open_failed_title">一部のメールを開けません</string>
     <string name="vault_open_failed_body">ウェブ版でサインインしてから、ここでもう一度サインインしてください。</string>
     <string name="storage_key_update_pending_notice">Aster Mail は保存済みデータを保護するキーの更新を完了できませんでした。変更は引き続き保存され、Aster Mail はバックグラウンドで再試行を続けます。</string>
+    <string name="storage_key_saved_chats_pending_notice">保存されたチャットデータの一部を新しいキーに移行できなかったため、Aster Mail は以前のキーも引き続き受け付けます。Aster Mail は移行を再試行し続けます。</string>
     <string name="could_not_start_checkout">チェックアウトを開始できませんでした</string>
     <string name="could_not_open_portal">請求ポータルを開けませんでした</string>
     <string name="cancel_failed">サブスクリプションをキャンセルできませんでした</string>

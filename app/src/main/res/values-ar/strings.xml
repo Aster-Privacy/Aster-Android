@@ -434,6 +434,10 @@
     <string name="label_name">اسم التصنيف</string>
     <string name="create_alias">إنشاء اسم مستعار</string>
     <string name="create_alias_invalid_chars">استخدم الأحرف والأرقام والنقاط والشرطات السفلية والشرطات فقط.</string>
+    <string name="create_alias_too_short">استخدم 3 أحرف على الأقل.</string>
+    <string name="create_alias_too_long">استخدم 64 حرفًا أو أقل.</string>
+    <string name="create_alias_consecutive_dots">لا يمكن أن يحتوي الاسم المستعار على نقطتين متتاليتين.</string>
+    <string name="create_alias_numeric_only">لا يمكن أن يتكون الاسم المستعار من أرقام فقط.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">الحسابات</string>
     <string name="switch_workspace">تبديل مساحة العمل</string>
@@ -1026,6 +1030,7 @@
     <string name="vault_open_failed_title">تعذّر فتح بعض الرسائل</string>
     <string name="vault_open_failed_body">سجّل الدخول على الويب، ثم سجّل الدخول هنا مرة أخرى.</string>
     <string name="storage_key_update_pending_notice">تعذّر على Aster Mail إكمال تحديث المفتاح الذي يحمي بياناتك المحفوظة. لا تزال تغييراتك تُحفظ، ويواصل Aster Mail المحاولة في الخلفية.</string>
+    <string name="storage_key_saved_chats_pending_notice">تعذّر نقل بعض بيانات المحادثات المحفوظة إلى مفتاحك الجديد، لذلك لا يزال Aster Mail يقبل مفتاحك القديم. يواصل Aster Mail المحاولة.</string>
     <string name="could_not_start_checkout">تعذر بدء عملية الدفع</string>
     <string name="could_not_open_portal">تعذر فتح بوابة الفوترة</string>
     <string name="cancel_failed">تعذر إلغاء الاشتراك</string>

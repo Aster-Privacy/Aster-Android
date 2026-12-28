@@ -20,6 +20,9 @@ package org.astermail.android.ui.mail
 
 import org.astermail.android.mail.Autolink
 import org.astermail.android.mail.degraded_email_html
+import org.astermail.android.mail.html_comment_end
+import org.astermail.android.mail.remove_html_comments
+import org.astermail.android.mail.strip_invisible_characters
 import org.astermail.android.mail.strip_script_like_blocks
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -28,6 +31,7 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import org.jsoup.safety.Cleaner
 import org.jsoup.safety.Safelist
+import org.jsoup.select.NodeFilter
 import org.jsoup.select.NodeTraversor
 import org.jsoup.select.NodeVisitor
 
@@ -148,6 +152,29 @@ object EmailHtmlSanitizer {
         }
     }
 
+    private const val non_content_tags = "script, style, title, noscript, template, iframe, noembed, noframes"
+
+    private fun has_readable_text(root: Element): Boolean {
+        var found = false
+        NodeTraversor.filter(
+            { node, _ ->
+                found = node is TextNode && !strip_invisible_characters(node.wholeText).isBlank()
+                if (found) NodeFilter.FilterResult.STOP else NodeFilter.FilterResult.CONTINUE
+            },
+            root,
+        )
+        return found
+    }
+
+    private fun shows_content(root: Element): Boolean =
+        has_readable_text(root) || root.selectFirst("img") != null
+
+    internal fun readable_text_fallback(raw_html: String): String {
+        val doc = Jsoup.parse(raw_html)
+        doc.select(non_content_tags).remove()
+        return if (has_readable_text(doc.body())) degraded_email_html(doc.body().html()) else ""
+    }
+
     private fun bounded_input(raw_html: String): String =
         if (raw_html.length > max_sanitizer_input_chars) raw_html.take(max_sanitizer_input_chars) else raw_html
 
@@ -169,6 +196,10 @@ object EmailHtmlSanitizer {
         scrub_style_blocks(doc, options)
         autolink_bare_urls(doc, options.clean_tracking_links)
         mark_email_buttons(doc)
+        if (!shows_content(doc.body())) {
+            val fallback = readable_text_fallback(bounded_input(raw_html))
+            if (fallback.isNotBlank()) return fallback
+        }
         val sb = StringBuilder()
         for (css in parts.styles) {
             val safe_css = sanitize_css_block(css, options)
@@ -768,10 +799,13 @@ object EmailHtmlSanitizer {
         if (close.range.first < open.last) return unsplit
         val trailer = html.substring(close.range.last + 1)
         return DocumentParts(
-            html.substring(open.last + 1, close.range.first),
+            html.substring(open.last + 1, close.range.first) + trailing_content(trailer),
             style_blocks(preamble) + style_blocks(trailer),
         )
     }
+
+    private fun trailing_content(trailer: String): String =
+        remove_tags(remove_blocks(trailer, style_block), document_end_tag).takeIf { it.isNotBlank() }.orEmpty()
 
     private fun is_document_preamble(prefix: String): Boolean {
         var stripped = remove_blocks(prefix, comment_block)
@@ -820,16 +854,6 @@ object EmailHtmlSanitizer {
             .preserveRelativeLinks(false)
     }
 
-    private fun strip_mso_conditionals(html: String): String {
-        var out = html
-        out = remove_blocks(out, mso_conditional_block)
-        out = out.replace(mso_downlevel_open_regex, "")
-        out = out.replace(mso_downlevel_close_regex, "")
-        out = out.replace(mso_downlevel_empty_regex, "")
-        out = out.replace(mso_endif_regex, "")
-        return out
-    }
-
     fun neutralize_amp_markup(html: String): String {
         if (!html.contains("amp", ignoreCase = true)) return html
         var result = html
@@ -844,12 +868,12 @@ object EmailHtmlSanitizer {
     }
 
     fun repair_comment_markup(html: String): String {
-        return neutralize_unterminated_comments(strip_mso_conditionals(neutralize_amp_markup(html)))
+        return neutralize_unterminated_comments(neutralize_amp_markup(remove_html_comments(html)))
     }
 
     private fun strip_dangerous_blocks(html: String): String {
-        var out = neutralize_amp_markup(html)
-        out = strip_mso_conditionals(out)
+        var out = remove_html_comments(html)
+        out = neutralize_amp_markup(out)
         out = strip_script_like_blocks(out)
         out = remove_tags(out, embed_tag_open)
         out = remove_tags(out, base_tag_open)
@@ -858,8 +882,6 @@ object EmailHtmlSanitizer {
         out = remove_tags(out, form_tag_open)
         return neutralize_unterminated_comments(out)
     }
-
-    private val comment_end_regex = Regex("--!?>")
 
     private val meta_tag_open = Regex("<meta\\b", RegexOption.IGNORE_CASE)
     private val meta_refresh_attribute = Regex("http-equiv\\s*=\\s*[\"']?refresh", RegexOption.IGNORE_CASE)
@@ -880,19 +902,12 @@ object EmailHtmlSanitizer {
         opens_tag = true,
         required = Regex("\\samp(?:4email|4ads)?-boilerplate\\b", RegexOption.IGNORE_CASE),
     )
-    private val mso_conditional_block = BlockKind(
-        Regex("<!--\\[if\\s(?>[^\\]!]{0,200}?mso)[^\\]]{0,200}+\\]>", RegexOption.IGNORE_CASE),
-        Regex("--!?>"),
-    )
     private val body_open_tag = Regex("<body\\b", RegexOption.IGNORE_CASE)
     private val body_close_regex = Regex("</body\\s*>", RegexOption.IGNORE_CASE)
+    private val document_end_tag = Regex("</(?:html|body)\\b", RegexOption.IGNORE_CASE)
     private val doctype_open = Regex("<!doctype\\b", RegexOption.IGNORE_CASE)
     private val html_open_tag = Regex("<html\\b", RegexOption.IGNORE_CASE)
     private val document_shell_tag_open = Regex("</?(?:head|meta|link|title|base|style)\\b", RegexOption.IGNORE_CASE)
-    private val mso_downlevel_open_regex = Regex("<!--\\[if\\s!mso\\]><!-->\\s*", RegexOption.IGNORE_CASE)
-    private val mso_downlevel_close_regex = Regex("(?<!\\s)\\s*<!--<!\\[endif\\]\\s*--\\s*>", RegexOption.IGNORE_CASE)
-    private val mso_downlevel_empty_regex = Regex("<!--\\[if\\s!mso\\]>\\s*<!--\\s*--\\s*>", RegexOption.IGNORE_CASE)
-    private val mso_endif_regex = Regex("<!--\\s*<!\\[endif\\]\\s*--\\s*>", RegexOption.IGNORE_CASE)
     private val amp_img_open_regex = Regex("<amp-img\\b", RegexOption.IGNORE_CASE)
     private val amp_img_close_regex = Regex("</amp-img\\s*>", RegexOption.IGNORE_CASE)
     private val embed_tag_open = Regex("<embed\\b", RegexOption.IGNORE_CASE)
@@ -949,46 +964,21 @@ object EmailHtmlSanitizer {
     private fun neutralize_unterminated_comments(html: String): String {
         if (!html.contains("<!--")) return html
 
-        val out = StringBuilder()
+        val out = StringBuilder(html.length)
         var cursor = 0
+        var unclosed = false
 
         while (true) {
             val open = html.indexOf("<!--", cursor)
-
             if (open < 0) break
 
-            val body_start = open + 4
-            val abrupt = when {
-                html.startsWith("->", body_start) -> 2
-                html.startsWith(">", body_start) -> 1
-                else -> 0
-            }
-
-            if (abrupt > 0) {
-                out.append(html, cursor, open)
-                cursor = body_start + abrupt
-                continue
-            }
-
-            val end = comment_end_regex.find(html, body_start)
-
-            if (end == null) {
-                out.append(html, cursor, open)
-                cursor = body_start
-                if (html.regionMatches(body_start, "[if", 0, 3, ignoreCase = true)) {
-                    val tail = html.indexOf('>', body_start)
-
-                    if (tail >= 0) cursor = tail + 1
-                }
-                break
-            }
-
-            out.append(html, cursor, end.range.last + 1)
-            cursor = end.range.last + 1
+            val end = if (unclosed) -1 else html_comment_end(html, open)
+            out.append(html, cursor, open)
+            if (end < 0) unclosed = true else out.append(html, open, end)
+            cursor = if (end < 0) open + 4 else end
         }
 
         out.append(html, cursor, html.length)
-
         return out.toString()
     }
 

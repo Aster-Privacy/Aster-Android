@@ -434,6 +434,10 @@
     <string name="label_name">Etiket adı</string>
     <string name="create_alias">Takma ad oluştur</string>
     <string name="create_alias_invalid_chars">Yalnızca harf, rakam, nokta, alt çizgi ve tire kullanın.</string>
+    <string name="create_alias_too_short">En az 3 karakter kullanın.</string>
+    <string name="create_alias_too_long">En fazla 64 karakter kullanın.</string>
+    <string name="create_alias_consecutive_dots">Takma ad art arda iki nokta içeremez.</string>
+    <string name="create_alias_numeric_only">Takma ad yalnızca rakamlardan oluşamaz.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">Hesaplar</string>
     <string name="switch_workspace">Çalışma alanını değiştir</string>
@@ -1026,6 +1030,7 @@
     <string name="vault_open_failed_title">Bazı e-postalar açılamıyor</string>
     <string name="vault_open_failed_body">Web\'de oturum açın, ardından burada yeniden oturum açın.</string>
     <string name="storage_key_update_pending_notice">Aster Mail, kayıtlı verilerinizi koruyan anahtarı güncellemeyi tamamlayamadı. Değişiklikleriniz kaydedilmeye devam ediyor ve Aster Mail arka planda denemeyi sürdürüyor.</string>
+    <string name="storage_key_saved_chats_pending_notice">Kayıtlı bazı sohbet verileri yeni anahtarınıza taşınamadı, bu yüzden Aster Mail eski anahtarınızı hâlâ kabul ediyor. Aster Mail denemeye devam eder.</string>
     <string name="could_not_start_checkout">Ödeme başlatılamadı</string>
     <string name="could_not_open_portal">Faturalandırma portalı açılamadı</string>
     <string name="cancel_failed">Abonelik iptal edilemedi</string>

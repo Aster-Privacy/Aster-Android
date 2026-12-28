@@ -698,7 +698,9 @@ private const val PGP_ARMOR_MARKER = "-----BEGIN PGP"
 internal fun select_display_html(body_text: String, body_html: String?): String? {
     if (body_html.isNullOrBlank()) return null
     val text_was_decrypted = body_text.isNotBlank() && !body_text.contains(PGP_ARMOR_MARKER)
-    return if (text_was_decrypted && body_html.contains(PGP_ARMOR_MARKER)) null else body_html
+    if (!text_was_decrypted) return body_html
+    val html_adds_nothing = body_html.contains(PGP_ARMOR_MARKER) || org.astermail.android.mail.html_shows_nothing(body_html)
+    return if (html_adds_nothing) null else body_html
 }
 
 private val PATCH_MARKER = Regex("^(?:diff --git |@@ -\\d)", RegexOption.MULTILINE)

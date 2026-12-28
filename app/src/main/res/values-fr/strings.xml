@@ -460,6 +460,10 @@
     <string name="label_name">Nom du libellé</string>
     <string name="create_alias">Créer un alias</string>
     <string name="create_alias_invalid_chars">Utilisez uniquement des lettres, des chiffres, des points, des traits de soulignement et des tirets.</string>
+    <string name="create_alias_too_short">Utilisez au moins 3 caractères.</string>
+    <string name="create_alias_too_long">Utilisez 64 caractères au maximum.</string>
+    <string name="create_alias_consecutive_dots">Un alias ne peut pas contenir deux points consécutifs.</string>
+    <string name="create_alias_numeric_only">Un nom d\'alias ne peut pas être uniquement des chiffres.</string>
     <string name="alias_placeholder">utilisateur@astermail.org</string>
     <string name="accounts">Comptes</string>
     <string name="switch_workspace">Changer d\'espace de travail</string>
@@ -1080,6 +1084,7 @@
     <string name="vault_open_failed_title">Certains e-mails ne s\'ouvrent pas</string>
     <string name="vault_open_failed_body">Connectez-vous sur le web, puis reconnectez-vous ici.</string>
     <string name="storage_key_update_pending_notice">Aster Mail n\'a pas pu terminer la mise à jour de la clé qui protège vos données enregistrées. Vos modifications sont toujours enregistrées, et Aster Mail continue d\'essayer en arrière-plan.</string>
+    <string name="storage_key_saved_chats_pending_notice">Certaines données de discussion enregistrées n\'ont pas pu être transférées vers votre nouvelle clé. Aster Mail accepte donc toujours votre ancienne clé. Aster Mail continue d\'essayer.</string>
     <string name="could_not_start_checkout">Impossible de démarrer le paiement</string>
     <string name="could_not_open_portal">Impossible d\'ouvrir le portail de facturation</string>
     <string name="cancel_failed">Impossible d\'annuler l\'abonnement</string>

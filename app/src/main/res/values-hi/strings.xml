@@ -688,6 +688,10 @@
     <string name="label_name">लेबल का नाम</string>
     <string name="create_alias">एलियास बनाएं</string>
     <string name="create_alias_invalid_chars">सिर्फ़ अक्षर, अंक, बिंदु, अंडरस्कोर और हाइफ़न इस्तेमाल करें।</string>
+    <string name="create_alias_too_short">कम से कम 3 वर्ण इस्तेमाल करें।</string>
+    <string name="create_alias_too_long">64 या उससे कम वर्ण इस्तेमाल करें।</string>
+    <string name="create_alias_consecutive_dots">एलियास में लगातार दो बिंदु नहीं हो सकते।</string>
+    <string name="create_alias_numeric_only">एलियास का नाम सिर्फ़ अंकों का नहीं हो सकता।</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">खाते</string>
     <string name="switch_workspace">वर्कस्पेस बदलें</string>
@@ -1433,6 +1437,7 @@
     <string name="vault_open_failed_title">कुछ मेल नहीं खुल रहे</string>
     <string name="vault_open_failed_body">वेब पर साइन इन करें, फिर यहाँ दोबारा साइन इन करें।</string>
     <string name="storage_key_update_pending_notice">Aster Mail आपके सहेजे गए डेटा की सुरक्षा करने वाली कुंजी को अपडेट करना पूरा नहीं कर सका। आपके बदलाव अब भी सहेजे जाते हैं, और Aster Mail पृष्ठभूमि में कोशिश करता रहता है।</string>
+    <string name="storage_key_saved_chats_pending_notice">सहेजी गई चैट का कुछ डेटा आपकी नई कुंजी में नहीं ले जाया जा सका, इसलिए Aster Mail अभी भी आपकी पुरानी कुंजी स्वीकार करता है। Aster Mail कोशिश करता रहता है।</string>
     <string name="could_not_start_checkout">चेकआउट शुरू नहीं हो सका</string>
     <string name="could_not_open_portal">बिलिंग पोर्टल नहीं खुल सका</string>
     <string name="cancel_failed">सदस्यता रद्द नहीं हो सकी</string>

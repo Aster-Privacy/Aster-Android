@@ -434,6 +434,10 @@
     <string name="label_name">Nazwa etykiety</string>
     <string name="create_alias">Utwórz alias</string>
     <string name="create_alias_invalid_chars">Używaj tylko liter, cyfr, kropek, podkreśleń i myślników.</string>
+    <string name="create_alias_too_short">Użyj co najmniej 3 znaków.</string>
+    <string name="create_alias_too_long">Użyj maksymalnie 64 znaków.</string>
+    <string name="create_alias_consecutive_dots">Alias nie może zawierać dwóch kropek z rzędu.</string>
+    <string name="create_alias_numeric_only">Nazwa aliasu nie może składać się wyłącznie z cyfr.</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">Konta</string>
     <string name="switch_workspace">Zmień obszar roboczy</string>
@@ -1026,6 +1030,7 @@
     <string name="vault_open_failed_title">Nie można otworzyć niektórych wiadomości</string>
     <string name="vault_open_failed_body">Zaloguj się w przeglądarce, a potem ponownie tutaj.</string>
     <string name="storage_key_update_pending_notice">Aster Mail nie mógł dokończyć aktualizacji klucza, który chroni zapisane dane. Zmiany nadal są zapisywane, a Aster Mail ponawia próby w tle.</string>
+    <string name="storage_key_saved_chats_pending_notice">Niektórych zapisanych danych czatu nie udało się przenieść na nowy klucz, dlatego Aster Mail nadal akceptuje starszy klucz. Aster Mail ponawia próby.</string>
     <string name="could_not_start_checkout">Nie udało się rozpocząć procesu płatności</string>
     <string name="could_not_open_portal">Nie udało się otworzyć portalu rozliczeń</string>
     <string name="cancel_failed">Nie udało się anulować subskrypcji</string>
