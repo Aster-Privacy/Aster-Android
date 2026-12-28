@@ -434,6 +434,10 @@
     <string name="label_name">标签名称</string>
     <string name="create_alias">创建别名</string>
     <string name="create_alias_invalid_chars">只能使用字母、数字、点、下划线和连字符。</string>
+    <string name="create_alias_too_short">请使用至少 3 个字符。</string>
+    <string name="create_alias_too_long">请使用不超过 64 个字符。</string>
+    <string name="create_alias_consecutive_dots">别名中不能包含连续的两个点。</string>
+    <string name="create_alias_numeric_only">别名名称不能仅由数字组成。</string>
     <string name="alias_placeholder">username@astermail.org</string>
     <string name="accounts">账户</string>
     <string name="switch_workspace">切换工作区</string>

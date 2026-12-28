@@ -435,6 +435,10 @@
     <string name="label_name">Labelname</string>
     <string name="create_alias">Alias erstellen</string>
     <string name="create_alias_invalid_chars">Verwenden Sie nur Buchstaben, Zahlen, Punkte, Unterstriche und Bindestriche.</string>
+    <string name="create_alias_too_short">Verwenden Sie mindestens 3 Zeichen.</string>
+    <string name="create_alias_too_long">Verwenden Sie höchstens 64 Zeichen.</string>
+    <string name="create_alias_consecutive_dots">Ein Alias darf keine zwei Punkte hintereinander enthalten.</string>
+    <string name="create_alias_numeric_only">Ein Alias-Name darf nicht nur aus Ziffern bestehen.</string>
     <string name="alias_placeholder">benutzername@astermail.org</string>
     <string name="accounts">Konten</string>
     <string name="switch_workspace">Arbeitsbereich wechseln</string>

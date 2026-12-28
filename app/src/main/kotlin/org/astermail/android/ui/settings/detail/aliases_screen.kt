@@ -156,6 +156,8 @@ import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.billing.PlanLimitsViewModel
 import org.astermail.android.design.components.UpgradeGate
+import org.astermail.android.settings.alias_local_part_min_length
+import org.astermail.android.settings.alias_local_part_error
 import org.astermail.android.settings.DecryptedDeletedAlias
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.settings.dns_caveat_res
@@ -3816,14 +3818,16 @@ private fun create_alias_dialog(
         ?: selectable_domains.firstOrNull()
         ?: AliasDomainOption(preferred_domain)
 
-    val local_part_valid = remember(local_part) {
-        local_part.length in 3..64 &&
-            local_part.matches(Regex("^[a-z0-9][a-z0-9._-]*[a-z0-9]$")) &&
-            !local_part.contains("..") &&
-            !local_part.matches(Regex("^[0-9]+$"))
-    }
+    val local_part_error = alias_local_part_error(
+        local_part,
+        alias_local_part_min_length(
+            is_custom_domain = active_domain.domain_id != null,
+            short_aliases_allowed = settings_state.short_aliases_allowed,
+        ),
+    )
+    val local_part_valid = local_part_error == null
 
-    LaunchedEffect(local_part, active_domain) {
+    LaunchedEffect(local_part, active_domain, local_part_valid) {
         if (!local_part_valid) {
             availability = null
             checking = false
@@ -3853,11 +3857,9 @@ private fun create_alias_dialog(
                     placeholder = stringResource(R.string.create_alias_placeholder),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    error_text = if (local_part.isNotEmpty() && !local_part_valid) {
-                        stringResource(R.string.create_alias_invalid_chars)
-                    } else {
-                        null
-                    },
+                    error_text = local_part_error
+                        ?.takeIf { local_part.isNotEmpty() }
+                        ?.let { stringResource(it.message_res) },
                     trailing_icon = when {
                         checking -> {
                             { org.astermail.android.design.components.aster_spinner(modifier = Modifier.size(16.dp), color = colors.text_muted, stroke_width = 2.dp) }
@@ -3981,7 +3983,7 @@ private fun create_alias_dialog(
             }
         },
         footer = {
-            val can_create = local_part.isNotBlank() &&
+            val can_create = local_part_valid &&
                 captcha_token != null &&
                 !checking &&
                 availability !is SettingsViewModel.AliasAvailability.Taken

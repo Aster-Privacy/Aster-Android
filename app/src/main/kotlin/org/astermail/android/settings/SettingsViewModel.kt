@@ -233,6 +233,7 @@ data class SettingsUiState(
     val allowed_senders_error: String? = null,
     val aliases: List<AliasInfo> = emptyList(),
     val max_aliases: Int = 0,
+    val short_aliases_allowed: Boolean = false,
     val custom_domain_addresses: List<CustomDomainAddressInfo> = emptyList(),
     val domains: List<CustomDomain> = emptyList(),
     val domains_loading: Boolean = false,
@@ -1865,6 +1866,7 @@ class SettingsViewModel @Inject constructor(
                     aliases_loaded = true,
                     aliases_settled = true,
                     max_aliases = max_aliases,
+                    short_aliases_allowed = first_page.short_aliases_allowed,
                     is_loading = false,
                     aliases_loading = false,
                 )
@@ -2292,9 +2294,11 @@ class SettingsViewModel @Inject constructor(
         val current = _state.value.aliases.firstOrNull { it.id == alias_id } ?: return
         if (current.removed_for_safety) return
         val new_enabled = !current.is_enabled
-        if (new_enabled) {
+        if (new_enabled && !current.is_random && !current.is_retained_primary) {
             val max = _state.value.max_aliases
-            val active_count = _state.value.aliases.count { it.is_enabled }
+            val active_count = _state.value.aliases.count {
+                it.is_enabled && !it.is_random && !it.is_retained_primary
+            }
             if (max > 0 && active_count >= max) {
                 _state.value = _state.value.copy(
                     action_result = context.getString(R.string.alias_forward_limit_reached),
