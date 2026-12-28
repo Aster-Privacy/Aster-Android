@@ -128,7 +128,7 @@ class StorageRekeyWorker(
         private const val RECHECK_WORK_NAME = "storage_rekey_recheck"
         private const val KEY_RECHECK = "recheck"
         private const val STATE_PREFS_NAME = "storage_rekey_worker"
-        private const val FIRST_RUN_KEY = "first_run_" + SETTLED_SWEEP_ID
+        private const val FIRST_RUN_KEY_PREFIX = "first_run_" + SETTLED_SWEEP_ID + "_"
 
         fun enqueue(context: Context) {
             schedule(context, 0, 0, 0, ExistingWorkPolicy.KEEP)
@@ -147,15 +147,19 @@ class StorageRekeyWorker(
         }
 
         fun enqueue_first_run(context: Context) {
+            val user_id = EntryPointAccessors
+                .fromApplication(context.applicationContext, StorageRekeyEntryPoint::class.java)
+                .storage_rekey_service()
+                .current_user_id() ?: return
             val state = context.getSharedPreferences(STATE_PREFS_NAME, Context.MODE_PRIVATE)
-            if (!state.getBoolean(FIRST_RUN_KEY, false)) enqueue(context)
+            if (!state.getBoolean(FIRST_RUN_KEY_PREFIX + user_id, false)) enqueue(context)
         }
 
-        fun record_first_run(context: Context) {
+        fun record_first_run(context: Context, user_id: String) {
             runCatching {
                 context.getSharedPreferences(STATE_PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
-                    .putBoolean(FIRST_RUN_KEY, true)
+                    .putBoolean(FIRST_RUN_KEY_PREFIX + user_id, true)
                     .apply()
             }
         }

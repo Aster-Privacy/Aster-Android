@@ -129,6 +129,14 @@ class PrefsProgressStore(
     }
 }
 
+private const val BLOCKED_SWEEP_NAME_PREFIX = SETTLED_SWEEP_ID + "_blocked_"
+
+internal fun blocked_sweep_store(prefs: SharedPreferences?, user_id: String): ProgressStore =
+    PrefsProgressStore(prefs, BLOCKED_SWEEP_NAME_PREFIX + user_id)
+
+internal fun has_blocked_sweep_entry(prefs: SharedPreferences?): Boolean =
+    prefs?.all?.keys?.any { it.startsWith(PROGRESS_KEY_PREFIX + BLOCKED_SWEEP_NAME_PREFIX) } ?: true
+
 fun storage_password_keys(
     passphrase: ByteArray,
     salts: List<ByteArray>,
@@ -748,8 +756,9 @@ class StorageRekeyService @Inject constructor(
         outcome
     }
 
-    fun has_blocked_sweep(): Boolean =
-        prefs?.all?.keys?.any { it.startsWith(SETTLED_SWEEP_ID + "_blocked_") } ?: true
+    fun has_blocked_sweep(): Boolean = has_blocked_sweep_entry(prefs)
+
+    fun current_user_id(): String? = session_key_store.get_user_id()
 
     suspend fun run(is_cancelled: () -> Boolean = { false }): ResealRunResult = run_mutex.withLock {
         run_now(is_cancelled)
@@ -771,7 +780,6 @@ class StorageRekeyService @Inject constructor(
                 StepCounts(),
                 (outcome as? StorageVaultOutcome.Skipped)?.reason,
             )
-        StorageRekeyWorker.record_first_run(context)
         runCatching { keep_side_copy(api, vault, user_id) }
         runCatching { refresh_backup_for(api, vault, user_id, ask_server = true) }
         val proof_ids = current_login_proof_ids()
@@ -849,7 +857,7 @@ class StorageRekeyService @Inject constructor(
                         held_moves = PrefsProgressStore(prefs, sweep_step + "_moves_" + user_id),
                         owner_id = user_id,
                         settled_sweep = settled_sweep,
-                        blocked_sweep = PrefsProgressStore(prefs, SETTLED_SWEEP_ID + "_blocked_" + user_id),
+                        blocked_sweep = blocked_sweep_store(prefs, user_id),
                         key_in_use = !retired_before,
                         set_aside = { keys -> set_aside_legacy_keys(api, keys, user_id) },
                     )
@@ -861,6 +869,9 @@ class StorageRekeyService @Inject constructor(
             }
             if (!retired_before) StorageKeyPendingNotice.observe_sweep(legacy, user_id)
             if (legacy.reason == LEGACY_KEY_ROWS_UNSETTLED) StorageRekeyWorker.enqueue_recheck(context)
+            if (legacy.status !in INCOMPLETE_SWEEP_STATUSES || legacy.reason == LEGACY_KEY_ROWS_UNSETTLED) {
+                StorageRekeyWorker.record_first_run(context, user_id)
+            }
             if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal
         } finally {
             refused_old.forEach { it.fill(0) }
