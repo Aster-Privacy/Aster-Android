@@ -549,4 +549,27 @@ class device_contact_upload_test {
 
         assertEquals(2, plan_contact_import(incoming, emptyList()).new_contacts.size)
     }
+
+    @Test
+    fun `importing same named contacts again leaves each phone on its own contact`() {
+        val stored = listOf(
+            Contact(id = "c_1", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "c_2", name = "John Smith", email = "", phone = "555 0199"),
+        )
+
+        val plan = plan_contact_import(stored.map { it.copy(id = "") }, stored)
+
+        assertTrue(plan.new_contacts.isEmpty())
+        assertTrue(plan.updates.isEmpty())
+    }
+
+    @Test
+    fun `a same named entry without a phone is not imported twice`() {
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "", name = "John Smith", email = ""),
+        )
+
+        assertEquals(1, plan_contact_import(incoming, emptyList()).new_contacts.size)
+    }
 }

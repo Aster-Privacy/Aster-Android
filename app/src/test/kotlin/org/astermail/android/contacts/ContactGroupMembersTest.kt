@@ -343,4 +343,13 @@ class ContactGroupMembersTest {
         assertEquals(tint, avatar.background)
         assertEquals(Color.White, avatar.icon)
     }
+
+    @Test
+    fun `add member search finds a contact by phone number`() {
+        val state = ContactsUiState(
+            contacts = listOf(Contact(id = "c_phone", name = "", email = "", phone = "555 0100")),
+        )
+
+        assertEquals(listOf("c_phone"), group_add_candidates(state, "g_alpha", "5550100").map { it.id })
+    }
 }

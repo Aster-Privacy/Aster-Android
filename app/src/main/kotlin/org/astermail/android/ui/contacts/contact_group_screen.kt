@@ -137,7 +137,7 @@ internal fun group_add_candidates(state: ContactsUiState, group_id: String, quer
             contact_matches_query(it, needle)
         }
         .sortedWith(
-            compareBy<Contact, String>(String.CASE_INSENSITIVE_ORDER) { it.name.ifBlank { it.email } }
+            compareBy<Contact, String>(String.CASE_INSENSITIVE_ORDER) { it.name.ifBlank { it.display_name } }
                 .thenBy { it.email },
         )
         .toList()

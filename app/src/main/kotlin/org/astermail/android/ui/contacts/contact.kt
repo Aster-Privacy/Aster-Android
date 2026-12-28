@@ -64,7 +64,7 @@ data class Contact(
     val pronouns: String = "",
 ) {
     val display_name: String
-        get() = name.ifBlank { email }.ifBlank { phone }.ifBlank { company }
+        get() = name.ifBlank { email }.ifBlank { company }.ifBlank { phone }
             .ifBlank { title }.ifBlank { website }.ifBlank { address }.ifBlank { city }
             .ifBlank { notes.lineSequence().firstOrNull().orEmpty() }.ifBlank { birthday }
 
