@@ -1031,6 +1031,7 @@
     <string name="vault_open_failed_title">Algunos correos no se pueden abrir</string>
     <string name="vault_open_failed_body">Inicia sesión en la web y luego vuelve a iniciarla aquí.</string>
     <string name="storage_key_update_pending_notice">Aster Mail no pudo terminar de actualizar la clave que protege tus datos guardados. Tus cambios se siguen guardando y Aster Mail sigue intentándolo en segundo plano.</string>
+    <string name="storage_key_saved_chats_pending_notice">No se pudieron pasar algunos datos de chat guardados a tu clave nueva, así que Aster Mail sigue aceptando tu clave anterior. Aster Mail lo sigue intentando.</string>
     <string name="could_not_start_checkout">No se pudo iniciar el proceso de pago</string>
     <string name="could_not_open_portal">No se pudo abrir el portal de facturación</string>
     <string name="cancel_failed">No se pudo cancelar la suscripción</string>

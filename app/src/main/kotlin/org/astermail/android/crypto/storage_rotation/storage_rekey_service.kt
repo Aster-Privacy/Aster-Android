@@ -838,6 +838,9 @@ class StorageRekeyService @Inject constructor(
                         held_moves = PrefsProgressStore(prefs, sweep_step + "_moves_" + user_id),
                         owner_id = user_id,
                         settled_sweep = settled_sweep,
+                        blocked_sweep = PrefsProgressStore(prefs, SETTLED_SWEEP_ID + "_blocked_" + user_id),
+                        key_in_use = !retired_before,
+                        set_aside = { keys -> set_aside_legacy_keys(api, keys) },
                     )
                 } finally {
                     legacy_keys.forEach { it.fill(0) }
@@ -845,6 +848,7 @@ class StorageRekeyService @Inject constructor(
                     sweep_held_old.forEach { it.fill(0) }
                 }
             }
+            if (!retired_before) StorageKeyPendingNotice.observe_sweep(legacy)
             if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal
         } finally {
             refused_old.forEach { it.fill(0) }
@@ -986,6 +990,13 @@ class StorageRekeyService @Inject constructor(
         } finally {
             passphrase.fill(0)
         }
+    }
+
+    private suspend fun set_aside_legacy_keys(api: ResealApi, keys: List<ByteArray>): Boolean {
+        val login_proof = session_key_store.get()
+        val retiring = (keys + listOfNotNull(login_proof)).map(StorageWriteKey::retired_key_hash)
+        login_proof?.fill(0)
+        return session_vault_updater(api, session_key_store).set_aside_storage_keys(keys.map(::encode_b64), retiring)
     }
 
     private suspend fun publish_retired_marker(api: ResealApi, vault: JSONObject) {

@@ -30,7 +30,7 @@ import org.astermail.android.mail.ratchet.RatchetStateStore
 import org.astermail.android.storage.SessionKeyStore
 
 const val RATCHET_STATES_STEP = "ratchet_states"
-const val SETTLED_SWEEP_ID = "legacy_key_sweep_v2"
+const val SETTLED_SWEEP_ID = "legacy_key_sweep_v3"
 
 class RatchetSyncReseal(val sealed: SealedValue?)
 

@@ -34,6 +34,9 @@ object StorageKeyPendingNotice {
     private val _pending = MutableStateFlow(false)
     val pending: StateFlow<Boolean> = _pending.asStateFlow()
     private var announced = false
+    private val _saved_chats_pending = MutableStateFlow(false)
+    val saved_chats_pending: StateFlow<Boolean> = _saved_chats_pending.asStateFlow()
+    private var saved_chats_announced = false
 
     fun observe(outcome: StorageVaultOutcome) {
         synchronized(this) {
@@ -47,6 +50,22 @@ object StorageKeyPendingNotice {
         }
     }
 
+    fun observe_sweep(result: ResealRunResult) {
+        synchronized(this) {
+            if (result.reason == LEGACY_KEY_ROWS_UNSETTLED) {
+                if (!saved_chats_announced) _saved_chats_pending.value = true
+                saved_chats_announced = true
+            } else if (result.status == ResealRunStatus.DONE) {
+                saved_chats_announced = false
+                _saved_chats_pending.value = false
+            }
+        }
+    }
+
+    fun consume_saved_chats() {
+        _saved_chats_pending.value = false
+    }
+
     fun consume() {
         _pending.value = false
     }
@@ -55,6 +74,8 @@ object StorageKeyPendingNotice {
         synchronized(this) {
             announced = false
             _pending.value = false
+            saved_chats_announced = false
+            _saved_chats_pending.value = false
         }
     }
 }

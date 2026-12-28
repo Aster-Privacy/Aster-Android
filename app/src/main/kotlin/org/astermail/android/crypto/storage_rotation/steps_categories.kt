@@ -189,7 +189,10 @@ private fun ratchet_item(row: JsonObject, sealed: SealedValue): JsonObject = jso
 )
 
 private fun unsettled_row_count(counts: StepCounts): Int =
-    counts.unreadable + counts.rejected + counts.conflicts + counts.skipped
+    counts.unreadable + openable_row_count(counts)
+
+private fun openable_row_count(counts: StepCounts): Int =
+    counts.rejected + counts.conflicts + counts.skipped
 
 private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject? {
     val conversation_id = conversation_text(row.str("conversation_id"))
@@ -310,8 +313,9 @@ val ratchet_states_step: ResealStep = object : ResealStep {
 
     override suspend fun run(ctx: ResealContext): StepResult {
         val progress = step_progress(ctx, RATCHET_STATES_STEP)
-        if (progress.done && progress.unsettled_rows != null) return StepResult.DONE
+        if (progress.done && progress.unsettled_rows != null && progress.openable_rows != null) return StepResult.DONE
         val unsettled_before = unsettled_row_count(ctx.counts)
+        val openable_before = openable_row_count(ctx.counts)
         val items = ArrayList<JsonObject>()
         for (row in list_ratchet_rows(ctx)) {
             val item = build_ratchet_item(ctx, row)
@@ -319,6 +323,7 @@ val ratchet_states_step: ResealStep = object : ResealStep {
         }
         retry_ratchet_conflicts(ctx, post_ratchet_items(ctx, items))
         progress.unsettled_rows = unsettled_row_count(ctx.counts) - unsettled_before
+        progress.openable_rows = openable_row_count(ctx.counts) - openable_before
         progress.done = true
         ctx.persist()
         return StepResult.DONE
