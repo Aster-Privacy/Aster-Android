@@ -116,6 +116,50 @@ private fun legacy_entries(vault: JSONObject): List<JSONObject> {
     }
 }
 
+const val SET_ASIDE_STORAGE_KEKS_FIELD = "set_aside_storage_keks"
+
+fun merge_set_aside_storage_keks(vault: JSONObject, sources: List<JSONObject>) {
+    val merged = JSONArray()
+    val seen = HashSet<String>()
+    for (source in listOf(vault) + sources) {
+        val array = source.optJSONArray(SET_ASIDE_STORAGE_KEKS_FIELD) ?: continue
+        for (i in 0 until array.length()) {
+            val entry = array.optJSONObject(i) ?: continue
+            val value = entry.optString("k", "")
+            if (value.isNotBlank() && seen.add(value)) merged.put(entry)
+        }
+    }
+    if (merged.length() > 0) vault.put(SET_ASIDE_STORAGE_KEKS_FIELD, merged)
+}
+
+suspend fun VaultUpdater.set_aside_storage_keys(
+    values: List<String>,
+    retiring_hashes: Collection<String>,
+    now: String = Instant.now().toString(),
+): Boolean {
+    val outcome = update { draft ->
+        val held = JSONObject()
+        merge_set_aside_storage_keks(held, listOf(draft.vault))
+        val before = held.optJSONArray(SET_ASIDE_STORAGE_KEKS_FIELD)?.length() ?: 0
+        val moved = legacy_entries(draft.vault).filter {
+            RetiredStorageKeys.is_retired(it.optString("k", ""), retiring_hashes.toSet())
+        }
+        val added = moved + values.map { JSONObject().put("k", it).put("added_at", now) }
+        merge_set_aside_storage_keks(
+            held,
+            listOf(JSONObject().put(SET_ASIDE_STORAGE_KEKS_FIELD, JSONArray(added))),
+        )
+        val after = held.optJSONArray(SET_ASIDE_STORAGE_KEKS_FIELD)?.length() ?: 0
+        if (after == before) {
+            VaultEdit.UNCHANGED
+        } else {
+            draft.vault.put(SET_ASIDE_STORAGE_KEKS_FIELD, held.get(SET_ASIDE_STORAGE_KEKS_FIELD))
+            VaultEdit.CHANGED
+        }
+    }
+    return outcome is VaultUpdateOutcome.Written || outcome is VaultUpdateOutcome.Unchanged
+}
+
 fun preserve_vault_fields(
     server: JSONObject,
     next: JSONObject,
@@ -165,6 +209,7 @@ fun preserve_vault_fields(
     }
     merge_retired_marker(next, listOf(vault_retired_hashes(server), local.retired_hashes))
     merge_kek_id_fields(server, next)
+    merge_set_aside_storage_keks(next, listOf(server))
     if (server.has(LANE_REPLAY_FIELD) || next.has(LANE_REPLAY_FIELD)) {
         next.put(LANE_REPLAY_FIELD, LaneReplay.merge_maps(next.opt(LANE_REPLAY_FIELD), server.opt(LANE_REPLAY_FIELD)))
     }

@@ -24,6 +24,7 @@ package org.astermail.android.auth
 import java.security.MessageDigest
 import java.util.Base64
 import org.astermail.android.api.keys.VaultHistoryEntry
+import org.astermail.android.crypto.storage_rotation.merge_set_aside_storage_keks
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -162,6 +163,7 @@ fun fold_vault_history(
     if (!pgp_history_limited) fold_pgp_history(vault, archived, unlocks, identity)
     with_legacy_identity_texts(vault, missing_same_key_texts(vault, archived, identity))
     carry_missing_storage_keys(vault, archived, now)
+    merge_set_aside_storage_keks(vault, archived)
 }
 
 fun fold_and_check_history(

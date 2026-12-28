@@ -24,6 +24,8 @@ package org.astermail.android.crypto.storage_rotation
 import kotlinx.coroutines.runBlocking
 import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.storage.SessionKeyStore
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -35,6 +37,10 @@ class SettledSweepTest {
     private val legacy_key = ByteArray(32) { (it + 40).toByte() }
     private val unknown_key = ByteArray(32) { (it + 90).toByte() }
     private var retired = 0
+    private var now = 1_000_000L
+    private val set_aside_keys = mutableListOf<String>()
+    private var set_aside_works = true
+    private val blocked_record = MemoryProgressStore()
 
     private suspend fun sweep(
         api: ResealApi,
@@ -42,6 +48,7 @@ class SettledSweepTest {
         legacy_keys: List<ByteArray> = listOf(legacy_key.copyOf()),
         extra_old_keys: List<ByteArray> = emptyList(),
         steps: List<ResealStep> = listOf(ratchet_states_step),
+        key_in_use: Boolean = true,
     ): ResealRunResult = run_legacy_key_sweep(
         view = ratchet_test_view(data_key),
         api = api,
@@ -57,20 +64,153 @@ class SettledSweepTest {
         steps = steps,
         owner_id = RATCHET_TEST_OWNER,
         settled_sweep = settled_sweep,
+        blocked_sweep = blocked_record,
+        key_in_use = key_in_use,
+        set_aside = { keys ->
+            if (set_aside_works) set_aside_keys.addAll(keys.map(::encode_b64))
+            set_aside_works
+        },
+        now_ms = { now },
     )
 
     @Test
-    fun a_second_run_does_no_work() = runBlocking {
+    fun a_second_run_within_a_day_does_no_work_and_keeps_reporting() = runBlocking {
         val server = RatchetRowServer(ratchet_sync_row(unknown_key))
         val settled = MemoryProgressStore()
         assertEquals(LEGACY_KEY_ROWS_UNSETTLED, sweep(server, settled).reason)
         val calls = server.calls.size
 
+        now += BLOCKED_SWEEP_RETRY_MS - 1
         val second = sweep(server, settled)
 
         assertEquals(ResealRunStatus.NOT_NEEDED, second.status)
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, second.reason)
         assertEquals(calls, server.calls.size)
         assertEquals(0, retired)
+    }
+
+    @Test
+    fun a_blocked_row_is_not_recorded_as_settled_and_is_tried_again_the_next_day() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true)
+        val settled = MemoryProgressStore()
+
+        val first = sweep(server, settled)
+
+        assertEquals(1, first.counts.rejected)
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, first.reason)
+        assertEquals(null, settled.snapshot())
+        val calls = server.calls.size
+
+        now += BLOCKED_SWEEP_RETRY_MS
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, sweep(server, settled).reason)
+
+        assertTrue(server.calls.size > calls)
+        assertEquals(0, retired)
+    }
+
+    @Test
+    fun an_unreadable_row_keeps_the_old_key_until_the_waiting_period_ends() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(unknown_key))
+        val settled = MemoryProgressStore()
+        sweep(server, settled)
+
+        now += BLOCKED_SWEEP_WAIT_MS - 1
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, sweep(server, settled).reason)
+
+        assertEquals(0, retired)
+        assertTrue(set_aside_keys.isEmpty())
+    }
+
+    @Test
+    fun the_waiting_period_starts_over_while_the_old_key_still_opens_a_row() = runBlocking {
+        val settled = MemoryProgressStore()
+        sweep(RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true), settled)
+
+        now += BLOCKED_SWEEP_WAIT_MS
+        sweep(RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true), settled)
+        now += BLOCKED_SWEEP_RETRY_MS
+        val later = sweep(RatchetRowServer(ratchet_sync_row(unknown_key)), settled)
+
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, later.reason)
+        assertEquals(0, retired)
+        assertTrue(set_aside_keys.isEmpty())
+    }
+
+    @Test
+    fun an_unreadable_row_sets_the_old_key_aside_and_retires_it_after_the_waiting_period() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(unknown_key))
+        val settled = MemoryProgressStore()
+        sweep(server, settled)
+
+        now += BLOCKED_SWEEP_WAIT_MS
+        val last = sweep(server, settled)
+
+        assertEquals(ResealRunStatus.DONE, last.status)
+        assertEquals(null, last.reason)
+        assertEquals(listOf(encode_b64(legacy_key)), set_aside_keys)
+        assertEquals(1, retired)
+        assertEquals(ratchet_test_state(), open_ratchet_sync_row(server.row, unknown_key))
+        assertNotNull(settled.snapshot())
+        assertEquals(null, blocked_record.snapshot())
+    }
+
+    @Test
+    fun a_refused_row_the_old_key_opens_keeps_that_key_after_the_waiting_period() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true)
+        val settled = MemoryProgressStore()
+        sweep(server, settled)
+
+        now += BLOCKED_SWEEP_WAIT_MS * 4
+        val last = sweep(server, settled)
+
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, last.reason)
+        assertEquals(0, retired)
+        assertTrue(set_aside_keys.isEmpty())
+        assertEquals(null, settled.snapshot())
+        val calls = server.calls.size
+
+        now += BLOCKED_SWEEP_RETRY_MS - 1
+        assertEquals(ResealRunStatus.NOT_NEEDED, sweep(server, settled).status)
+        assertEquals(calls, server.calls.size)
+    }
+
+    @Test
+    fun the_old_key_is_not_retired_when_it_cannot_be_set_aside() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(unknown_key))
+        val settled = MemoryProgressStore()
+        sweep(server, settled)
+        set_aside_works = false
+
+        now += BLOCKED_SWEEP_WAIT_MS
+        val last = sweep(server, settled)
+
+        assertEquals(LEGACY_KEY_RETIRE_PENDING, last.reason)
+        assertEquals(0, retired)
+        assertEquals(null, settled.snapshot())
+    }
+
+    @Test
+    fun a_newly_found_key_does_not_restart_the_waiting_period() = runBlocking {
+        val other_key = ByteArray(32) { (it + 120).toByte() }
+        val server = RatchetRowServer(ratchet_sync_row(unknown_key))
+        val settled = MemoryProgressStore()
+        sweep(server, settled)
+
+        now += BLOCKED_SWEEP_WAIT_MS
+        sweep(server, settled, extra_old_keys = listOf(other_key))
+
+        assertEquals(1, retired)
+    }
+
+    @Test
+    fun a_refused_row_is_not_recorded_as_settled_after_the_key_is_retired() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true)
+        val settled = MemoryProgressStore()
+
+        val result = sweep(server, settled, key_in_use = false)
+
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, result.reason)
+        assertEquals(null, settled.snapshot())
     }
 
     @Test
@@ -94,25 +234,6 @@ class SettledSweepTest {
         sweep(server, settled)
 
         assertEquals(null, settled.snapshot())
-        assertEquals(0, retired)
-    }
-
-    @Test
-    fun a_rejected_row_settles_without_retiring_the_old_key() = runBlocking {
-        val server = RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true)
-        val settled = MemoryProgressStore()
-
-        val first = sweep(server, settled)
-
-        assertEquals(1, first.counts.rejected)
-        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, first.reason)
-        assertNotNull(settled.snapshot())
-        assertEquals(0, retired)
-        assertEquals(ratchet_test_state(), open_ratchet_sync_row(server.row, legacy_key))
-        val calls = server.calls.size
-
-        assertEquals(ResealRunStatus.NOT_NEEDED, sweep(server, settled).status)
-        assertEquals(calls, server.calls.size)
         assertEquals(0, retired)
     }
 
@@ -166,13 +287,55 @@ class SettledSweepTest {
         val settled = MemoryProgressStore()
         val repeat_keys = repeat_sweep_keys(store, settled)
         val server = RatchetRowServer(ratchet_sync_row(unknown_key))
-        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, sweep(server, settled, legacy_keys = repeat_keys).reason)
+        assertEquals(
+            LEGACY_KEY_ROWS_UNSETTLED,
+            sweep(server, settled, legacy_keys = repeat_keys, key_in_use = false).reason,
+        )
 
         val later = repeat_sweep_keys(store, settled)
         assertEquals(repeat_keys.map(::encode_b64), later.map(::encode_b64))
-        sweep(server, settled, legacy_keys = later, extra_old_keys = listOf(unknown_key.copyOf()))
+        sweep(
+            server,
+            settled,
+            legacy_keys = later,
+            extra_old_keys = listOf(unknown_key.copyOf()),
+            key_in_use = false,
+        )
 
         assertEquals(ratchet_test_state(), open_ratchet_sync_row(server.row, data_key))
         assertTrue(repeat_sweep_keys(store, settled).isEmpty())
+    }
+
+    @Test
+    fun a_vault_write_keeps_set_aside_keys_from_both_sides() {
+        fun vault(value: String) = JSONObject().put(
+            SET_ASIDE_STORAGE_KEKS_FIELD,
+            JSONArray().put(JSONObject().put("k", value)),
+        )
+
+        val merged = preserve_vault_fields(vault("server_key"), vault("next_key"), LocalStorageKeys.NONE, false, "now")
+
+        val entries = merged.getJSONArray(SET_ASIDE_STORAGE_KEKS_FIELD)
+        assertEquals(
+            listOf("next_key", "server_key"),
+            (0 until entries.length()).map { entries.getJSONObject(it).getString("k") },
+        )
+    }
+
+    @Test
+    fun the_saved_chats_notice_is_raised_once_and_cleared_on_reset() {
+        StorageKeyPendingNotice.reset()
+        val unsettled = ResealRunResult(ResealRunStatus.DONE, StepCounts(), LEGACY_KEY_ROWS_UNSETTLED)
+
+        StorageKeyPendingNotice.observe_sweep(unsettled)
+        assertTrue(StorageKeyPendingNotice.saved_chats_pending.value)
+        StorageKeyPendingNotice.consume_saved_chats()
+        StorageKeyPendingNotice.observe_sweep(unsettled)
+        assertTrue(!StorageKeyPendingNotice.saved_chats_pending.value)
+
+        StorageKeyPendingNotice.reset()
+        StorageKeyPendingNotice.observe_sweep(unsettled)
+        assertTrue(StorageKeyPendingNotice.saved_chats_pending.value)
+        StorageKeyPendingNotice.reset()
     }
 }

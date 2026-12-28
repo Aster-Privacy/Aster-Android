@@ -2913,6 +2913,7 @@ class AuthRepository @Inject constructor(
                 recovered_keks = recovered_keks,
                 recovered_ratchet = recovered_ratchet,
                 base_encrypted_vault = stored_vault.first,
+                old_vaults = old_vaults,
             )
             if (!committed.written || committed.dropped_any) return 0
 
@@ -3018,6 +3019,7 @@ class AuthRepository @Inject constructor(
                 recovered_keks = recovered_keks,
                 recovered_ratchet = recovered_ratchet,
                 base_encrypted_vault = stored_vault.first,
+                old_vaults = old_vaults,
             )
             if (!committed.written) return CodeRestoreResult(restored = 0, incomplete = opened.size)
 
@@ -3046,6 +3048,7 @@ class AuthRepository @Inject constructor(
         recovered_keks: List<String>,
         recovered_ratchet: List<org.json.JSONObject>,
         base_encrypted_vault: String,
+        old_vaults: List<org.json.JSONObject> = emptyList(),
     ): RecoveredKeyCommitResult {
         if (session_key_store.get_user_id() != user_id) return RECOVERED_KEYS_NOT_WRITTEN
         val local_vault = session_key_store.get_encrypted_vault()
@@ -3072,6 +3075,7 @@ class AuthRepository @Inject constructor(
                 recovered_ratchet,
             )
             vault.put("ratchet_previous_keys", ratchet.keys)
+            org.astermail.android.crypto.storage_rotation.merge_set_aside_storage_keks(vault, old_vaults)
             merged_keks = keks
             merged_ratchet = ratchet
             org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED

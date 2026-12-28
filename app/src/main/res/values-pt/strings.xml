@@ -1030,6 +1030,7 @@
     <string name="vault_open_failed_title">Alguns e-mails não abrem</string>
     <string name="vault_open_failed_body">Inicie sessão na web e, em seguida, inicie sessão aqui novamente.</string>
     <string name="storage_key_update_pending_notice">O Aster Mail não conseguiu concluir a atualização da chave que protege os seus dados guardados. As suas alterações continuam a ser guardadas e o Aster Mail continua a tentar em segundo plano.</string>
+    <string name="storage_key_saved_chats_pending_notice">Não foi possível mover alguns dados de conversas guardados para a sua nova chave, por isso o Aster Mail continua a aceitar a chave antiga. O Aster Mail continua a tentar.</string>
     <string name="could_not_start_checkout">Não foi possível iniciar o pagamento</string>
     <string name="could_not_open_portal">Não foi possível abrir o portal de faturação</string>
     <string name="cancel_failed">Não foi possível cancelar a subscrição</string>
