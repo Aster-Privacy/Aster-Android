@@ -1573,7 +1573,8 @@ class ContactsRepository @Inject constructor(
             val searchable = if (contact.name.isBlank() && emails.isEmpty()) {
                 contact.unnamed_identity()
             } else {
-                val suffix = if (emails.isEmpty() && phone.isNotEmpty()) "\u0000$phone" else ""
+                val digits = phone.filter { it in '0'..'9' }.ifEmpty { phone }
+                val suffix = if (emails.isEmpty() && digits.isNotEmpty()) "\u0000$digits" else ""
                 "$first $last ${emails.joinToString(" ")}$suffix".lowercase(java.util.Locale.ROOT)
             }
             val hash = hmac_sha256(sub, searchable.toByteArray(Charsets.UTF_8))

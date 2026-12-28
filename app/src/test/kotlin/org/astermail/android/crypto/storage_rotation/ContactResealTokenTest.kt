@@ -39,7 +39,7 @@ class ContactResealTokenTest {
 
     @Test
     fun `a key change keeps the phone number in the token of a contact without an email`() {
-        assertEquals("john smith \u0000555 0100", contact_reseal_token_input(record(emptyList(), "555 0100")))
+        assertEquals("john smith \u00005550100", contact_reseal_token_input(record(emptyList(), "555 0100")))
     }
 
     @Test

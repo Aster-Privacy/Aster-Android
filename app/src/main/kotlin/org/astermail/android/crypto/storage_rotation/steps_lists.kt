@@ -135,9 +135,12 @@ internal fun contact_reseal_token_input(record: JsonObject): String {
     val identity = "${lists_js_string(record["first_name"])} ${lists_js_string(record["last_name"])} " +
         emails.joinToString(" ")
     val first_entry = (record["phone_entries"] as? JsonArray)?.firstOrNull() as? JsonObject
-    val phone = record.str("phone")?.trim().orEmpty().ifEmpty { first_entry?.str("value")?.trim().orEmpty() }
+    val phone = record.str("phone")?.trim().orEmpty()
+        .ifEmpty { first_entry?.str("value")?.trim().orEmpty() }
+        .ifEmpty { record.str("work_phone")?.trim().orEmpty() }
     if (identity.isNotBlank()) {
-        val suffix = if (emails.isEmpty() && phone.isNotEmpty()) "\u0000$phone" else ""
+        val digits = phone.filter { it in '0'..'9' }.ifEmpty { phone }
+        val suffix = if (emails.isEmpty() && digits.isNotEmpty()) "\u0000$digits" else ""
         return "$identity$suffix".lowercase()
     }
     val company = record.str("company")?.trim().orEmpty()
