@@ -1874,10 +1874,8 @@ class ContactsRepository @Inject constructor(
 
     private fun dropped_work_email(obj: org.json.JSONObject, contact: Contact): String? {
         val previous_emails = obj.optJSONArray("emails") ?: return null
-        val primary = previous_emails.optString(0, "")
-        val typed = entry_value(obj, "email_entries", "work")
-        val previous = typed.takeIf { it.isNotBlank() && !it.equals(primary, ignoreCase = true) }
-            ?: previous_emails.optString(1, "")
+        val stored = List(previous_emails.length()) { previous_emails.optString(it, "") }
+        val previous = resolve_work_email(stored, entry_value(obj, "email_entries", "work"))
         return previous.takeIf {
             it.isNotBlank() &&
                 !it.equals(contact.work_email, ignoreCase = true) &&

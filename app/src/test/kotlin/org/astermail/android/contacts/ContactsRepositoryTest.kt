@@ -486,6 +486,32 @@ class ContactsRepositoryTest {
     }
 
     @Test
+    fun `update_contact keeps a further work typed address when nothing changed`() = runTest {
+        val raw = """{"first_name":"Bob","emails":["bob@example.org","bob@example.net","bob@corp.example"],""" +
+            """"email_entries":[{"value":"bob@example.org","type":"other"},{"value":"bob@example.net","type":"other"},""" +
+            """{"value":"bob@corp.example","type":"work"}]}"""
+        val captured = slot<org.astermail.android.api.contacts.UpdateContactRequest>()
+        coEvery { contacts_api.update_contact(eq("c_6"), capture(captured)) } returns
+            org.astermail.android.api.contacts.UpdateContactResponse(success = true)
+
+        val contact = Contact(
+            id = "c_6",
+            name = "Bob",
+            email = "bob@example.org",
+            work_email = "bob@example.net",
+            raw_json = raw,
+        )
+        assertTrue(repo.update_contact("c_6", contact).isSuccess)
+
+        val json = decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
+        val emails = json.getJSONArray("emails")
+        assertEquals(
+            listOf("bob@example.org", "bob@example.net", "bob@corp.example"),
+            List(emails.length()) { emails.getString(it) },
+        )
+    }
+
+    @Test
     fun `create_contact propagates api error`() = runTest {
         coEvery { contacts_api.create_contact(any()) } throws RuntimeException("conflict")
 
