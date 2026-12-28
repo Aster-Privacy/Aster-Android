@@ -154,9 +154,10 @@ suspend fun run_legacy_key_sweep(
     if (result.unsettled_ratchet > 0) {
         if (!key_in_use && result.openable_ratchet == 0) {
             settled_sweep?.save(ResealProgress(sweep_id, blocked = result.unsettled_ratchet))
+            blocked_sweep?.clear()
             return result.copy(reason = LEGACY_KEY_ROWS_UNSETTLED)
         }
-        val since = blocked?.since ?: now
+        val since = if (result.openable_ratchet > 0) now else blocked?.since ?: now
         if (result.openable_ratchet > 0 || now - since < BLOCKED_SWEEP_WAIT_MS) {
             save_blocked_sweep(blocked_sweep, timer_id, BlockedSweep(sweep_id, since, now))
             return result.copy(reason = LEGACY_KEY_ROWS_UNSETTLED)

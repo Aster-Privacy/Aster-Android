@@ -426,6 +426,7 @@ class StorageRekeyService @Inject constructor(
 
         @Volatile private var vault_keys_listener: ((JSONObject) -> Unit)? = null
         private val backup_refresh_mutex = Mutex()
+        private val run_mutex = Mutex()
         private val backup_scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val backup_retry_at = Collections.synchronizedMap(HashMap<String, Long>())
         private val memory_backup_keys = Collections.synchronizedMap(HashMap<String, Set<String>>())
@@ -747,7 +748,14 @@ class StorageRekeyService @Inject constructor(
         outcome
     }
 
-    suspend fun run(is_cancelled: () -> Boolean = { false }): ResealRunResult = withContext(Dispatchers.Default) {
+    fun has_blocked_sweep(): Boolean =
+        prefs?.all?.keys?.any { it.startsWith(SETTLED_SWEEP_ID + "_blocked_") } ?: true
+
+    suspend fun run(is_cancelled: () -> Boolean = { false }): ResealRunResult = run_mutex.withLock {
+        run_now(is_cancelled)
+    }
+
+    private suspend fun run_now(is_cancelled: () -> Boolean): ResealRunResult = withContext(Dispatchers.Default) {
         val user_id = session_key_store.get_user_id()
         if (user_id == null || !is_unlocked()) {
             return@withContext ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts(), "locked")
@@ -763,6 +771,7 @@ class StorageRekeyService @Inject constructor(
                 StepCounts(),
                 (outcome as? StorageVaultOutcome.Skipped)?.reason,
             )
+        StorageRekeyWorker.record_first_run(context)
         runCatching { keep_side_copy(api, vault, user_id) }
         runCatching { refresh_backup_for(api, vault, user_id, ask_server = true) }
         val proof_ids = current_login_proof_ids()
@@ -825,7 +834,9 @@ class StorageRekeyService @Inject constructor(
                         store = PrefsProgressStore(prefs, sweep_step + "_" + user_id),
                         legacy_keys = legacy_keys,
                         retire = {
-                            retired_before || StorageWriteKey.retire_legacy_keys(session_key_store, legacy_keys)
+                            retired_before ||
+                                session_key_store.get_user_id() == user_id &&
+                                StorageWriteKey.retire_legacy_keys(session_key_store, legacy_keys)
                         },
                         steps = if (retired_before) listOf(ratchet_states_step) else DEFAULT_RESEAL_STEPS,
                         still_current = { vault_rotator.server_storage_key_matches(expected) },
@@ -840,7 +851,7 @@ class StorageRekeyService @Inject constructor(
                         settled_sweep = settled_sweep,
                         blocked_sweep = PrefsProgressStore(prefs, SETTLED_SWEEP_ID + "_blocked_" + user_id),
                         key_in_use = !retired_before,
-                        set_aside = { keys -> set_aside_legacy_keys(api, keys) },
+                        set_aside = { keys -> set_aside_legacy_keys(api, keys, user_id) },
                     )
                 } finally {
                     legacy_keys.forEach { it.fill(0) }
@@ -848,7 +859,8 @@ class StorageRekeyService @Inject constructor(
                     sweep_held_old.forEach { it.fill(0) }
                 }
             }
-            if (!retired_before) StorageKeyPendingNotice.observe_sweep(legacy)
+            if (!retired_before) StorageKeyPendingNotice.observe_sweep(legacy, user_id)
+            if (legacy.reason == LEGACY_KEY_ROWS_UNSETTLED) StorageRekeyWorker.enqueue_recheck(context)
             if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal
         } finally {
             refused_old.forEach { it.fill(0) }
@@ -992,11 +1004,13 @@ class StorageRekeyService @Inject constructor(
         }
     }
 
-    private suspend fun set_aside_legacy_keys(api: ResealApi, keys: List<ByteArray>): Boolean {
+    private suspend fun set_aside_legacy_keys(api: ResealApi, keys: List<ByteArray>, user_id: String): Boolean {
+        if (session_key_store.get_user_id() != user_id) return false
         val login_proof = session_key_store.get()
         val retiring = (keys + listOfNotNull(login_proof)).map(StorageWriteKey::retired_key_hash)
         login_proof?.fill(0)
-        return session_vault_updater(api, session_key_store).set_aside_storage_keys(keys.map(::encode_b64), retiring)
+        return session_vault_updater(api, session_key_store, owner = user_id)
+            .set_aside_storage_keys(keys.map(::encode_b64), retiring)
     }
 
     private suspend fun publish_retired_marker(api: ResealApi, vault: JSONObject) {

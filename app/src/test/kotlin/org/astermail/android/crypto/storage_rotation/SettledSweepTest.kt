@@ -122,6 +122,21 @@ class SettledSweepTest {
     }
 
     @Test
+    fun the_waiting_period_starts_over_while_the_old_key_still_opens_a_row() = runBlocking {
+        val settled = MemoryProgressStore()
+        sweep(RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true), settled)
+
+        now += BLOCKED_SWEEP_WAIT_MS
+        sweep(RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true), settled)
+        now += BLOCKED_SWEEP_RETRY_MS
+        val later = sweep(RatchetRowServer(ratchet_sync_row(unknown_key)), settled)
+
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, later.reason)
+        assertEquals(0, retired)
+        assertTrue(set_aside_keys.isEmpty())
+    }
+
+    @Test
     fun an_unreadable_row_sets_the_old_key_aside_and_retires_it_after_the_waiting_period() = runBlocking {
         val server = RatchetRowServer(ratchet_sync_row(unknown_key))
         val settled = MemoryProgressStore()

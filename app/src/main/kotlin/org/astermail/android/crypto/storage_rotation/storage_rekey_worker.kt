@@ -24,9 +24,11 @@ package org.astermail.android.crypto.storage_rotation
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -105,6 +107,9 @@ class StorageRekeyWorker(
             storage_rekey_next_run(result, attempt, retire_attempt)?.let { next ->
                 schedule(context, next.attempt, next.retire_attempt, next.delay_secs, ExistingWorkPolicy.APPEND_OR_REPLACE)
             }
+            if (inputData.getBoolean(KEY_RECHECK, false) && !service.has_blocked_sweep()) {
+                runCatching { WorkManager.getInstance(context).cancelUniqueWork(RECHECK_WORK_NAME) }
+            }
         }
         return Result.success()
     }
@@ -120,8 +125,39 @@ class StorageRekeyWorker(
         private const val KEY_ATTEMPT = "attempt"
         private const val KEY_RETIRE_ATTEMPT = "retire_attempt"
 
+        private const val RECHECK_WORK_NAME = "storage_rekey_recheck"
+        private const val KEY_RECHECK = "recheck"
+        private const val STATE_PREFS_NAME = "storage_rekey_worker"
+        private const val FIRST_RUN_KEY = "first_run_" + SETTLED_SWEEP_ID
+
         fun enqueue(context: Context) {
             schedule(context, 0, 0, 0, ExistingWorkPolicy.KEEP)
+        }
+
+        fun enqueue_recheck(context: Context) {
+            runCatching {
+                val request = PeriodicWorkRequestBuilder<StorageRekeyWorker>(BLOCKED_SWEEP_RETRY_MS, TimeUnit.MILLISECONDS)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setInitialDelay(BLOCKED_SWEEP_RETRY_MS, TimeUnit.MILLISECONDS)
+                    .setInputData(workDataOf(KEY_RECHECK to true))
+                    .build()
+                WorkManager.getInstance(context)
+                    .enqueueUniquePeriodicWork(RECHECK_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+            }
+        }
+
+        fun enqueue_first_run(context: Context) {
+            val state = context.getSharedPreferences(STATE_PREFS_NAME, Context.MODE_PRIVATE)
+            if (!state.getBoolean(FIRST_RUN_KEY, false)) enqueue(context)
+        }
+
+        fun record_first_run(context: Context) {
+            runCatching {
+                context.getSharedPreferences(STATE_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(FIRST_RUN_KEY, true)
+                    .apply()
+            }
         }
 
         private fun schedule(
