@@ -108,7 +108,11 @@ fun remember_chrome_scroll(
         manager?.addTouchExplorationStateChangeListener(listener)
         onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
     }
-    val keep = rememberUpdatedState(keep_visible || touch_exploration)
+    val keep_now = keep_visible || touch_exploration
+    LaunchedEffect(tracker, keep_now) {
+        if (keep_now) scrolled_visible.value = tracker.show()
+    }
+    val keep = rememberUpdatedState(keep_now)
     val visible = remember(scrolled_visible) { derivedStateOf { keep.value || scrolled_visible.value } }
     return remember(visible, connection) { ChromeScroll(visible, connection) }
 }

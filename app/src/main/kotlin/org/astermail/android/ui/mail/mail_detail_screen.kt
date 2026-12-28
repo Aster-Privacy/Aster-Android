@@ -4790,7 +4790,6 @@ private fun reply_action_row(
             on_label_overflow = on_label_overflow,
             on_click = on_reply,
             modifier = Modifier.weight(1f),
-            min_height = 44.dp,
         )
         if (show_reply_buttons) {
             reply_action_button(
@@ -4802,7 +4801,6 @@ private fun reply_action_row(
                 on_label_overflow = on_label_overflow,
                 on_click = on_forward,
                 modifier = Modifier.weight(1f),
-                min_height = 44.dp,
             )
         } else {
             Spacer(modifier = Modifier.weight(1f))
@@ -4810,7 +4808,7 @@ private fun reply_action_row(
         if (show_react) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(SquircleShape(999.dp))
                     .background(if (react_enabled) field_surface_color(colors) else disabled_surface_color(colors))
                     .clickable(onClick = on_react)
@@ -5211,11 +5209,10 @@ internal fun reply_action_button(
     on_label_overflow: () -> Unit,
     on_click: () -> Unit,
     modifier: Modifier = Modifier,
-    min_height: androidx.compose.ui.unit.Dp = 48.dp,
 ) {
     Row(
         modifier = modifier
-            .heightIn(min = min_height)
+            .heightIn(min = 48.dp)
             .clip(SquircleShape(999.dp))
             .background(bg)
             .clickable(onClick = on_click)
