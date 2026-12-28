@@ -111,7 +111,7 @@
     <string name="enter_recovery_code">Введите код восстановления</string>
     <string name="enter_recovery_code_description">Введите один из кодов восстановления, сохраненных при создании аккаунта. Каждый код работает один раз.</string>
     <string name="recovery_code">Код восстановления</string>
-    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-XXXX-XXXX</string>
+    <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-…</string>
     <string name="verify_code">Проверить код</string>
     <string name="create_new_password">Создать новый пароль</string>
     <string name="choose_strong_password">Выберите надёжный пароль для вашего аккаунта</string>
@@ -1141,7 +1141,7 @@
     <string name="error_username_taken">Это имя пользователя уже занято. Выберите другое.</string>
 
     <string name="error_send_recovery">Не удалось отправить письмо для восстановления</string>
-    <string name="error_invalid_recovery_code">Код восстановления выглядит так: ASTER-XXXX-XXXX-XXXX-XXXX. Проверьте код и введите его снова.</string>
+    <string name="error_invalid_recovery_code">Код восстановления выглядит так: ASTER-XXXX-XXXX-XXXX-XXXX. Старые коды выглядят так: ASTER-XXXX-XXXX-XXXX. Проверьте код и введите его снова.</string>
     <string name="error_invalid_code">Этот код не подходит для этого аккаунта. Сверьте его с сохранённым списком и введите снова. Пробелы и регистр букв не важны.</string>
     <string name="error_recovery_failed">Восстановление не завершено. Проверьте подключение и повторите попытку.</string>
     <string name="error_send_reset_link">Не удалось отправить ссылку для сброса. Проверьте подключение и повторите попытку.</string>
