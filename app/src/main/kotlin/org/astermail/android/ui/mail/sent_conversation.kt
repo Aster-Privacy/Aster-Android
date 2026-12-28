@@ -21,6 +21,9 @@
 package org.astermail.android.ui.mail
 
 import org.astermail.android.mail.InboxItem
+import org.astermail.android.security.SenderTrustContext
+import org.astermail.android.security.SenderTrustStore
+import org.astermail.android.security.saved_contact_name
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +55,11 @@ fun sent_conversation_targets(
     .filter { it.message_count > 1 }
     .take(limit)
 
-fun sent_conversation_title(senders: List<conversation_sender>, me_label: String): String? {
+fun sent_conversation_title(
+    senders: List<conversation_sender>,
+    me_label: String,
+    context: SenderTrustContext = SenderTrustStore.context.value,
+): String? {
     if (senders.none { !it.is_own }) return null
     val distinct = senders.distinctBy {
         if (it.is_own) "" else it.address.trim().lowercase().ifBlank { it.name.trim().lowercase() }
@@ -61,9 +68,9 @@ fun sent_conversation_title(senders: List<conversation_sender>, me_label: String
         if (sender.is_own) {
             me_label
         } else {
-            val full = sender.name.trim().ifBlank {
-                sender.address.substringBefore('@').ifBlank { sender.address }
-            }
+            val full = saved_contact_name(sender.address, context)
+                .ifEmpty { sender.name.trim() }
+                .ifEmpty { sender.address }
             if (distinct.size > 1) full.substringBefore(' ') else full
         }
     }

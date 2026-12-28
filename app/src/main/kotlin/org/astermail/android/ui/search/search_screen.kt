@@ -293,8 +293,21 @@ private object search_screen_cache {
     var filtered: search_filtered_results? = null
     var lookup_corpus: List<org.astermail.android.mail.InboxItem>? = null
     var lookup: search_corpus_lookup? = null
+    var saved_contacts: List<org.astermail.android.security.SenderTrustContact>? = null
+
+    fun use_saved_contacts(contacts: List<org.astermail.android.security.SenderTrustContact>) {
+        if (saved_contacts === contacts) return
+        saved_contacts = contacts
+        parsed = null
+        env_labels = null
+        outcome = null
+        outcome_corpus = null
+        people_corpus = null
+        people = null
+    }
 
     fun clear() {
+        saved_contacts = null
         source = null
         lock_revision = Long.MIN_VALUE
         visible = null
@@ -591,6 +604,8 @@ fun SearchScreen(
     val folder_bodies_revision by mail_vm.search_folder_bodies_revision.collectAsStateWithLifecycle()
     val query_body_step =
         if (body_search_terms(parsed).isEmpty()) -1 else body_step + folder_bodies_revision * FOLDER_BODIES_STEP
+    val saved_contacts = org.astermail.android.ui.mail.current_sender_trust_context().contacts
+    remember(saved_contacts) { search_screen_cache.use_saved_contacts(saved_contacts) }
     var search_running by remember { mutableStateOf(false) }
     var settled_key by remember {
         mutableStateOf<Any?>(
@@ -604,7 +619,7 @@ fun SearchScreen(
     val results_scrolling = remember { mutableStateOf(false) }
     val computed by androidx.compose.runtime.produceState<SearchOutcome?>(
         initialValue = search_screen_cache.outcome_for(parsed, search_labels, sorted_corpus),
-        parsed, search_labels, sorted_corpus, has_query, query_body_step,
+        parsed, search_labels, sorted_corpus, has_query, query_body_step to saved_contacts,
     ) {
         if (!has_query) {
             search_running = false
@@ -712,6 +727,7 @@ fun SearchScreen(
     val produced_people by androidx.compose.runtime.produceState<Pair<List<org.astermail.android.mail.InboxItem>, ChipPeopleLists>?>(
         initialValue = search_screen_cache.people_for(visible_corpus)?.let { visible_corpus to it },
         visible_corpus,
+        saved_contacts,
     ) {
         search_screen_cache.people_for(visible_corpus)?.let {
             value = visible_corpus to it

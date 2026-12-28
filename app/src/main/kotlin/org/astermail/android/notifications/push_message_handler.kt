@@ -316,7 +316,25 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         trust_context.own_addresses,
         trust_context.contacts,
     )
-    val sender = safe_display_text(shown_name.ifBlank { shown_email })
+    val trust_message = push_trust_message(
+        item_type = obj.optString("item_type", "").ifBlank { null },
+        is_external = if (obj.has("is_external")) obj.optBoolean("is_external", true) else null,
+        sender_name = envelope.from_name,
+        sender_email = envelope.from_email,
+        display_sender_name = forwarding?.display_sender_name,
+        display_sender_email = forwarding?.display_sender_email,
+        sender_verification = envelope.sender_verification,
+    )
+    if (trust_message != null) {
+        runCatching {
+            runBlocking {
+                warm_saved_names(org.astermail.android.security.SenderTrustStore::contacts_ready) {
+                    entry.notification_contacts().get().warm_sender_trust()
+                }
+            }
+        }
+    }
+    val sender = safe_display_text(push_sender_name(trust_message, shown_name.ifBlank { shown_email }))
     val subject = safe_display_text(envelope.subject)
     if (sender.isBlank() || subject.isBlank()) return PushResult.NeedsFetch
     val notification_id = if (item_id.isNotBlank()) {
@@ -344,15 +362,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
                 context = context,
                 repo = repo,
                 entry = entry,
-                trust_message = push_trust_message(
-                    item_type = obj.optString("item_type", "").ifBlank { null },
-                    is_external = if (obj.has("is_external")) obj.optBoolean("is_external", true) else null,
-                    sender_name = envelope.from_name,
-                    sender_email = envelope.from_email,
-                    display_sender_name = forwarding?.display_sender_name,
-                    display_sender_email = forwarding?.display_sender_email,
-                    sender_verification = envelope.sender_verification,
-                ),
+                trust_message = trust_message,
                 shown_email = shown_email,
                 shown_name = sender,
             ),

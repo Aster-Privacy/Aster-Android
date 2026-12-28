@@ -196,6 +196,13 @@ class ContactsRepository @Inject constructor(
         )
     }
 
+    suspend fun refresh_saved_names() {
+        val trust_generation = SenderTrustStore.current_generation()
+        val contacts = cached_contacts_snapshot() ?: return
+        if (contacts.isEmpty() && !SenderTrustStore.contacts_ready()) return
+        publish_trust_contacts(contacts, trust_generation)
+    }
+
     suspend fun warm_sender_trust(): Boolean {
         if (SenderTrustStore.contacts_ready()) return true
         val account = current_account() ?: return false

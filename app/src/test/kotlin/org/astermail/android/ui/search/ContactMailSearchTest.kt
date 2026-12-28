@@ -20,6 +20,8 @@ package org.astermail.android.ui.search
 
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.mail.InboxItem
+import org.astermail.android.security.SenderTrustContact
+import org.astermail.android.security.SenderTrustStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -149,5 +151,28 @@ class ContactMailSearchTest {
     fun negated_contact_excludes_the_contact() {
         assertFalse(matches("-contact:ann@example.com", item(sender_email = "ann@example.com")))
         assertTrue(matches("-contact:ann@example.com", item(sender_email = "bob@example.com")))
+    }
+
+    @Test
+    fun a_saved_contact_name_finds_mail_to_and_from_the_address() {
+        SenderTrustStore.clear()
+        val received = item(sender_email = "hello@example.com", sender_name = "")
+        val sent = item(sender_email = "me@astermail.org", to_addresses = listOf("hello@example.com"))
+        val other = item(sender_email = "hello@example.com.other.test")
+
+        assertFalse(matches("rén support", received))
+        SenderTrustStore.set_contacts(listOf(SenderTrustContact("Rén Support", listOf("hello@example.com"))))
+        try {
+            assertTrue(matches("ren support", received))
+            assertTrue(matches("ren support", sent))
+            assertFalse(matches("support", other))
+            assertTrue(matches("from:support", received))
+            assertFalse(matches("from:support", sent))
+            assertTrue(matches("to:support", sent))
+            assertFalse(matches("to:support", received))
+            assertEquals("Rén Support", collect_recipient_people(listOf(sent)).single().name)
+        } finally {
+            SenderTrustStore.clear()
+        }
     }
 }

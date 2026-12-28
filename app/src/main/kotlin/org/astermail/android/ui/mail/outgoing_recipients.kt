@@ -20,20 +20,52 @@
 
 package org.astermail.android.ui.mail
 
+import org.astermail.android.security.SenderTrustContext
+import org.astermail.android.security.saved_contact_name
+
 private val own_authored_item_types = setOf("sent", "draft", "drafts", "scheduled")
 
-fun envelope_recipient_names(to: List<Pair<String, String>>, own_email: String?): List<String> {
+fun envelope_recipient_names(to: List<Pair<String, String>>, own_email: String?): List<String> =
+    envelope_recipients(to, own_email).map { it.first }
+
+fun envelope_recipient_addresses(to: List<Pair<String, String>>, own_email: String?): List<String> =
+    envelope_recipients(to, own_email).map { it.second }
+
+private fun envelope_recipients(to: List<Pair<String, String>>, own_email: String?): List<Pair<String, String>> {
     val own = own_email?.trim()?.lowercase().orEmpty()
     val seen = LinkedHashSet<String>()
-    val names = mutableListOf<String>()
+    val recipients = mutableListOf<Pair<String, String>>()
     for ((name, address) in to) {
         val clean_address = address.trim().trimStart('<').trimEnd('>')
         if (own.isNotEmpty() && clean_address.lowercase() == own) continue
         val label = name.trim().ifBlank { clean_address }
         if (label.isBlank()) continue
-        if (seen.add(clean_address.lowercase().ifBlank { label.lowercase() })) names.add(label)
+        if (seen.add(clean_address.lowercase().ifBlank { label.lowercase() })) {
+            recipients.add(label to clean_address)
+        }
     }
-    return names
+    return recipients
+}
+
+fun saved_recipient_names(
+    names: List<String>,
+    addresses: List<String>,
+    context: SenderTrustContext,
+): List<String> {
+    val aligned = names.size == addresses.size
+    return names.mapIndexed { position, name ->
+        saved_contact_name(if (aligned) addresses[position] else name, context).ifEmpty { name }
+    }
+}
+
+fun Email.with_saved_recipients(context: SenderTrustContext): Email {
+    if (outgoing_recipients.isEmpty() && outgoing_avatar == null) return this
+    val names = saved_recipient_names(outgoing_recipients, outgoing_addresses, context)
+    val avatar = outgoing_avatar?.let { (name, address) ->
+        saved_contact_name(address, context).ifEmpty { name } to address
+    }
+    if (names == outgoing_recipients && avatar == outgoing_avatar) return this
+    return copy(outgoing_recipients = names, outgoing_avatar = avatar)
 }
 
 fun outgoing_row_recipients(

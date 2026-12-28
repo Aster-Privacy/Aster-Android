@@ -380,7 +380,9 @@ fun EmailRow(
         displayed_sender_name(email.display_sender_name, email.sender_name),
         stringResource(R.string.unknown),
     )
-    val outgoing_title = email.outgoing_recipients.takeIf { it.isNotEmpty() }?.let { names ->
+    val trust_context = current_sender_trust_context()
+    val named_email = remember(email, trust_context.contacts) { email.with_saved_recipients(trust_context) }
+    val outgoing_title = named_email.outgoing_recipients.takeIf { it.isNotEmpty() }?.let { names ->
         stringResource(R.string.sent_row_recipients, names.joinToString(", "))
     }
     val row_title = outgoing_title ?: shown_sender_name
@@ -481,7 +483,7 @@ fun EmailRow(
     ) {
         inbox_leading_slot(show_sender_pictures, is_selected, metrics.avatar_size) {
             val (avatar_name, avatar_email) = avatar_identity(
-                email,
+                named_email,
                 shown_sender_name,
                 displayed_sender_email(email.display_sender_email, email.sender_email),
             )
@@ -746,7 +748,8 @@ fun ThreadInboxRow(
     accessibility_actions: List<CustomAccessibilityAction> = emptyList(),
     on_avatar_click: (() -> Unit)? = null,
 ) {
-    val email = thread.newest
+    val trust_context = current_sender_trust_context()
+    val email = remember(thread.newest, trust_context.contacts) { thread.newest.with_saved_recipients(trust_context) }
     val colors = AsterMaterial.colors
     val haptics = LocalHapticFeedback.current
     val tap_guard = remember { row_tap_guard() }
@@ -822,7 +825,7 @@ fun ThreadInboxRow(
             sent_conversations.entries.map { it[thread.thread_id] }.distinctUntilChanged()
         }.collectAsStateWithLifecycle(sent_conversations.entries.value[thread.thread_id])
         val me_label = stringResource(R.string.sent_row_me)
-        senders?.let { sent_conversation_title(it, me_label) }
+        senders?.let { sent_conversation_title(it, me_label, trust_context) }
     } else {
         null
     }

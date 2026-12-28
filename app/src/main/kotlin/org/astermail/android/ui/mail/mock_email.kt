@@ -75,6 +75,7 @@ data class Email(
     val has_unseen_reaction: Boolean = false,
     val is_trashed: Boolean = false,
     val outgoing_recipients: List<String> = emptyList(),
+    val outgoing_addresses: List<String> = emptyList(),
     val is_placeholder: Boolean = false,
     val outgoing_avatar: Pair<String, String>? = null,
 )
@@ -537,6 +538,7 @@ fun inbox_item_to_email(
             item.to_addresses,
             null,
         ),
+        outgoing_addresses = item.recipient_addresses,
         is_placeholder = org.astermail.android.mail.is_placeholder_row(item),
         outgoing_avatar = outgoing_row_avatar(
             item.raw_item.item_type ?: item.raw_item.metadata?.item_type,
