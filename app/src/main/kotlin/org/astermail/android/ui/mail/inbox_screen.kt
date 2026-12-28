@@ -3014,7 +3014,7 @@ fun InboxScreen(
                                 swipeable_thread_row(
                                     modifier = Modifier
                                         .then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec, fadeOutSpec = null) else Modifier)
-                                        .onSizeChanged { record_row_height(row_index, it.height) },
+                                        .onSizeChanged { record_row_height(row_index, it.height, conversation_stack_height(thread.message_count)) },
                                     list_scrolling = row_list_scrolling,
                                     refresh_engaged = row_refresh_engaged,
                                     thread = thread,
@@ -4932,9 +4932,10 @@ private fun swipeable_thread_row(
         on_swipe_end = on_swipe_end,
         modifier = modifier,
         background_shape = remember(is_first, is_last) { inbox_group_shape(is_first, is_last) },
-        background_padding = remember(is_last) {
+        background_padding = remember(is_last, thread.message_count) {
             PaddingValues(
                 start = inbox_card_horizontal_margin,
+                top = conversation_stack_height(thread.message_count),
                 end = inbox_card_horizontal_margin,
                 bottom = if (is_last) 0.dp else inbox_group_split,
             )
