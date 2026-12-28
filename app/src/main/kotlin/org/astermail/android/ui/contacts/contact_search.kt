@@ -62,3 +62,20 @@ internal fun contacts_empty_reason(query: String, favorites_only: Boolean): Cont
     query.isBlank() -> ContactsEmptyReason.no_contacts
     else -> ContactsEmptyReason.no_match
 }
+
+internal fun contact_sort_key(contact: Contact): String =
+    contact.name.ifBlank { contact.display_name }.uppercase()
+
+internal fun contact_compose_addresses(contacts: Iterable<Contact>): List<String> =
+    contacts.map { it.email.ifBlank { it.work_email } }.filter { it.isNotBlank() }.distinct()
+
+internal fun contact_short_name(contact: Contact): String =
+    if (contact.name.isBlank()) contact.display_name else contact.display_name.substringBefore(" ")
+
+internal fun contact_for_sender(contacts: List<Contact>, address: String): Contact? {
+    if (address.isEmpty()) return null
+    return contacts.firstOrNull { contact ->
+        val known = sequenceOf(contact.email, contact.work_email) + contact.emails.asSequence().map { it.value }
+        known.any { it.trim().lowercase() == address }
+    }
+}

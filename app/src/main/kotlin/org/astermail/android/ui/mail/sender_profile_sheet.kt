@@ -81,6 +81,7 @@ import org.astermail.android.ui.common.aster_modal_sheet
 import org.astermail.android.ui.common.aster_sheet_shape
 import org.astermail.android.ui.common.sheet_container_color
 import org.astermail.android.ui.contacts.Contact
+import org.astermail.android.ui.contacts.contact_for_sender
 import org.astermail.android.ui.settings.detail.settings_row_gap
 import org.astermail.android.ui.icons.alias_at_icon
 
@@ -146,7 +147,7 @@ fun sender_profile_sheet(
     val is_system = avatar_authenticated && is_system_sender_address(normalized)
     val shows_verified = !is_internal && !shows_official && trust?.show_verified_badge == true
     val existing_contact = remember(contacts_state.contacts, normalized) {
-        contacts_state.contacts.firstOrNull { it.email.trim().lowercase() == normalized }
+        contact_for_sender(contacts_state.contacts, normalized)
     }
     val display_name = remember(sender_name, normalized) {
         sender_name.trim().takeUnless { it.isBlank() || it.equals(normalized, ignoreCase = true) }

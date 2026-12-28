@@ -455,7 +455,8 @@ class ContactsRepository @Inject constructor(
         val key = write_contacts_key()
         try {
             val token = generate_contact_token(contact, key)
-            if (has_duplicate_token(account, token, key)) throw ApiError.Conflict("Contact already exists", null)
+            val emailless = contact.email.isBlank() && contact.work_email.isBlank()
+            if (has_duplicate_token(account, token, key, emailless)) throw ApiError.Conflict("Contact already exists", null)
             val id = LOCAL_CONTACT_PREFIX + java.util.UUID.randomUUID().toString()
             val cipher = encrypt_contact_cipher(contact, key, id)
             val created_at = java.time.Instant.now().toString()
@@ -470,7 +471,12 @@ class ContactsRepository @Inject constructor(
         }
     }
 
-    private suspend fun has_duplicate_token(account: String, token: String, key: ByteArray): Boolean {
+    private suspend fun has_duplicate_token(
+        account: String,
+        token: String,
+        key: ByteArray,
+        emailless: Boolean,
+    ): Boolean {
         val dao = cache_dao() ?: return false
         val rows = dao.get_for_account(account).map { it.to_item() }
         val visible = overlay_pending(account, rows, include_missing = true)
@@ -479,7 +485,9 @@ class ContactsRepository @Inject constructor(
             if (item.id in pending_ids) {
                 decrypt_contact(item)?.let { generate_contact_token(it, key) } == token
             } else {
-                item.contact_token == token
+                item.contact_token == token || emailless && decrypt_contact(item)
+                    ?.takeIf { it.email.isBlank() && it.work_email.isBlank() }
+                    ?.let { generate_contact_token(it, key) } == token
             }
         }
     }
@@ -1561,10 +1569,13 @@ class ContactsRepository @Inject constructor(
         try {
             val (first, last) = split_name(contact.name)
             val emails = listOf(contact.email, contact.work_email).filter { it.isNotBlank() }
+            val phone = contact.phone.trim().ifEmpty { contact.work_phone.trim() }
             val searchable = if (contact.name.isBlank() && emails.isEmpty()) {
                 contact.unnamed_identity()
             } else {
-                "$first $last ${emails.joinToString(" ")}".lowercase(java.util.Locale.ROOT)
+                val digits = phone.filter { it in '0'..'9' }.ifEmpty { phone }
+                val suffix = if (emails.isEmpty() && digits.isNotEmpty()) "\u0000$digits" else ""
+                "$first $last ${emails.joinToString(" ")}$suffix".lowercase(java.util.Locale.ROOT)
             }
             val hash = hmac_sha256(sub, searchable.toByteArray(Charsets.UTF_8))
             return b64(hash)
@@ -1861,15 +1872,38 @@ class ContactsRepository @Inject constructor(
         return obj.toString()
     }
 
+    private fun dropped_work_email(obj: org.json.JSONObject, contact: Contact): String? {
+        val previous_emails = obj.optJSONArray("emails") ?: return null
+        val stored = List(previous_emails.length()) { previous_emails.optString(it, "") }
+        val previous = resolve_work_email(stored, entry_value(obj, "email_entries", "work"))
+        return previous.takeIf {
+            it.isNotBlank() &&
+                !it.equals(contact.work_email, ignoreCase = true) &&
+                !it.equals(contact.email, ignoreCase = true)
+        }
+    }
+
+    private fun remove_entries(obj: org.json.JSONObject, key: String, value: String) {
+        val arr = obj.optJSONArray(key) ?: return
+        for (i in arr.length() - 1 downTo 0) {
+            if (arr.optJSONObject(i)?.optString("value", "").equals(value, ignoreCase = true)) arr.remove(i)
+        }
+        if (arr.length() == 0) obj.remove(key)
+    }
+
     private fun write_flat_fields(obj: org.json.JSONObject, contact: Contact) {
+        val dropped_email = dropped_work_email(obj, contact)
         val previous_emails = obj.optJSONArray("emails")
         val previous_email = previous_emails?.optString(0, "").orEmpty()
         val previous_phone = obj.optString("phone", "").ifBlank { first_entry_value(obj, "phone_entries", "work") }
         val emails = org.json.JSONArray()
         if (contact.email.isNotBlank()) emails.put(contact.email)
         if (contact.work_email.isNotBlank()) emails.put(contact.work_email)
-        if (previous_emails != null) {
+        val keeps_emails = contact.email.isNotBlank() || contact.work_email.isNotBlank()
+        if (!keeps_emails) obj.remove("email_entries")
+        if (keeps_emails && previous_emails != null) {
             val seen = mutableSetOf(contact.email.lowercase(), contact.work_email.lowercase())
+            dropped_email?.let { seen.add(it.lowercase()) }
             for (i in 1 until previous_emails.length()) {
                 val extra = previous_emails.optString(i, "")
                 if (extra.isNotBlank() && seen.add(extra.lowercase())) emails.put(extra)
@@ -1880,6 +1914,7 @@ class ContactsRepository @Inject constructor(
         put_primary_entry(obj, "phone_entries", previous_phone, contact.phone, "mobile")
         put_typed_entry(obj, "email_entries", "work", contact.work_email, contact.email)
         put_typed_entry(obj, "phone_entries", "work", contact.work_phone, contact.phone)
+        dropped_email?.let { remove_entries(obj, "email_entries", it) }
 
         if (contact.phone.isNotBlank()) obj.put("phone", contact.phone) else obj.remove("phone")
 

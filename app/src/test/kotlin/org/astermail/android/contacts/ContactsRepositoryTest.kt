@@ -428,6 +428,90 @@ class ContactsRepositoryTest {
     }
 
     @Test
+    fun `create_contact gives same named contacts without an email distinct tokens per phone`() = runTest {
+        val requests = mutableListOf<org.astermail.android.api.contacts.CreateContactRequest>()
+        coEvery { contacts_api.create_contact(capture(requests)) } returns
+            CreateContactResponse(id = "c_new", success = true)
+
+        for (phone in listOf("555 0100", "555 0199")) {
+            assertTrue(repo.create_contact(Contact(id = "", name = "John Smith", email = "", phone = phone)).isSuccess)
+        }
+
+        assertEquals(2, requests.map { it.contact_token }.distinct().size)
+    }
+
+    @Test
+    fun `create_contact uses the work phone when it is the only number without an email`() = runTest {
+        val requests = mutableListOf<org.astermail.android.api.contacts.CreateContactRequest>()
+        coEvery { contacts_api.create_contact(capture(requests)) } returns
+            CreateContactResponse(id = "c_new", success = true)
+
+        for (number in listOf("555 0100", "555 0199")) {
+            val contact = Contact(id = "", name = "John Smith", email = "", work_phone = number)
+            assertTrue(repo.create_contact(contact).isSuccess)
+        }
+
+        assertEquals(2, requests.map { it.contact_token }.distinct().size)
+    }
+
+    @Test
+    fun `update_contact does not restore addresses when every email is cleared`() = runTest {
+        val raw = """{"first_name":"Bob","emails":["bob@example.org","bob@example.net"],""" +
+            """"email_entries":[{"value":"bob@example.org","type":"other"},{"value":"bob@example.net","type":"other"}]}"""
+        val captured = slot<org.astermail.android.api.contacts.UpdateContactRequest>()
+        coEvery { contacts_api.update_contact(eq("c_4"), capture(captured)) } returns
+            org.astermail.android.api.contacts.UpdateContactResponse(success = true)
+
+        assertTrue(repo.update_contact("c_4", Contact(id = "c_4", name = "Bob", email = "", raw_json = raw)).isSuccess)
+
+        val json = decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
+        assertEquals(0, json.getJSONArray("emails").length())
+        assertTrue(!json.has("email_entries"))
+    }
+
+    @Test
+    fun `update_contact does not restore a removed work address`() = runTest {
+        val raw = """{"first_name":"Bob","emails":["bob@example.org","bob@example.net"],""" +
+            """"email_entries":[{"value":"bob@example.org","type":"other"},{"value":"bob@example.net","type":"work"}]}"""
+        val captured = slot<org.astermail.android.api.contacts.UpdateContactRequest>()
+        coEvery { contacts_api.update_contact(eq("c_5"), capture(captured)) } returns
+            org.astermail.android.api.contacts.UpdateContactResponse(success = true)
+
+        val contact = Contact(id = "c_5", name = "Bob", email = "bob@example.org", raw_json = raw)
+        assertTrue(repo.update_contact("c_5", contact).isSuccess)
+
+        val json = decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
+        assertEquals(1, json.getJSONArray("emails").length())
+        assertEquals(1, json.getJSONArray("email_entries").length())
+    }
+
+    @Test
+    fun `update_contact keeps a further work typed address when nothing changed`() = runTest {
+        val raw = """{"first_name":"Bob","emails":["bob@example.org","bob@example.net","bob@corp.example"],""" +
+            """"email_entries":[{"value":"bob@example.org","type":"other"},{"value":"bob@example.net","type":"other"},""" +
+            """{"value":"bob@corp.example","type":"work"}]}"""
+        val captured = slot<org.astermail.android.api.contacts.UpdateContactRequest>()
+        coEvery { contacts_api.update_contact(eq("c_6"), capture(captured)) } returns
+            org.astermail.android.api.contacts.UpdateContactResponse(success = true)
+
+        val contact = Contact(
+            id = "c_6",
+            name = "Bob",
+            email = "bob@example.org",
+            work_email = "bob@example.net",
+            raw_json = raw,
+        )
+        assertTrue(repo.update_contact("c_6", contact).isSuccess)
+
+        val json = decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
+        val emails = json.getJSONArray("emails")
+        assertEquals(
+            listOf("bob@example.org", "bob@example.net", "bob@corp.example"),
+            List(emails.length()) { emails.getString(it) },
+        )
+    }
+
+    @Test
     fun `create_contact propagates api error`() = runTest {
         coEvery { contacts_api.create_contact(any()) } throws RuntimeException("conflict")
 

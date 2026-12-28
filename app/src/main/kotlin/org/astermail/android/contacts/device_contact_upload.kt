@@ -88,6 +88,20 @@ private fun import_match_keys(contact: Contact): List<String> {
     return listOfNotNull(name_key(contact))
 }
 
+private fun is_name_only(contact: Contact): Boolean =
+    email_match_keys(contact).isEmpty() &&
+        listOf(contact.company, contact.title, contact.birthday, contact.address, contact.notes)
+            .all { it.isBlank() }
+
+private fun emailless_phone_keys(contact: Contact): List<String> {
+    if (email_match_keys(contact).isNotEmpty()) return emptyList()
+    val name = name_key(contact) ?: return emptyList()
+    return contact.phone_entries()
+        .map { phone_digits_key(it.value) }
+        .filter { it.isNotEmpty() }
+        .map { "$name|$it" }
+}
+
 private fun stored_match_keys(contacts: List<Contact>): Set<String> = buildSet {
     for (contact in contacts) {
         addAll(email_match_keys(contact))
@@ -213,11 +227,19 @@ private fun emailless_name_index(active: List<Contact>): Map<String, Contact> = 
     }
 }
 
+private fun emailless_phone_index(active: List<Contact>): Map<String, Contact> = buildMap {
+    for (contact in active) {
+        for (key in emailless_phone_keys(contact)) putIfAbsent(key, contact)
+    }
+}
+
 fun import_matcher(stored: List<Contact>): (Contact) -> Contact? {
     val active_index = active_match_index(stored)
     val emailless_index = emailless_name_index(stored)
+    val phone_index = emailless_phone_index(stored)
     return { incoming ->
-        import_match_keys(incoming).firstNotNullOfOrNull { active_index[it] }
+        emailless_phone_keys(incoming).firstNotNullOfOrNull { phone_index[it] }
+            ?: import_match_keys(incoming).firstNotNullOfOrNull { active_index[it] }
             ?: name_key(incoming)?.let { emailless_index[it] }
     }
 }
@@ -233,7 +255,14 @@ fun plan_contact_import(
     val active = existing.filter { it.deleted_at.isBlank() }
     val active_index = active_match_index(active)
     val emailless_index = emailless_name_index(active)
+    val phone_index = emailless_phone_index(active)
     val trashed_keys = stored_match_keys(existing.filter { it.deleted_at.isNotBlank() })
+    val phone_named = incoming.filter { emailless_phone_keys(it).isNotEmpty() }
+        .flatMap(::import_match_keys)
+        .toSet()
+    val claimed = incoming
+        .mapNotNull { contact -> emailless_phone_keys(contact).firstNotNullOfOrNull { phone_index[it] }?.id }
+        .toSet()
     val seen = mutableSetOf<String>()
     val new_contacts = mutableListOf<Contact>()
     val updates = linkedMapOf<String, Contact>()
@@ -245,8 +274,10 @@ fun plan_contact_import(
             new_contacts.add(contact)
             continue
         }
-        val target = keys.firstNotNullOfOrNull { active_index[it] }
-            ?: name_key(contact)?.let { emailless_index[it] }
+        val phone_keys = emailless_phone_keys(contact)
+        val target = phone_keys.firstNotNullOfOrNull { phone_index[it] }
+            ?: (keys.firstNotNullOfOrNull { active_index[it] } ?: name_key(contact)?.let { emailless_index[it] })
+                ?.takeUnless { phone_keys.isNotEmpty() && it.id in claimed }
         if (target != null) {
             if (target.id.isNotBlank()) {
                 val known = previously_seen.orEmpty()
@@ -259,8 +290,10 @@ fun plan_contact_import(
             }
             continue
         }
-        if (keys.any { it in seen }) continue
-        seen.addAll(keys)
+        if (phone_keys.isEmpty() && is_name_only(contact) && keys.any { it in phone_named }) continue
+        val batch_keys = phone_keys.ifEmpty { keys }
+        if (batch_keys.any { it in seen }) continue
+        seen.addAll(batch_keys)
         if (keys.any { it in trashed_keys }) {
             in_trash++
             continue

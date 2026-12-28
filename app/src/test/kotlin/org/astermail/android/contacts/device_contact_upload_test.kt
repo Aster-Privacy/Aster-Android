@@ -539,4 +539,71 @@ class device_contact_upload_test {
         val merged = merge_tombstones(listOf("a", "b", "c"), listOf("d", "a"), removed = setOf("b"), cap = 3)
         assertEquals(listOf("c", "d", "a"), merged)
     }
+
+    @Test
+    fun `same named contacts without an email are both imported when the phones differ`() {
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0199"),
+        )
+
+        assertEquals(2, plan_contact_import(incoming, emptyList()).new_contacts.size)
+    }
+
+    @Test
+    fun `importing same named contacts again leaves each phone on its own contact`() {
+        val stored = listOf(
+            Contact(id = "c_1", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "c_2", name = "John Smith", email = "", phone = "555 0199"),
+        )
+
+        val plan = plan_contact_import(stored.map { it.copy(id = "") }, stored)
+
+        assertTrue(plan.new_contacts.isEmpty())
+        assertTrue(plan.updates.isEmpty())
+    }
+
+    @Test
+    fun `a phone is kept when a same named entry without one comes first`() {
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = ""),
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+        )
+
+        assertEquals(listOf("555 0100"), plan_contact_import(incoming, emptyList()).new_contacts.map { it.phone })
+    }
+
+    @Test
+    fun `a second same named person is not merged into the stored one`() {
+        val stored = listOf(Contact(id = "c_1", name = "John Smith", email = "", phone = "555 0100"))
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0199"),
+        )
+
+        val plan = plan_contact_import(incoming, stored)
+
+        assertEquals(listOf("555 0199"), plan.new_contacts.map { it.phone })
+        assertTrue(plan.updates.isEmpty())
+    }
+
+    @Test
+    fun `a same named entry with other details is still imported`() {
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "", name = "John Smith", email = "", company = "Aster"),
+        )
+
+        assertEquals(2, plan_contact_import(incoming, emptyList()).new_contacts.size)
+    }
+
+    @Test
+    fun `a same named entry without a phone is not imported twice`() {
+        val incoming = listOf(
+            Contact(id = "", name = "John Smith", email = "", phone = "555 0100"),
+            Contact(id = "", name = "John Smith", email = ""),
+        )
+
+        assertEquals(1, plan_contact_import(incoming, emptyList()).new_contacts.size)
+    }
 }

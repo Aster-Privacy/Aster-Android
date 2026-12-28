@@ -472,6 +472,16 @@ class OfflineContactsRepositoryTest {
     }
 
     @Test
+    fun `offline duplicate of an older phone only contact is rejected`() = runBlocking {
+        seed_online(item("c_old", "Carol", "White", "", mapOf("phone" to "555 0100")))
+        online = false
+
+        val second = repo.create_contact(Contact(id = "", name = "Carol White", email = "", phone = "555 0100"))
+
+        assertTrue(second.exceptionOrNull() is ApiError.Conflict)
+    }
+
+    @Test
     fun `transient create failure queues the contact`() = runBlocking {
         coEvery { contacts_api.create_contact(any()) } throws IOException("reset")
 
