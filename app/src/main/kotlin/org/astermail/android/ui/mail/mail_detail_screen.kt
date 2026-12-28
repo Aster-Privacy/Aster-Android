@@ -21,7 +21,8 @@
 
 package org.astermail.android.ui.mail
 
-import org.astermail.android.ui.common.lazy_top_fade
+import org.astermail.android.ui.common.remember_chrome_scroll
+import org.astermail.android.ui.common.bottom_bar_action
 import org.astermail.android.ui.common.aster_modal_sheet
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
 import compose.icons.TablerIcons
@@ -80,8 +81,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -124,6 +127,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
@@ -211,6 +215,7 @@ import org.astermail.android.ui.common.app_toast
 import org.astermail.android.design.SquircleShape
 import org.astermail.android.design.AsterDuration
 import org.astermail.android.design.AsterEasing
+import org.astermail.android.design.AsterMotionSpec
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterRadius
 import org.astermail.android.design.AsterShapes
@@ -1687,46 +1692,42 @@ fun MailDetailScreen(
         options_attachment = options_attachment_state,
     )
 
+    val chrome_scroll = remember_chrome_scroll(
+        state = list_state,
+        keep_visible = reaction_picker_open_state.value || search_controller != null || email == null ||
+            thread_state.offline,
+    )
+    val chrome_visible by chrome_scroll.visible
+    val chrome_reduce_motion = aster_reduce_motion()
+    val chrome_hidden = animateFloatAsState(
+        targetValue = if (chrome_visible) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = when {
+                chrome_reduce_motion -> 0
+                chrome_visible -> AsterMotionSpec.fade_enter_ms
+                else -> AsterMotionSpec.icon_ms
+            },
+            easing = if (chrome_visible) AsterEasing.emphasized_decelerate else AsterEasing.emphasized_accelerate,
+        ),
+        label = "detail_chrome",
+    )
+    val top_bar_height = 56.dp
+    val list_top_inset = if (thread_state.offline && email != null) 0.dp else top_bar_height
+
+    Box(modifier = Modifier.fillMaxSize().page_surface(colors)) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .windowInsetsTopHeight(WindowInsets.statusBars)
+            .glass_bar(colors),
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .page_surface(colors)
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            detail_top_bar(
-                flags = detail_flags,
-                on_back = on_back,
-                on_archive = on_archive,
-                on_delete = on_delete,
-                swipe_direction = swipe_direction,
-                chained = chained,
-                email_id = email_id,
-                email = email,
-                api_item = api_item,
-                messages = messages,
-                report_target = report_target,
-                translated_thread_subject = translated_thread_subject,
-                show_topbar_subject_state = show_topbar_subject_state,
-                thread_settled = thread_settled,
-                metadata_shows_transit = metadata_shows_transit,
-                show_encryption_indicators = show_encryption_indicators,
-                is_thread_encrypted = is_thread_encrypted,
-                is_thread_pgp = is_thread_pgp,
-                categories_enabled = categories_enabled,
-                block_external_images = block_external_images,
-                allow_external_ids = allow_external_ids + domain_image_ids,
-                image_grant_allowed = image_grant_allowed,
-                settings_state = settings_state,
-                is_spam = is_spam,
-                is_trashed = is_trashed,
-                thread_trash_flags = thread_trash_flags,
-                scope = scope,
-                mail_vm = mail_vm,
-                settings_vm = settings_vm,
-                show_toast = { message -> show_toast(message) },
-            )
-
             val subject_base = translated_thread_subject?.ifBlank { null }
                 ?: email?.subject?.ifBlank { stringResource(R.string.no_subject) }
                 ?: stringResource(R.string.no_subject)
@@ -1759,7 +1760,10 @@ fun MailDetailScreen(
 
             if (email == null && load_requested && !thread_state.is_loading) {
                 Box(
-                    Modifier.fillMaxSize().detail_swipe_navigation(detail_swipe, on_next, on_previous),
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = top_bar_height)
+                        .detail_swipe_navigation(detail_swipe, on_next, on_previous),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -1796,6 +1800,7 @@ fun MailDetailScreen(
                 thread_offline_notice(
                     server_unreachable = thread_state.server_unreachable,
                     modifier = Modifier
+                        .padding(top = top_bar_height)
                         .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs)
                         .testTag("thread_offline_notice"),
                 )
@@ -1827,12 +1832,13 @@ fun MailDetailScreen(
             }
             if (email != null) LazyColumn(
                 state = list_state,
+                contentPadding = PaddingValues(top = list_top_inset),
                 modifier = Modifier
                     .fillMaxSize()
-                    .horizontal_scroll_indicator(pan_signal, bottom_inset = bottom_bar_height)
+                    .horizontal_scroll_indicator(pan_signal, bottom_inset = if (chrome_visible) bottom_bar_height else 0.dp)
                     .detail_content_handoff { detail_content_alpha_state.value }
                     .clipToBounds()
-                    .lazy_top_fade(list_state, 28.dp)
+                    .nestedScroll(chrome_scroll.connection)
             ) {
                 item(key = "subject_header") {
                     var subject_expanded by remember(subject_text) { mutableStateOf(false) }
@@ -2286,11 +2292,13 @@ fun MailDetailScreen(
             if (email != null) vertical_scroll_bar(
                 state = list_state,
                 modifier = Modifier.align(Alignment.TopEnd),
-                bottom_inset = bottom_bar_height,
+                top_inset = if (chrome_visible) list_top_inset else 0.dp,
+                bottom_inset = if (chrome_visible) bottom_bar_height else 0.dp,
             )
             detail_skeleton_layer(
                 thread_key = email_id,
                 phase = detail_phase,
+                modifier = Modifier.padding(top = list_top_inset),
                 message_count = expected_message_count,
                 header = skeleton_header,
             )
@@ -2303,9 +2311,58 @@ fun MailDetailScreen(
         }
 
 
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .clipToBounds(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { translationY = -size.height * chrome_hidden.value }
+                    .pointerInput(Unit) {},
+            ) {
+                detail_top_bar(
+                    flags = detail_flags,
+                    on_back = on_back,
+                    on_archive = on_archive,
+                    on_delete = on_delete,
+                    swipe_direction = swipe_direction,
+                    chained = chained,
+                    email_id = email_id,
+                    email = email,
+                    api_item = api_item,
+                    messages = messages,
+                    report_target = report_target,
+                    translated_thread_subject = translated_thread_subject,
+                    show_topbar_subject_state = show_topbar_subject_state,
+                    thread_settled = thread_settled,
+                    metadata_shows_transit = metadata_shows_transit,
+                    show_encryption_indicators = show_encryption_indicators,
+                    is_thread_encrypted = is_thread_encrypted,
+                    is_thread_pgp = is_thread_pgp,
+                    categories_enabled = categories_enabled,
+                    block_external_images = block_external_images,
+                    allow_external_ids = allow_external_ids + domain_image_ids,
+                    image_grant_allowed = image_grant_allowed,
+                    settings_state = settings_state,
+                    is_spam = is_spam,
+                    is_trashed = is_trashed,
+                    thread_trash_flags = thread_trash_flags,
+                    scope = scope,
+                    mail_vm = mail_vm,
+                    settings_vm = settings_vm,
+                    show_toast = { message -> show_toast(message) },
+                )
+            }
+        }
+
         if (email != null && messages.isNotEmpty()) {
             detail_bottom_bar(
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { translationY = size.height * chrome_hidden.value },
+                reserve_toast_space = chrome_visible,
                 flags = detail_flags,
                 email_id = email_id,
                 messages = messages,
@@ -2331,6 +2388,7 @@ fun MailDetailScreen(
                 on_archive = on_archive,
             )
         }
+    }
     }
 
     detail_overlays(
@@ -2466,7 +2524,7 @@ internal fun detail_top_bar(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
-            .chrome_surface(colors)
+            .glass_bar(colors)
             .padding(horizontal = AsterSpacing.xs),
         contentAlignment = Alignment.Center,
     ) {
@@ -2774,6 +2832,7 @@ internal fun detail_top_bar(
 @Composable
 private fun detail_bottom_bar(
     modifier: Modifier,
+    reserve_toast_space: Boolean,
     flags: detail_screen_flags,
     email_id: String,
     messages: List<ThreadMessage>,
@@ -2836,7 +2895,7 @@ private fun detail_bottom_bar(
                 }
             }
             .navigationBarsPadding()
-            .keeps_toast_above(),
+            .then(if (reserve_toast_space) Modifier.keeps_toast_above() else Modifier),
     ) {
         if (!colors.is_glass) AsterDivider(modifier = Modifier.fillMaxWidth())
         val react_target = messages.lastOrNull { reaction_restriction_for(it) == null } ?: latest_msg
@@ -2900,7 +2959,7 @@ private fun detail_bottom_bar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AsterSpacing.md)
-                    .padding(top = 2.dp, bottom = 6.dp),
+                    .padding(bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2909,7 +2968,7 @@ private fun detail_bottom_bar(
                         "read" -> {
                             val read_state = api_item?.is_read == true
                             if (read_state) {
-                                bottom_action(mail_unread_icon, stringResource(R.string.mark_as_unread), test_tag = "mark_read") {
+                                bottom_bar_action(mail_unread_icon, stringResource(R.string.mark_as_unread), test_tag = "mark_read") {
                                     if (!left_after_unread) {
                                         left_after_unread = true
                                         mail_vm.mark_unread(email_id)
@@ -2918,7 +2977,7 @@ private fun detail_bottom_bar(
                                     }
                                 }
                             } else {
-                                bottom_action(mark_read_icon, stringResource(R.string.mark_as_read), test_tag = "mark_read") {
+                                bottom_bar_action(mark_read_icon, stringResource(R.string.mark_as_read), test_tag = "mark_read") {
                                     mail_vm.mark_read(email_id)
                                     show_toast(context.getString(R.string.marked_as_read))
                                 }
@@ -2926,7 +2985,7 @@ private fun detail_bottom_bar(
                         }
                         "trash" -> {
                             if (is_trashed) {
-                                bottom_action(TablerIcons.TrashOff, stringResource(R.string.swipe_delete_forever), test_tag = "delete") {
+                                bottom_bar_action(TablerIcons.TrashOff, stringResource(R.string.swipe_delete_forever), test_tag = "delete") {
                                     pending_delete_permanent = org.astermail.android.mail.permanent_delete_targets(
                                         email_id,
                                         message_scope = false,
@@ -2934,7 +2993,7 @@ private fun detail_bottom_bar(
                                     )
                                 }
                             } else {
-                                bottom_action(TablerIcons.Trash, stringResource(if (inbox_state_for_folder.current_folder == "drafts") R.string.discard_draft else R.string.move_to_trash), test_tag = "delete") {
+                                bottom_bar_action(TablerIcons.Trash, stringResource(if (inbox_state_for_folder.current_folder == "drafts") R.string.discard_draft else R.string.move_to_trash), test_tag = "delete") {
                                     request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
                                         mail_vm.trash(listOf(email_id))
                                         on_delete()
@@ -2943,7 +3002,7 @@ private fun detail_bottom_bar(
                             }
                         }
                         "archive" -> if (is_trashed) {
-                            bottom_action(TablerIcons.Inbox, stringResource(R.string.swipe_restore), test_tag = "toolbar_archive") {
+                            bottom_bar_action(TablerIcons.Inbox, stringResource(R.string.swipe_restore), test_tag = "toolbar_archive") {
                                 if (mail_vm.begin_detail_action()) {
                                     mail_vm.restore_trash(listOf(email_id))
                                     on_delete()
@@ -2951,7 +3010,7 @@ private fun detail_bottom_bar(
                             }
                         } else {
                             val archived = api_item?.is_archived == true
-                            bottom_action(
+                            bottom_bar_action(
                                 if (archived) TablerIcons.Inbox else TablerIcons.Archive,
                                 if (archived) stringResource(R.string.swipe_restore) else stringResource(R.string.swipe_archive),
                                 test_tag = "toolbar_archive",
@@ -2969,15 +3028,15 @@ private fun detail_bottom_bar(
                                 }
                             }
                         }
-                        "folder" -> bottom_action(TablerIcons.Folder, stringResource(R.string.move_to_folder)) {
+                        "folder" -> bottom_bar_action(TablerIcons.Folder, stringResource(R.string.move_to_folder)) {
                             settings_vm.load_labels(force = settings_state.labels.isEmpty())
                             show_folder_sheet = true
                         }
-                        "label" -> bottom_action(TablerIcons.Tag, stringResource(R.string.label)) {
+                        "label" -> bottom_bar_action(TablerIcons.Tag, stringResource(R.string.label)) {
                             settings_vm.load_tags(force = settings_state.tags.isEmpty())
                             show_label_sheet = true
                         }
-                        "star" -> bottom_action(
+                        "star" -> bottom_bar_action(
                             if (is_starred) TablerIcons.StarOff else TablerIcons.Star,
                             if (is_starred) stringResource(R.string.unstar) else stringResource(R.string.star),
                             test_tag = "toolbar_star",
@@ -2986,10 +3045,10 @@ private fun detail_bottom_bar(
                             mail_vm.toggle_star(email_id)
                             show_toast(if (!is_starred) context.getString(R.string.starred) else context.getString(R.string.unstarred))
                         }
-                        "snooze" -> bottom_action(TablerIcons.Clock, stringResource(R.string.snooze)) {
+                        "snooze" -> bottom_bar_action(TablerIcons.Clock, stringResource(R.string.snooze)) {
                             show_snooze_sheet = true
                         }
-                        "spam" -> if (report_target != null && offers_spam_toggle(report_target, is_spam)) bottom_action(
+                        "spam" -> if (report_target != null && offers_spam_toggle(report_target, is_spam)) bottom_bar_action(
                             spam_action_icon(is_spam),
                             if (is_spam) stringResource(R.string.swipe_not_spam) else stringResource(R.string.report_spam),
                             test_tag = "toolbar_spam",
@@ -3012,15 +3071,15 @@ private fun detail_bottom_bar(
                                 }
                             }
                         }
-                        "reply" -> bottom_action(TablerIcons.ArrowBackUp.auto_mirrored(), stringResource(R.string.reply), test_tag = "toolbar_reply") {
+                        "reply" -> bottom_bar_action(TablerIcons.ArrowBackUp.auto_mirrored(), stringResource(R.string.reply), test_tag = "toolbar_reply") {
                             on_reply(latest_msg.id, thread_ghost_email)
                         }
-                        "forward" -> bottom_action(TablerIcons.MailForward, stringResource(R.string.forward), test_tag = "toolbar_forward") {
+                        "forward" -> bottom_bar_action(TablerIcons.MailForward, stringResource(R.string.forward), test_tag = "toolbar_forward") {
                             on_forward(latest_msg.id, thread_ghost_email)
                         }
                     }
                 }
-                bottom_action(TablerIcons.Dots, stringResource(R.string.more)) {
+                bottom_bar_action(TablerIcons.Dots, stringResource(R.string.more)) {
                     action_target_id = null
                     action_menu_anchor = null
                     show_action_sheet = true
@@ -4745,7 +4804,7 @@ private fun reply_action_row(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm),
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -10714,34 +10773,6 @@ private fun Modifier.kept_offscreen(): Modifier =
     this
         .clearAndSetSemantics {}
         .layout { _, _ -> layout(0, 0) {} }
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.bottom_action(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    test_tag: String? = null,
-    onClick: () -> Unit,
-) {
-    val colors = AsterMaterial.colors
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .heightIn(min = 48.dp)
-            .clip(SquircleShape(18.dp))
-            .clickable(onClick = onClick)
-            .then(if (test_tag != null) Modifier.testTag(test_tag) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        org.astermail.android.design.AsterIconSwap(target_state = icon, label = "bottom_action_icon") { shown_icon ->
-            Icon(
-                imageVector = shown_icon,
-                contentDescription = label,
-                tint = colors.text_primary,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-    }
-}
 
 @Composable
 internal fun detail_overflow_menu(
