@@ -22,8 +22,10 @@
 package org.astermail.android.contacts
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -48,6 +50,52 @@ class SavedNameRefreshTest {
         remote.tryEmit(Unit)
         advanceUntilIdle()
         assertEquals(1 to 1, cached to fetched)
+        job.cancel()
+    }
+
+    @Test
+    fun a_failed_refresh_does_not_stop_later_ones() = runTest {
+        val local = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        val remote = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        var attempts = 0
+        val job = launch {
+            keep_saved_names_current(local, remote, { attempts++; error("storage unavailable") }, {})
+        }
+        advanceUntilIdle()
+
+        repeat(2) {
+            local.tryEmit(Unit)
+            advanceUntilIdle()
+        }
+
+        assertEquals(2, attempts)
+        job.cancel()
+    }
+
+    @Test
+    fun a_change_during_a_server_refresh_starts_it_again() = runTest {
+        val local = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        val remote = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        val steps = mutableListOf<String>()
+        val job = launch {
+            keep_saved_names_current(
+                local,
+                remote,
+                { steps.add("cache") },
+                {
+                    delay(1_000)
+                    steps.add("server")
+                },
+            )
+        }
+        advanceUntilIdle()
+
+        remote.tryEmit(Unit)
+        advanceTimeBy(500)
+        local.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("cache", "server"), steps)
         job.cancel()
     }
 }

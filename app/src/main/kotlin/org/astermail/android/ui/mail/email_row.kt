@@ -133,7 +133,11 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterDivider
 import org.astermail.android.mail.MailViewModel
 import org.astermail.android.api.preferences.UserPreferences
+import org.astermail.android.security.SenderTrustContext
+import org.astermail.android.security.SenderTrustMessage
+import org.astermail.android.security.SenderTrustStore
 import org.astermail.android.security.safe_sender_name
+import org.astermail.android.security.saved_name_if_all_checked
 import org.astermail.android.security.trusted_sender_name
 import org.astermail.android.ui.icons.alias_at_icon
 
@@ -783,6 +787,8 @@ fun ThreadInboxRow(
         newest_sender_email,
         single_plain_sender,
         trust != null,
+        thread.sender_checks,
+        trust_context,
     ) {
         vetted_participants(
             participants = thread.participants,
@@ -790,6 +796,8 @@ fun ThreadInboxRow(
             newest_email = newest_sender_email,
             single_sender = single_plain_sender,
             newest_vetted = trust != null,
+            sender_checks = thread.sender_checks,
+            context = trust_context,
         )
     }
     val read_fade_scale = local_read_fade_scale.current
@@ -1362,14 +1370,20 @@ internal fun vetted_participants(
     newest_email: String,
     single_sender: Boolean,
     newest_vetted: Boolean,
+    sender_checks: List<SenderTrustMessage> = emptyList(),
+    context: SenderTrustContext = SenderTrustStore.context.value,
 ): List<Pair<String, String>> {
     if (single_sender || participants.isEmpty()) return listOf(newest_name to newest_email)
     val newest_key = newest_email.trim().lowercase()
+    val checks = sender_checks.groupBy {
+        displayed_sender_email(it.display_sender_email, it.sender_email.orEmpty()).trim().lowercase()
+    }
     return participants.map { (name, address) ->
         if (newest_vetted && newest_key.isNotEmpty() && address.trim().lowercase() == newest_key) {
             newest_name to address
         } else {
-            safe_sender_name(name, address) to address
+            saved_name_if_all_checked(checks[address.trim().lowercase()].orEmpty(), context)
+                .ifEmpty { safe_sender_name(name, address) } to address
         }
     }
 }

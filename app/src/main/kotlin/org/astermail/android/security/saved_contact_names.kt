@@ -39,8 +39,9 @@ private fun saved_names(contacts: List<SenderTrustContact>): Map<String, String>
     val names = HashMap<String, String>()
     for (contact in contacts) {
         val name = contact.name.trim()
-        if (name.isEmpty()) continue
-        for (email in contact.emails) names.putIfAbsent(address_key(email), name)
+        val addresses = contact.emails.map(::address_key)
+        if (name.isEmpty() || address_key(name) in addresses) continue
+        for (address in addresses) names.putIfAbsent(address, name)
     }
     saved_name_index = SavedNameIndex(contacts, names)
     return names
@@ -52,4 +53,17 @@ fun saved_contact_name(
 ): String {
     if (address.isNullOrBlank() || context.contacts.isEmpty()) return ""
     return saved_names(context.contacts)[address_key(address)].orEmpty()
+}
+
+fun saved_name_if_all_checked(messages: List<SenderTrustMessage?>, context: SenderTrustContext): String {
+    val names = messages.map { checked_saved_name(it, context) }
+    return if (names.any { it.isEmpty() }) "" else names.firstOrNull().orEmpty()
+}
+
+fun checked_saved_name(
+    message: SenderTrustMessage?,
+    context: SenderTrustContext = SenderTrustStore.context.value,
+): String {
+    val trust = sender_trust_for(message, context) ?: return ""
+    return if (trust.show_identity_marks) saved_contact_name(trust.address, context) else ""
 }

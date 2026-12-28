@@ -23,6 +23,7 @@ package org.astermail.android.ui.mail
 
 import org.astermail.android.security.SenderTrustContact
 import org.astermail.android.security.SenderTrustContext
+import org.astermail.android.security.SenderTrustMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -104,10 +105,44 @@ class SavedRecipientNamesTest {
     @Test
     fun a_sent_conversation_uses_the_saved_name_or_the_full_address() {
         val me = conversation_sender("Adam", "adam@example.com", is_own = true)
-        val saved = conversation_sender("Hello", "hello@astermail.org", is_own = false)
+        val checked = SenderTrustMessage(
+            sender_name = "Hello",
+            sender_email = "hello@astermail.org",
+            is_external = false,
+        )
+        val saved = conversation_sender("Hello", "hello@astermail.org", is_own = false, message = checked)
+        val failed = saved.copy(
+            message = checked.copy(is_external = true, dmarc_result = "fail", sender_aligned = false),
+        )
         val unnamed = conversation_sender("", "sam@example.com", is_own = false)
 
         assertEquals("me, Aster", sent_conversation_title(listOf(me, saved), "me", context))
         assertEquals("me, sam@example.com", sent_conversation_title(listOf(me, unnamed), "me", context))
+        assertEquals("me, Hello", sent_conversation_title(listOf(me, failed), "me", context))
+        assertEquals("me, Hello", sent_conversation_title(listOf(me, saved, failed), "me", context))
+    }
+
+    @Test
+    fun every_checked_sender_in_a_conversation_row_uses_the_saved_name() {
+        val checked = SenderTrustMessage(
+            sender_name = "Hello",
+            sender_email = "hello@astermail.org",
+            is_external = false,
+        )
+        val failed = checked.copy(is_external = true, dmarc_result = "fail", sender_aligned = false)
+
+        fun shown(checks: List<SenderTrustMessage>) = vetted_participants(
+            participants = listOf("Dana" to "dana@example.com", "Hello" to "hello@astermail.org"),
+            newest_name = "Dana",
+            newest_email = "dana@example.com",
+            single_sender = false,
+            newest_vetted = true,
+            sender_checks = checks,
+            context = context,
+        ).last().first
+
+        assertEquals("Aster Support", shown(listOf(checked)))
+        assertEquals("Hello", shown(listOf(checked, failed)))
+        assertEquals("Hello", shown(emptyList()))
     }
 }

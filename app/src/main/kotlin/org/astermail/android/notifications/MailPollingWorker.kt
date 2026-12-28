@@ -635,6 +635,9 @@ class MailPollingWorker(
             ) {
                 return true
             }
+            warm_saved_names(org.astermail.android.security.SenderTrustStore::contacts_ready) {
+                entry.notification_contacts().get().warm_sender_trust()
+            }
             notify_lock.withLock {
                 if (current_account_tag(context) != account_tag) return true
                 if (!is_upgrade_target_shown(context, item_id)) return true

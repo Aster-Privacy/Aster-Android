@@ -175,7 +175,7 @@ class ContactsRepository @Inject constructor(
     suspend fun fetch_contacts(group_id: String? = null): Result<List<Contact>> {
         val trust_generation = SenderTrustStore.current_generation()
         return runCatching {
-            load_contacts(group_id)
+            load_settled_contacts(group_id)
         }.onSuccess { contacts ->
             if (group_id == null) {
                 val photo_entries = withContext(default_dispatcher) {
@@ -185,6 +185,12 @@ class ContactsRepository @Inject constructor(
                 publish_trust_contacts(contacts, trust_generation)
             }
         }
+    }
+
+    private suspend fun load_settled_contacts(group_id: String?): List<Contact> {
+        val writes_before = cache_writes.get()
+        val loaded = load_contacts(group_id)
+        return if (cache_writes.get() == writes_before) loaded else load_contacts(group_id)
     }
 
     private fun publish_trust_contacts(contacts: List<Contact>, trust_generation: Long) {

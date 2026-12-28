@@ -309,6 +309,13 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         envelope.raw_headers,
     )
     val shown_email = forwarding?.display_sender_email ?: envelope.from_email
+    runCatching {
+        runBlocking {
+            warm_saved_names(org.astermail.android.security.SenderTrustStore::contacts_ready) {
+                entry.notification_contacts().get().warm_sender_trust()
+            }
+        }
+    }
     val trust_context = org.astermail.android.security.SenderTrustStore.context.value
     val shown_name = org.astermail.android.security.notification_sender_name(
         forwarding?.display_sender_name ?: envelope.from_name,
@@ -325,15 +332,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         display_sender_email = forwarding?.display_sender_email,
         sender_verification = envelope.sender_verification,
     )
-    if (trust_message != null) {
-        runCatching {
-            runBlocking {
-                warm_saved_names(org.astermail.android.security.SenderTrustStore::contacts_ready) {
-                    entry.notification_contacts().get().warm_sender_trust()
-                }
-            }
-        }
-    }
+    if (push_needs_sender_check(trust_message, shown_name, shown_email)) return PushResult.NeedsFetch
     val sender = safe_display_text(push_sender_name(trust_message, shown_name.ifBlank { shown_email }))
     val subject = safe_display_text(envelope.subject)
     if (sender.isBlank() || subject.isBlank()) return PushResult.NeedsFetch

@@ -298,6 +298,26 @@ class OfflineContactsRepositoryTest {
     }
 
     @Test
+    fun `a contact deleted during a refresh does not come back`() = runBlocking {
+        val alice = item("c_1", "Alice", "Smith", "alice@astermail.org")
+        seed_online(alice)
+        coEvery { contacts_api.delete_contact(any()) } returns DeleteContactResponse(success = true, deleted_count = 1)
+        var calls = 0
+        coEvery { contacts_api.list_contacts(any(), any(), any()) } coAnswers {
+            calls += 1
+            if (calls == 1) repo.delete_contact("c_1").getOrThrow()
+            ListContactsResponse(
+                items = if (calls == 1) listOf(alice) else emptyList(),
+                has_more = false,
+                next_cursor = null,
+            )
+        }
+
+        assertEquals(emptyList<String>(), repo.fetch_contacts().getOrThrow().map { it.name })
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun `export page holds contact details and marks unreadable entries`() = runBlocking {
         val readable = item("c_1", "Alice", "Smith", "alice@astermail.org")
         serve(readable, readable.copy(id = "c_2", encrypted_data = readable.data_nonce))

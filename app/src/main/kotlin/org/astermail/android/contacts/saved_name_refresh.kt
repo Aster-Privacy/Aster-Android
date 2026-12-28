@@ -21,11 +21,14 @@
 
 package org.astermail.android.contacts
 
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 internal const val SAVED_NAME_REFRESH_DELAY_MS = 250L
 
@@ -34,17 +37,26 @@ internal suspend fun keep_saved_names_current(
     remote_changes: Flow<Unit>,
     refresh_from_cache: suspend () -> Unit,
     refresh_from_server: suspend () -> Unit,
-) = coroutineScope {
-    launch {
-        local_changes.collectLatest {
-            delay(SAVED_NAME_REFRESH_DELAY_MS)
-            refresh_from_cache()
+) {
+    var server_due = false
+    merge(local_changes.map { false }, remote_changes.map { true }).collectLatest { is_remote ->
+        if (is_remote) server_due = true
+        delay(SAVED_NAME_REFRESH_DELAY_MS)
+        if (!is_remote) refresh_safely(refresh_from_cache)
+        if (server_due) {
+            refresh_safely(refresh_from_server)
+            server_due = false
         }
     }
-    launch {
-        remote_changes.collectLatest {
-            delay(SAVED_NAME_REFRESH_DELAY_MS)
-            refresh_from_server()
-        }
+}
+
+private suspend fun refresh_safely(refresh: suspend () -> Unit) {
+    try {
+        refresh()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        return
     }
+    currentCoroutineContext().ensureActive()
 }

@@ -23,7 +23,8 @@ package org.astermail.android.ui.mail
 import org.astermail.android.mail.InboxItem
 import org.astermail.android.security.SenderTrustContext
 import org.astermail.android.security.SenderTrustStore
-import org.astermail.android.security.saved_contact_name
+import org.astermail.android.security.SenderTrustMessage
+import org.astermail.android.security.saved_name_if_all_checked
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +38,12 @@ private const val SENT_CONVERSATION_LIMIT = 50
 private const val SENT_CONVERSATION_CONCURRENCY = 3
 private const val SENT_CONVERSATION_SHOWN_NAMES = 3
 
-data class conversation_sender(val name: String, val address: String, val is_own: Boolean)
+data class conversation_sender(
+    val name: String,
+    val address: String,
+    val is_own: Boolean,
+    val message: SenderTrustMessage? = null,
+)
 
 data class conversation_snapshot(val message_total: Int, val senders: List<conversation_sender>)
 
@@ -61,14 +67,16 @@ fun sent_conversation_title(
     context: SenderTrustContext = SenderTrustStore.context.value,
 ): String? {
     if (senders.none { !it.is_own }) return null
-    val distinct = senders.distinctBy {
+    val grouped = senders.groupBy {
         if (it.is_own) "" else it.address.trim().lowercase().ifBlank { it.name.trim().lowercase() }
     }
-    val names = distinct.map { sender ->
+    val distinct = grouped.values.map { it.first() }
+    val names = grouped.values.map { sent_by ->
+        val sender = sent_by.first()
         if (sender.is_own) {
             me_label
         } else {
-            val full = saved_contact_name(sender.address, context)
+            val full = saved_name_if_all_checked(sent_by.map { it.message }, context)
                 .ifEmpty { sender.name.trim() }
                 .ifEmpty { sender.address }
             if (distinct.size > 1) full.substringBefore(' ') else full

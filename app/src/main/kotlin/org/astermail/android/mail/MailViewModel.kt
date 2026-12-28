@@ -828,6 +828,7 @@ class MailViewModel @Inject constructor(
                     address = address,
                     is_own = message.raw_item.item_type == "sent" ||
                         repository.is_own_address(message.sender_email, null),
+                    message = org.astermail.android.ui.mail.thread_message_trust_message(message),
                 )
             },
     )

@@ -25,6 +25,8 @@ import org.astermail.android.security.SenderTrustContact
 import org.astermail.android.security.SenderTrustStore
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -58,6 +60,14 @@ class NotificationSavedNameTest {
     fun a_sender_that_is_not_saved_keeps_the_typed_name() {
         SenderTrustStore.set_contacts(emptyList())
         assertEquals("R. V.", push_sender_name(message(), "R. V."))
+    }
+
+    @Test
+    fun a_push_from_a_saved_contact_waits_for_the_sender_check() {
+        assertTrue(push_needs_sender_check(null, "R. V.", "robin@astermail.org"))
+        assertFalse(push_needs_sender_check(null, "Robin Vale", "robin@astermail.org"))
+        assertFalse(push_needs_sender_check(null, "Dana", "dana@example.com"))
+        assertFalse(push_needs_sender_check(message(), "R. V.", "robin@astermail.org"))
     }
 
     @Test

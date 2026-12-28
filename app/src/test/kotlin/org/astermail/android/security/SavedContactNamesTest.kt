@@ -56,6 +56,15 @@ class SavedContactNamesTest {
     }
 
     @Test
+    fun a_contact_saved_without_a_name_keeps_the_typed_name() {
+        SenderTrustStore.set_contacts(
+            listOf(SenderTrustContact("rv@example.net", listOf("rv@example.net", "robin@example.com"))),
+        )
+        assertEquals("", saved_contact_name("robin@example.com"))
+        assertEquals("R. V.", trusted_sender_name(message, "R. V.", "Unknown"))
+    }
+
+    @Test
     fun a_sender_is_named_the_way_the_contact_is_saved() {
         assertEquals("Robin Vale", trusted_sender_name(message, "R. V.", "Unknown"))
     }

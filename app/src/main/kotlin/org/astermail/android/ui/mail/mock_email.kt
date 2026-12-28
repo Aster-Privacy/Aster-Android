@@ -104,6 +104,7 @@ data class ThreadRow(
     val participants: List<Pair<String, String>> = emptyList(),
     val folder_chip: list_folder_chip? = null,
     val has_unseen_reaction: Boolean = false,
+    val sender_checks: List<SenderTrustMessage> = emptyList(),
 )
 
 fun thread_open_target_id(thread: ThreadRow): String = thread.newest.id
@@ -199,6 +200,7 @@ fun group_by_thread(
                 participants = distinct_participants,
                 folder_chip = newest.folder_chip,
                 has_unseen_reaction = msgs.any { it.has_unseen_reaction },
+                sender_checks = if (distinct_participants.size > 1) msgs.mapNotNull { it.trust_message } else emptyList(),
             ),
         )
     }
