@@ -293,7 +293,7 @@ fun ContactsScreen(
         if (recent_mode) {
             org.astermail.android.contacts.recently_added_sorted(matched)
         } else {
-            matched.sortedBy { it.name.ifBlank { it.display_name }.uppercase() }
+            matched.sortedBy(::contact_sort_key)
         }
     }
 
@@ -332,10 +332,7 @@ fun ContactsScreen(
     }
 
     val on_compose_selection: () -> Unit = {
-        val addresses = ui_state.selected_contacts
-            .map { it.email.ifBlank { it.work_email } }
-            .filter { it.isNotBlank() }
-            .distinct()
+        val addresses = contact_compose_addresses(ui_state.selected_contacts)
         if (addresses.isNotEmpty()) on_compose_to?.invoke(addresses)
         vm.clear_selection()
     }
@@ -520,7 +517,7 @@ fun ContactsScreen(
                             expanded = show_bulk_menu,
                             on_dismiss = { show_bulk_menu = false },
                         ) {
-                            if (ui_state.selected_contacts.any { it.email.isNotBlank() || it.work_email.isNotBlank() }) {
+                            if (contact_compose_addresses(ui_state.selected_contacts).isNotEmpty()) {
                                 aster_menu_item(
                                     label = stringResource(R.string.compose),
                                     icon = TablerIcons.Mail,
@@ -1938,11 +1935,7 @@ private fun favorites_strip(
                     )
                     Spacer(Modifier.height(AsterSpacing.sm))
                     Text(
-                        text = if (contact.name.isBlank()) {
-                contact.display_name
-            } else {
-                contact.display_name.substringBefore(" ")
-            },
+                        text = contact_short_name(contact),
                         color = colors.text_secondary,
                         fontSize = 12.sp,
                         maxLines = 1,

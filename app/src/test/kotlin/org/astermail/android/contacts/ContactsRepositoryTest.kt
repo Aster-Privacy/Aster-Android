@@ -456,6 +456,22 @@ class ContactsRepositoryTest {
     }
 
     @Test
+    fun `update_contact does not restore a removed work address`() = runTest {
+        val raw = """{"first_name":"Bob","emails":["bob@example.org","bob@example.net"],""" +
+            """"email_entries":[{"value":"bob@example.org","type":"other"},{"value":"bob@example.net","type":"work"}]}"""
+        val captured = slot<org.astermail.android.api.contacts.UpdateContactRequest>()
+        coEvery { contacts_api.update_contact(eq("c_5"), capture(captured)) } returns
+            org.astermail.android.api.contacts.UpdateContactResponse(success = true)
+
+        val contact = Contact(id = "c_5", name = "Bob", email = "bob@example.org", raw_json = raw)
+        assertTrue(repo.update_contact("c_5", contact).isSuccess)
+
+        val json = decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
+        assertEquals(1, json.getJSONArray("emails").length())
+        assertEquals(1, json.getJSONArray("email_entries").length())
+    }
+
+    @Test
     fun `create_contact propagates api error`() = runTest {
         coEvery { contacts_api.create_contact(any()) } throws RuntimeException("conflict")
 

@@ -1863,7 +1863,29 @@ class ContactsRepository @Inject constructor(
         return obj.toString()
     }
 
+    private fun dropped_work_email(obj: org.json.JSONObject, contact: Contact): String? {
+        val previous_emails = obj.optJSONArray("emails") ?: return null
+        val primary = previous_emails.optString(0, "")
+        val typed = entry_value(obj, "email_entries", "work")
+        val previous = typed.takeIf { it.isNotBlank() && !it.equals(primary, ignoreCase = true) }
+            ?: previous_emails.optString(1, "")
+        return previous.takeIf {
+            it.isNotBlank() &&
+                !it.equals(contact.work_email, ignoreCase = true) &&
+                !it.equals(contact.email, ignoreCase = true)
+        }
+    }
+
+    private fun remove_entries(obj: org.json.JSONObject, key: String, value: String) {
+        val arr = obj.optJSONArray(key) ?: return
+        for (i in arr.length() - 1 downTo 0) {
+            if (arr.optJSONObject(i)?.optString("value", "").equals(value, ignoreCase = true)) arr.remove(i)
+        }
+        if (arr.length() == 0) obj.remove(key)
+    }
+
     private fun write_flat_fields(obj: org.json.JSONObject, contact: Contact) {
+        val dropped_email = dropped_work_email(obj, contact)
         val previous_emails = obj.optJSONArray("emails")
         val previous_email = previous_emails?.optString(0, "").orEmpty()
         val previous_phone = obj.optString("phone", "").ifBlank { first_entry_value(obj, "phone_entries", "work") }
@@ -1874,6 +1896,7 @@ class ContactsRepository @Inject constructor(
         if (!keeps_emails) obj.remove("email_entries")
         if (keeps_emails && previous_emails != null) {
             val seen = mutableSetOf(contact.email.lowercase(), contact.work_email.lowercase())
+            dropped_email?.let { seen.add(it.lowercase()) }
             for (i in 1 until previous_emails.length()) {
                 val extra = previous_emails.optString(i, "")
                 if (extra.isNotBlank() && seen.add(extra.lowercase())) emails.put(extra)
@@ -1884,6 +1907,7 @@ class ContactsRepository @Inject constructor(
         put_primary_entry(obj, "phone_entries", previous_phone, contact.phone, "mobile")
         put_typed_entry(obj, "email_entries", "work", contact.work_email, contact.email)
         put_typed_entry(obj, "phone_entries", "work", contact.work_phone, contact.phone)
+        dropped_email?.let { remove_entries(obj, "email_entries", it) }
 
         if (contact.phone.isNotBlank()) obj.put("phone", contact.phone) else obj.remove("phone")
 
