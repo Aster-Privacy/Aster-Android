@@ -89,6 +89,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import org.astermail.android.ui.common.bottom_bar_action
 import androidx.compose.material3.Surface
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.wrapContentSize
@@ -4446,43 +4447,42 @@ internal fun select_mode_bottom_bar(
 ) {
     val colors = AsterMaterial.colors
     val enabled = selected_count > 0
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = colors.solid_bg,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .glass_bar(colors)
+            .pointerInput(Unit) {},
     ) {
         Column {
-            AsterDivider(modifier = Modifier.fillMaxWidth())
+            if (!colors.is_glass) AsterDivider(modifier = Modifier.fillMaxWidth())
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .keeps_toast_above()
-                    .padding(horizontal = AsterSpacing.sm, vertical = AsterSpacing.sm),
+                    .padding(horizontal = AsterSpacing.md)
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                val shared_label_size = remember(current_folder, custom_actions) { androidx.compose.runtime.mutableFloatStateOf(11f) }
-                androidx.compose.runtime.CompositionLocalProvider(local_select_label_size provides shared_label_size) {
                 when (current_folder) {
                     "trash" -> {
                         val read_action = selection_read_toolbar_action(selection_all_read)
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = read_action.icon,
                             label = stringResource(read_action.label_res),
                             enabled = enabled,
                             onClick = { on_action(read_action.id) },
                             test_tag = "mark_read",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Inbox,
                             label = stringResource(R.string.swipe_restore),
                             enabled = enabled,
                             onClick = { on_action("restore") },
                             test_tag = "sel_action_restore",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.TrashOff,
                             label = stringResource(R.string.swipe_delete_forever),
                             enabled = enabled,
@@ -4490,7 +4490,7 @@ internal fun select_mode_bottom_bar(
                             tint = colors.danger,
                             test_tag = "sel_action_delete_permanent",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
@@ -4500,14 +4500,14 @@ internal fun select_mode_bottom_bar(
                     }
                     "archive" -> {
                         val read_action = selection_read_toolbar_action(selection_all_read)
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = read_action.icon,
                             label = stringResource(read_action.label_res),
                             enabled = enabled,
                             onClick = { on_action(read_action.id) },
                             test_tag = "mark_read",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Inbox,
                             label = stringResource(R.string.swipe_restore),
                             enabled = enabled,
@@ -4515,7 +4515,7 @@ internal fun select_mode_bottom_bar(
                             test_tag = "sel_action_unarchive",
                         )
                         if (!report_blocked) {
-                            bottom_select_action(
+                            bottom_bar_action(
                                 icon = spam_action_icon(is_spam = false),
                                 label = stringResource(R.string.report_spam),
                                 enabled = enabled,
@@ -4524,7 +4524,7 @@ internal fun select_mode_bottom_bar(
                                 test_tag = "sel_action_spam",
                             )
                         }
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Trash,
                             label = stringResource(if (current_folder == "drafts") R.string.discard_draft else R.string.delete_action),
                             enabled = enabled,
@@ -4532,7 +4532,7 @@ internal fun select_mode_bottom_bar(
                             tint = colors.danger,
                             test_tag = "sel_action_trash",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
@@ -4542,21 +4542,21 @@ internal fun select_mode_bottom_bar(
                     }
                     "spam" -> {
                         val read_action = selection_read_toolbar_action(selection_all_read)
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = read_action.icon,
                             label = stringResource(read_action.label_res),
                             enabled = enabled,
                             onClick = { on_action(read_action.id) },
                             test_tag = "mark_read",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = spam_action_icon(is_spam = true),
                             label = stringResource(R.string.swipe_not_spam),
                             enabled = enabled,
                             onClick = { on_action("not_spam") },
                             test_tag = "sel_action_not_spam",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Trash,
                             label = stringResource(R.string.delete_action),
                             enabled = enabled,
@@ -4564,7 +4564,7 @@ internal fun select_mode_bottom_bar(
                             tint = colors.danger,
                             test_tag = "sel_action_trash",
                         )
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
@@ -4587,7 +4587,7 @@ internal fun select_mode_bottom_bar(
                         ).forEach { action ->
                             val action_id = action.id
                             val discards_draft = current_folder == "drafts" && action.id == "trash"
-                            bottom_select_action(
+                            bottom_bar_action(
                                 icon = action.icon,
                                 label = stringResource(if (discards_draft) R.string.discard else action.label_res),
                                 enabled = enabled,
@@ -4596,7 +4596,7 @@ internal fun select_mode_bottom_bar(
                                 test_tag = "sel_action_$action_id",
                             )
                         }
-                        bottom_select_action(
+                        bottom_bar_action(
                             icon = TablerIcons.Dots,
                             label = stringResource(R.string.more_actions),
                             enabled = enabled,
@@ -4605,60 +4605,8 @@ internal fun select_mode_bottom_bar(
                         )
                     }
                 }
-                }
             }
         }
-    }
-}
-
-private val local_select_label_size = androidx.compose.runtime.compositionLocalOf<androidx.compose.runtime.MutableFloatState?> { null }
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.bottom_select_action(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    tint: Color = AsterMaterial.colors.text_primary,
-    test_tag: String? = null,
-) {
-    val colors = AsterMaterial.colors
-    val resolved_tint = if (enabled) tint else colors.text_muted
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .clip(SquircleShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 2.dp, vertical = 8.dp)
-            .then(if (test_tag != null) Modifier.testTag(test_tag) else Modifier),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = resolved_tint,
-            modifier = Modifier.size(22.dp),
-        )
-        val shared_size = local_select_label_size.current
-        var own_size by remember(label) { mutableStateOf(11f) }
-        val label_size = shared_size?.floatValue ?: own_size
-        Text(
-            text = label,
-            color = resolved_tint,
-            fontSize = label_size.sp,
-            lineHeight = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            onTextLayout = { result ->
-                if (result.hasVisualOverflow && label_size > 8f) {
-                    if (shared_size != null) shared_size.floatValue = label_size - 0.5f else own_size = label_size - 0.5f
-                }
-            },
-        )
     }
 }
 
