@@ -934,6 +934,21 @@ fun AppearanceScreen(
         }
 
         v_gap(AsterSpacing.xxl)
+        section_label(stringResource(R.string.conversation_stack))
+        AsterCard(modifier = Modifier.fillMaxWidth()) {
+            val stack_context = androidx.compose.ui.platform.LocalContext.current
+            settings_toggle_row(
+                title = stringResource(R.string.conversation_stack),
+                subtitle = stringResource(R.string.conversation_stack_subtitle),
+                checked = org.astermail.android.ui.mail.show_conversation_stack(),
+                test_tag = "conversation_stack_toggle",
+                on_change = { on ->
+                    org.astermail.android.ui.mail.conversation_stack_pref.set(stack_context, on)
+                },
+            )
+        }
+
+        v_gap(AsterSpacing.xxl)
         section_label(stringResource(R.string.inbox_tools))
         AsterCard(modifier = Modifier.fillMaxWidth()) {
             val tools_context = androidx.compose.ui.platform.LocalContext.current

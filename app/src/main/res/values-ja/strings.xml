@@ -4005,4 +4005,6 @@
     <string name="recipient_lookup_unavailable">%1$s への配信方法を確認できませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="draft_send_options_review">送信する前に、パスワードまたは有効期限を再設定するか、削除してください。</string>
     <string name="draft_password_protected">パスワード保護</string>
+    <string name="conversation_stack">スレッドを重ねて表示</string>
+    <string name="conversation_stack_subtitle">メール一覧でスレッドを重なったカードとして表示します</string>
 </resources>

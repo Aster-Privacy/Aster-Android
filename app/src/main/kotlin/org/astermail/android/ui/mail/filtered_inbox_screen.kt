@@ -232,6 +232,7 @@ fun FilteredInboxScreen(
             val awaiting_disk_rows = showing_requested && inbox_state.cache_pending && threads.isEmpty()
             val handoff = Modifier.skeleton_handoff(skeleton_phase)
             val row_geometry = remember_row_geometry(skeleton_geometry_of(settings_state.preferences))
+            val stack_conversations = show_conversation_stack()
             val record_row_height = remember_row_height_recorder()
             Box(modifier = Modifier.fillMaxSize()) {
             if (skeleton_now || skeleton_phase == SkeletonPhase.blank || awaiting_disk_rows) {
@@ -270,11 +271,12 @@ fun FilteredInboxScreen(
                             key = { _, thread -> thread.thread_id },
                             contentType = { _, _ -> "thread_row" },
                         ) { row_index, thread ->
+                            val stack_height = conversation_stack_height(thread.message_count, stack_conversations)
                             Box(
                                 modifier = Modifier
                                     .animateItem(fadeInSpec = null)
                                     .page_surface(colors)
-                                    .onSizeChanged { record_row_height(row_index, it.height) },
+                                    .onSizeChanged { record_row_height(row_index, it.height, stack_height) },
                             ) {
                                 ThreadInboxRow(
                                     thread = thread,

@@ -2529,6 +2529,7 @@ fun InboxScreen(
                 }
                 val handoff = Modifier.skeleton_handoff(skeleton_phase)
                 val row_geometry = remember_row_geometry(skeleton_geometry_of(settings_state.preferences))
+                val stack_conversations = show_conversation_stack()
                 val record_row_height = remember_row_height_recorder()
                 if (cache_pending || skeleton_now || rows_deriving || skeleton_phase == SkeletonPhase.blank) {
                     Box(Modifier.padding(top = header_height_dp))
@@ -3011,10 +3012,11 @@ fun InboxScreen(
                                 val row_on_toggle_star = remember(thread) { { row_star_handler.value(thread) } }
                                 val row_on_swipe_start = remember(thread, start_action) { { row_swipe_handler.value(thread, start_action) } }
                                 val row_on_swipe_end = remember(thread, end_action) { { row_swipe_handler.value(thread, end_action) } }
+                                val stack_height = conversation_stack_height(thread.message_count, stack_conversations)
                                 swipeable_thread_row(
                                     modifier = Modifier
                                         .then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec, fadeOutSpec = null) else Modifier)
-                                        .onSizeChanged { record_row_height(row_index, it.height) },
+                                        .onSizeChanged { record_row_height(row_index, it.height, stack_height) },
                                     list_scrolling = row_list_scrolling,
                                     refresh_engaged = row_refresh_engaged,
                                     thread = thread,
@@ -4919,6 +4921,7 @@ private fun swipeable_thread_row(
             on_swipe_end = { latest_on_swipe_end() },
         )
     }
+    val stack_top = conversation_stack_height(thread.message_count, show_conversation_stack())
     swipe_action_row(
         start_action = swipe_start_action,
         end_action = swipe_end_action,
@@ -4932,9 +4935,10 @@ private fun swipeable_thread_row(
         on_swipe_end = on_swipe_end,
         modifier = modifier,
         background_shape = remember(is_first, is_last) { inbox_group_shape(is_first, is_last) },
-        background_padding = remember(is_last) {
+        background_padding = remember(is_last, stack_top) {
             PaddingValues(
                 start = inbox_card_horizontal_margin,
+                top = stack_top,
                 end = inbox_card_horizontal_margin,
                 bottom = if (is_last) 0.dp else inbox_group_split,
             )

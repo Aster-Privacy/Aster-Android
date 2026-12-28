@@ -3998,4 +3998,6 @@
     <string name="recipient_lookup_unavailable">%1$s에게 전달할 방법을 확인할 수 없습니다. 연결을 확인하고 다시 시도하세요.</string>
     <string name="draft_send_options_review">보내기 전에 비밀번호 또는 만료를 다시 설정하거나 삭제하세요.</string>
     <string name="draft_password_protected">비밀번호로 보호됨</string>
+    <string name="conversation_stack">대화 겹쳐 보기</string>
+    <string name="conversation_stack_subtitle">메일 목록에서 대화를 겹쳐진 카드로 표시합니다</string>
 </resources>

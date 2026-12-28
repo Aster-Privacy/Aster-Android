@@ -4057,4 +4057,6 @@
     <string name="recipient_lookup_unavailable">No se pudo confirmar cómo entregar el mensaje a %1$s. Comprueba tu conexión y vuelve a intentarlo.</string>
     <string name="draft_send_options_review">Antes de enviar, vuelve a definir la contraseña o la caducidad, o quítalas.</string>
     <string name="draft_password_protected">Protegido con contraseña</string>
+    <string name="conversation_stack">Conversaciones apiladas</string>
+    <string name="conversation_stack_subtitle">Muestra las conversaciones como tarjetas apiladas en la lista de correo</string>
 </resources>

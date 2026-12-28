@@ -4098,4 +4098,6 @@
     <string name="recipient_lookup_unavailable">Nie udało się potwierdzić sposobu dostarczenia wiadomości do %1$s. Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="draft_send_options_review">Przed wysłaniem ustaw ponownie hasło lub termin wygaśnięcia albo je usuń.</string>
     <string name="draft_password_protected">Chronione hasłem</string>
+    <string name="conversation_stack">Konwersacje w stosach</string>
+    <string name="conversation_stack_subtitle">Pokazuj konwersacje jako ułożone w stos karty na liście wiadomości</string>
 </resources>

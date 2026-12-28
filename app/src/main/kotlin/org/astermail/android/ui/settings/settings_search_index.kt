@@ -1031,6 +1031,8 @@ private val all_settings_search_index: List<settings_index_entry> = listOf(
     settings_index_entry("appearance", R.string.settings_appearance, R.string.time_format_12h, false),
     settings_index_entry("appearance", R.string.settings_appearance, R.string.time_format_24h, false),
     settings_index_entry("appearance", R.string.settings_appearance, R.string.date_format, false),
+    settings_index_entry("appearance", R.string.settings_appearance, R.string.conversation_stack, false),
+    settings_index_entry("appearance", R.string.settings_appearance, R.string.conversation_stack_subtitle, false),
     settings_index_entry("appearance", R.string.settings_appearance, R.string.inbox_tools, false),
     settings_index_entry("appearance", R.string.settings_appearance, R.string.inbox_tools_subtitle, false),
     settings_index_entry("appearance", R.string.settings_appearance, R.string.sync, false),

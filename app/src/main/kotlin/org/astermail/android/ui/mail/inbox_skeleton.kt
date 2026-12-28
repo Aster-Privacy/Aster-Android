@@ -220,14 +220,16 @@ internal fun purge_legacy_skeleton_rows(context: android.content.Context) {
 }
 
 @Composable
-fun remember_row_height_recorder(): (Int, Int) -> Unit {
+fun remember_row_height_recorder(): (Int, Int, Dp) -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val density = LocalDensity.current
     val samples = remember(context) { mutableMapOf<Int, Int>() }
     val written = remember(context) {
         intArrayOf(read_skeleton_row_height(context), read_skeleton_first_row_height(context))
     }
-    return remember(context) {
-        { index: Int, height: Int ->
+    return remember(context, density) {
+        { index: Int, measured_height: Int, stack_height: Dp ->
+            val height = measured_height - with(density) { stack_height.roundToPx() }
             if (index in 0 until skeleton_row_sample_count && height > 0 && samples[index] != height) {
                 samples[index] = height
                 if (index == 0 && height != written[1]) {

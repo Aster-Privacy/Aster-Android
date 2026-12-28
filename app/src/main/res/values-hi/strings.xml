@@ -3922,4 +3922,6 @@
     <string name="recipient_lookup_unavailable">%1$s तक संदेश पहुंचाने का तरीका पक्का नहीं हो सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
     <string name="draft_send_options_review">भेजने से पहले पासवर्ड या समाप्ति फिर से सेट करें, या उसे हटाएँ।</string>
     <string name="draft_password_protected">पासवर्ड से सुरक्षित</string>
+    <string name="conversation_stack">स्टैक की गई बातचीत</string>
+    <string name="conversation_stack_subtitle">मेल सूची में बातचीत को एक के पीछे एक रखे कार्ड के रूप में दिखाएँ</string>
 </resources>

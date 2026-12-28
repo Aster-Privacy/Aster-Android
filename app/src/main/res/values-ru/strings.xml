@@ -4098,4 +4098,6 @@
     <string name="recipient_lookup_unavailable">Не удалось определить, как доставить сообщение для %1$s. Проверьте подключение и повторите попытку.</string>
     <string name="draft_send_options_review">Перед отправкой задайте пароль или срок действия заново либо удалите их.</string>
     <string name="draft_password_protected">Защищено паролем</string>
+    <string name="conversation_stack">Стопки переписок</string>
+    <string name="conversation_stack_subtitle">Показывать переписки в списке писем в виде стопок карточек</string>
 </resources>

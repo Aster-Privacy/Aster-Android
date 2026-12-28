@@ -4030,4 +4030,6 @@
     <string name="recipient_lookup_unavailable">%1$s için teslim yöntemi doğrulanamadı. Bağlantınızı denetleyip yeniden deneyin.</string>
     <string name="draft_send_options_review">Göndermeden önce parolayı veya sona erme süresini yeniden ayarlayın ya da kaldırın.</string>
     <string name="draft_password_protected">Parola korumalı</string>
+    <string name="conversation_stack">Yığılmış sohbetler</string>
+    <string name="conversation_stack_subtitle">Posta listesinde sohbetleri üst üste kartlar olarak göster</string>
 </resources>

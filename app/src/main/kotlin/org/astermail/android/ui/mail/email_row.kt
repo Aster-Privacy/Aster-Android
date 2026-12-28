@@ -806,6 +806,7 @@ fun ThreadInboxRow(
         email.received_at.format_relative_time(yesterday_label)
     }
     val group_shape = remember(is_first, is_last) { inbox_group_shape(is_first, is_last) }
+    val stack_depth = conversation_stack_depth(thread.message_count, show_conversation_stack())
     val select_tap_label = stringResource(
         if (is_selected) R.string.inbox_a11y_deselect_thread else R.string.inbox_a11y_select_thread,
     )
@@ -895,8 +896,7 @@ fun ThreadInboxRow(
                 end = inbox_card_horizontal_margin,
                 bottom = if (is_last) 0.dp else inbox_group_split,
             )
-            .clip(group_shape)
-            .acrylic_backdrop(colors)
+            .conversation_stack(stack_depth, group_shape, colors) { row_bg.value }
             .drawBehind { drawRect(row_bg.value) },
     ) {
     Row(
