@@ -441,6 +441,20 @@ class ContactsRepositoryTest {
     }
 
     @Test
+    fun `create_contact uses the work phone when it is the only number without an email`() = runTest {
+        val requests = mutableListOf<org.astermail.android.api.contacts.CreateContactRequest>()
+        coEvery { contacts_api.create_contact(capture(requests)) } returns
+            CreateContactResponse(id = "c_new", success = true)
+
+        for (number in listOf("555 0100", "555 0199")) {
+            val contact = Contact(id = "", name = "John Smith", email = "", work_phone = number)
+            assertTrue(repo.create_contact(contact).isSuccess)
+        }
+
+        assertEquals(2, requests.map { it.contact_token }.distinct().size)
+    }
+
+    @Test
     fun `update_contact does not restore addresses when every email is cleared`() = runTest {
         val raw = """{"first_name":"Bob","emails":["bob@example.org","bob@example.net"],""" +
             """"email_entries":[{"value":"bob@example.org","type":"other"},{"value":"bob@example.net","type":"other"}]}"""

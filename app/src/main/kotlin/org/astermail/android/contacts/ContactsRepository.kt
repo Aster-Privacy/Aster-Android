@@ -1569,7 +1569,7 @@ class ContactsRepository @Inject constructor(
         try {
             val (first, last) = split_name(contact.name)
             val emails = listOf(contact.email, contact.work_email).filter { it.isNotBlank() }
-            val phone = contact.phone.trim()
+            val phone = contact.phone.trim().ifEmpty { contact.work_phone.trim() }
             val searchable = if (contact.name.isBlank() && emails.isEmpty()) {
                 contact.unnamed_identity()
             } else {
