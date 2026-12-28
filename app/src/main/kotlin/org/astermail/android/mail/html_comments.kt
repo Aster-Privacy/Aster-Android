@@ -52,14 +52,6 @@ internal fun html_comment_end(html: String, start: Int): Int {
     return -1
 }
 
-private fun unclosed_comment_resume(html: String, start: Int): Int {
-    val content = start + comment_open.length
-    if (!html.startsWith("[if", content, ignoreCase = true)) return content
-
-    val condition_end = html.indexOf('>', content)
-    return if (condition_end < 0) content else condition_end + 1
-}
-
 private fun attribute_aware_tag_end(html: String, from: Int): Int {
     var i = from
     var value_expected = false
@@ -92,6 +84,7 @@ private class html_comment_scan(private val html: String) {
     private var quotes_unbalanced = false
     private var tags_finished = false
     private var comments_unclosed = false
+    private var conditions_unclosed = false
 
     fun comment_end(start: Int): Int {
         val abrupt = abrupt_comment_end(html, start)
@@ -101,6 +94,15 @@ private class html_comment_scan(private val html: String) {
         val end = html_comment_end(html, start)
         if (end < 0) comments_unclosed = true
         return end
+    }
+
+    fun unclosed_comment_resume(start: Int): Int {
+        val content = start + comment_open.length
+        if (conditions_unclosed || !html.startsWith("[if", content, ignoreCase = true)) return content
+
+        val condition_end = html.indexOf('>', content)
+        if (condition_end < 0) conditions_unclosed = true
+        return if (condition_end < 0) content else condition_end + 1
     }
 
     fun next_after_tag(lt: Int): Int {
@@ -171,7 +173,7 @@ fun remove_html_comments(html: String, replacement: String = ""): String {
 
         val ends_revealed_block = block_end.region(lt, html.length).lookingAt()
         val end = if (ends_revealed_block) block_end.end() else scan.comment_end(lt)
-        i = if (end < 0) unclosed_comment_resume(html, lt) else end
+        i = if (end < 0) scan.unclosed_comment_resume(lt) else end
 
         if (ends_revealed_block) trim_trailing_whitespace(out)
         if (html.startsWith("<!--[if !mso]><!-->", lt, ignoreCase = true)) {

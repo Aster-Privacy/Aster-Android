@@ -312,7 +312,7 @@ class EmailContentKeptTest {
     @Test(timeout = 2_000)
     fun long_runs_of_broken_markup_finish_quickly() {
         val openers = listOf(
-            "<!--", "<!---", "<!--[if mso]>", "<!--[if !mso]><style>", "<!--<![endif]", "<!-- -- ", "<a \"", "<a b=\"",
+            "<!--", "<!---", "<!--[if", "<!--[if mso]>", "<!--[if !mso]><style>", "<!--<![endif]", "<!-- -- ", "<a \"", "<a b=\"",
             "<a b=\"><!--", "<style><!--", "<title>", "<textarea>", "<iframe>", "</", "<!", "<?", "<", "<<!-- -->",
         )
         for (opener in openers) {
@@ -321,6 +321,13 @@ class EmailContentKeptTest {
             remove_html_comments("$run>")
             strip_script_like_blocks(run)
         }
+    }
+
+    @Test(timeout = 4_000)
+    fun long_runs_of_unfinished_conditions_finish_quickly() {
+        val out = remove_html_comments("<!--[if".repeat(500_000))
+
+        assertEquals("[if".repeat(500_000), out)
     }
 
     @Test(timeout = 4_000)
