@@ -32,31 +32,43 @@ import kotlinx.coroutines.flow.merge
 
 internal const val SAVED_NAME_REFRESH_DELAY_MS = 250L
 
+private enum class SavedNameChange { Local, Remote, Keys }
+
 internal suspend fun keep_saved_names_current(
     local_changes: Flow<Unit>,
     remote_changes: Flow<Unit>,
-    refresh_from_cache: suspend () -> Unit,
-    refresh_from_server: suspend () -> Unit,
+    keys_changes: Flow<Unit>,
+    refresh_from_cache: suspend () -> Boolean,
+    refresh_from_server: suspend () -> Boolean,
+    warm: suspend () -> Boolean,
 ) {
+    var cache_due = false
     var server_due = false
-    merge(local_changes.map { false }, remote_changes.map { true }).collectLatest { is_remote ->
-        if (is_remote) server_due = true
-        delay(SAVED_NAME_REFRESH_DELAY_MS)
-        if (!is_remote) refresh_safely(refresh_from_cache)
-        if (server_due) {
-            refresh_safely(refresh_from_server)
-            server_due = false
+    merge(
+        local_changes.map { SavedNameChange.Local },
+        remote_changes.map { SavedNameChange.Remote },
+        keys_changes.map { SavedNameChange.Keys },
+    ).collectLatest { change ->
+        when (change) {
+            SavedNameChange.Local -> cache_due = true
+            SavedNameChange.Remote -> server_due = true
+            SavedNameChange.Keys -> Unit
         }
+        delay(SAVED_NAME_REFRESH_DELAY_MS)
+        if (cache_due && refresh_safely(refresh_from_cache)) cache_due = false
+        if (server_due && refresh_safely(refresh_from_server)) server_due = false
+        if (change == SavedNameChange.Keys) refresh_safely(warm)
     }
 }
 
-private suspend fun refresh_safely(refresh: suspend () -> Unit) {
-    try {
+private suspend fun refresh_safely(refresh: suspend () -> Boolean): Boolean {
+    val refreshed = try {
         refresh()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        return
+        false
     }
     currentCoroutineContext().ensureActive()
+    return refreshed
 }

@@ -63,7 +63,7 @@ class NotificationSavedNameTest {
     }
 
     @Test
-    fun a_push_from_a_saved_contact_waits_for_the_sender_check() {
+    fun only_a_push_from_a_saved_contact_asks_for_the_sender_check() {
         assertTrue(push_needs_sender_check(null, "R. V.", "robin@astermail.org"))
         assertFalse(push_needs_sender_check(null, "Robin Vale", "robin@astermail.org"))
         assertFalse(push_needs_sender_check(null, "Dana", "dana@example.com"))

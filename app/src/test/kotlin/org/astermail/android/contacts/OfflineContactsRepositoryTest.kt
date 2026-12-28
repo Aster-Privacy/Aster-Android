@@ -48,6 +48,8 @@ import org.astermail.android.contacts.sync.REVISION_CONFLICT_CODE
 import org.astermail.android.mail.PendingActionKind
 import org.astermail.android.mail.PendingMailAction
 import org.astermail.android.mail.PendingMailActionQueue
+import org.astermail.android.security.SenderTrustStore
+import org.astermail.android.security.saved_contact_name
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.actions.PendingMailActionDao
 import org.astermail.android.storage.actions.PendingMailActionEntity
@@ -295,6 +297,21 @@ class OfflineContactsRepositoryTest {
 
         assertEquals(setOf("Alice Smith", "Bob Jones"), contacts.map { it.name }.toSet())
         coVerify(exactly = 1) { contacts_api.list_contacts(any(), any(), any()) }
+    }
+
+    @Test
+    fun `saved names stay when contacts change while locked`() = runBlocking {
+        SenderTrustStore.clear()
+        seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org"))
+        assertEquals("Alice Smith", saved_contact_name("alice@astermail.org"))
+
+        every { session_key_store.get_data_kek() } returns null
+        every { session_key_store.get_passphrase() } returns null
+        repo.fetch_contacts()
+
+        assertEquals("Alice Smith", saved_contact_name("alice@astermail.org"))
+        assertEquals(false, repo.refresh_saved_names_from_server())
+        SenderTrustStore.clear()
     }
 
     @Test

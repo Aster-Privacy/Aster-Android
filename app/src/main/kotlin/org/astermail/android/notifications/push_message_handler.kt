@@ -332,7 +332,6 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         display_sender_email = forwarding?.display_sender_email,
         sender_verification = envelope.sender_verification,
     )
-    if (push_needs_sender_check(trust_message, shown_name, shown_email)) return PushResult.NeedsFetch
     val sender = safe_display_text(push_sender_name(trust_message, shown_name.ifBlank { shown_email }))
     val subject = safe_display_text(envelope.subject)
     if (sender.isBlank() || subject.isBlank()) return PushResult.NeedsFetch
@@ -372,6 +371,9 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         return PushResult.NeedsFetch
     }
     MailPollingWorker.note_push_notification_posted(context)
+    if (push_needs_sender_check(trust_message, shown_name, shown_email)) {
+        MailPollingWorker.enqueue_upgrade(context, item_id)
+    }
     return PushResult.Shown
 }
 

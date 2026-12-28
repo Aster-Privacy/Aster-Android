@@ -24,6 +24,7 @@ package org.astermail.android.contacts
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -40,7 +41,7 @@ class SavedNameRefreshTest {
         val remote = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
         var cached = 0
         var fetched = 0
-        val job = launch { keep_saved_names_current(local, remote, { cached++ }, { fetched++ }) }
+        val job = launch { keep_saved_names_current(local, remote, emptyFlow(), { cached++; true }, { fetched++; true }, { true }) }
         advanceUntilIdle()
 
         repeat(3) { local.tryEmit(Unit) }
@@ -59,7 +60,14 @@ class SavedNameRefreshTest {
         val remote = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
         var attempts = 0
         val job = launch {
-            keep_saved_names_current(local, remote, { attempts++; error("storage unavailable") }, {})
+            keep_saved_names_current(
+                local,
+                remote,
+                emptyFlow(),
+                { attempts++; error("storage unavailable") },
+                { true },
+                { true },
+            )
         }
         advanceUntilIdle()
 
@@ -81,11 +89,13 @@ class SavedNameRefreshTest {
             keep_saved_names_current(
                 local,
                 remote,
+                emptyFlow(),
                 { steps.add("cache") },
                 {
                     delay(1_000)
                     steps.add("server")
                 },
+                { true },
             )
         }
         advanceUntilIdle()
@@ -96,6 +106,47 @@ class SavedNameRefreshTest {
         advanceUntilIdle()
 
         assertEquals(listOf("cache", "server"), steps)
+        job.cancel()
+    }
+
+    @Test
+    fun a_server_refresh_that_fails_runs_again_once_the_keys_are_ready() = runTest {
+        val remote = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        val keys = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        var unlocked = false
+        var attempts = 0
+        val job = launch {
+            keep_saved_names_current(emptyFlow(), remote, keys, { true }, { attempts++; unlocked }, { true })
+        }
+        advanceUntilIdle()
+
+        remote.tryEmit(Unit)
+        advanceUntilIdle()
+        assertEquals(1, attempts)
+
+        unlocked = true
+        repeat(2) {
+            keys.tryEmit(Unit)
+            advanceUntilIdle()
+        }
+
+        assertEquals(2, attempts)
+        job.cancel()
+    }
+
+    @Test
+    fun names_load_when_the_keys_become_ready() = runTest {
+        val keys = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        var warmed = 0
+        val job = launch {
+            keep_saved_names_current(emptyFlow(), emptyFlow(), keys, { true }, { true }, { warmed++; true })
+        }
+        advanceUntilIdle()
+
+        keys.tryEmit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, warmed)
         job.cancel()
     }
 }
