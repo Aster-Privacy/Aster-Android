@@ -135,6 +135,7 @@ class RatchetStateResealTest {
         store: ProgressStore = MemoryProgressStore(),
         held_old_keys: List<ByteArray> = emptyList(),
     ): ResealRunResult = run_legacy_key_sweep(
+        set_aside = { true },
         view = ratchet_test_view(data_key),
         api = api,
         store = store,

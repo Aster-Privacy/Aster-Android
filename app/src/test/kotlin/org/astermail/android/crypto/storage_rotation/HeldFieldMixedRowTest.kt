@@ -282,6 +282,7 @@ class HeldFieldMixedRowTest {
         val server = note_server(note_row(legacy_key))
         var retired = false
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),
@@ -313,6 +314,7 @@ class HeldFieldMixedRowTest {
     ): SweepOutcome = runBlocking {
         var retired = false
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = sweep_view,
             api = server,
             store = MemoryProgressStore(),
@@ -335,7 +337,7 @@ class HeldFieldMixedRowTest {
         val outcome = legacy_sweep(note_server(note_row(old_key)), profile_notes_step, key(50))
 
         assertFalse(outcome.retired)
-        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, outcome.result.reason)
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, outcome.result.reason)
         assertEquals(0, outcome.result.held_stale)
     }
 
@@ -619,7 +621,7 @@ class HeldFieldMixedRowTest {
         val outcome = legacy_sweep(alias_server(alias), aliases_step, legacy_key)
 
         assertFalse(outcome.retired)
-        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, outcome.result.reason)
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, outcome.result.reason)
         assertEquals(1, outcome.result.counts.unreadable)
     }
 

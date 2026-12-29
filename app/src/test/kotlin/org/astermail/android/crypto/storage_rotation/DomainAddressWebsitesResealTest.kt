@@ -244,6 +244,7 @@ class DomainAddressWebsitesResealTest {
         val server = DomainServer(address)
         var retired = false
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),
@@ -260,7 +261,7 @@ class DomainAddressWebsitesResealTest {
         )
 
         assertFalse(retired)
-        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, result.reason)
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, result.reason)
         assertEquals(1, result.counts.unreadable)
         assertTrue(rekey_entries(server).isEmpty())
     }
@@ -271,6 +272,7 @@ class DomainAddressWebsitesResealTest {
         val server = DomainServer(with_local(current_address(account_key), legacy_key))
         var written_at_retire = -1
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),

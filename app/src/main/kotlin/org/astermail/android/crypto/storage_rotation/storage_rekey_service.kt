@@ -876,8 +876,8 @@ class StorageRekeyService @Inject constructor(
                     PrefsProgressStore(prefs, SAVED_CHATS_NOTICE_STEP + "_" + user_id),
                 )
             }
-            if (legacy.reason == LEGACY_KEY_ROWS_UNSETTLED) StorageRekeyWorker.enqueue_recheck(context)
-            if (legacy.status !in INCOMPLETE_SWEEP_STATUSES || legacy.reason == LEGACY_KEY_ROWS_UNSETTLED) {
+            if (legacy.reason in KEY_KEPT_RECHECK_REASONS) StorageRekeyWorker.enqueue_recheck(context)
+            if (legacy.status !in INCOMPLETE_SWEEP_STATUSES) {
                 StorageRekeyWorker.record_first_run(context, user_id)
             }
             if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal

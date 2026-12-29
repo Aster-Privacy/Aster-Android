@@ -227,6 +227,7 @@ class ProbeKeyRowsTest {
                 val before = server.row
 
                 run_legacy_key_sweep(
+                    set_aside = { true },
                     view = ratchet_test_view(data_key),
                     api = server,
                     store = MemoryProgressStore(),

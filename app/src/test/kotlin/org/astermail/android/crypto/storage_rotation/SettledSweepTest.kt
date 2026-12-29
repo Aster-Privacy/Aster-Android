@@ -196,24 +196,134 @@ class SettledSweepTest {
         assertEquals(1, retired)
     }
 
-    @Test
-    fun an_unreadable_row_of_another_step_blocks_the_sweep() = runBlocking {
-        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
-        val settled = MemoryProgressStore()
-        val unreadable_step = object : ResealStep {
+    private var other_runs = 0
+
+    private fun other_rows(count: (StepCounts) -> Unit): List<ResealStep> = listOf(
+        object : ResealStep {
             override val name: String = "other_rows"
             override suspend fun run(ctx: ResealContext): StepResult {
-                ctx.counts.unreadable += 1
+                other_runs += 1
+                count(ctx.counts)
                 return StepResult.DONE
             }
-        }
+        },
+        ratchet_states_step,
+    )
 
-        val result = sweep(server, settled, steps = listOf(unreadable_step, ratchet_states_step))
+    private val unreadable_only = other_rows { it.unreadable += 1 }
 
-        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, result.reason)
+    @Test
+    fun an_unreadable_row_of_another_step_keeps_the_key_and_waits_a_day() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
+        val settled = MemoryProgressStore()
+
+        val first = sweep(server, settled, steps = unreadable_only)
+
+        assertEquals(ResealRunStatus.DONE, first.status)
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, first.reason)
         assertEquals(null, settled.snapshot())
         assertTrue(set_aside_keys.isEmpty())
         assertEquals(0, retired)
+        val calls = server.calls.size
+        val runs = other_runs
+
+        now += BLOCKED_SWEEP_RETRY_MS - 1
+        val second = sweep(server, settled, steps = unreadable_only)
+
+        assertEquals(ResealRunStatus.NOT_NEEDED, second.status)
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, second.reason)
+        assertEquals(calls, server.calls.size)
+        assertEquals(runs, other_runs)
+
+        now += 1
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, sweep(server, settled, steps = unreadable_only).reason)
+        assertEquals(runs + 1, other_runs)
+    }
+
+    @Test
+    fun an_unreadable_row_is_tried_at_once_when_the_keys_change() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
+        val settled = MemoryProgressStore()
+        sweep(server, settled, steps = unreadable_only)
+
+        sweep(server, settled, extra_old_keys = listOf(unknown_key.copyOf()), steps = unreadable_only)
+        assertEquals(2, other_runs)
+
+        sweep(server, settled, legacy_keys = listOf(unknown_key.copyOf()), steps = unreadable_only)
+        assertEquals(3, other_runs)
+    }
+
+    @Test
+    fun an_unreadable_row_of_another_step_keeps_the_key_however_long_it_stays() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
+        val settled = MemoryProgressStore()
+        sweep(server, settled, steps = unreadable_only)
+
+        now += WEEK_MS * 8
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, sweep(server, settled, steps = unreadable_only).reason)
+
+        assertEquals(0, retired)
+        assertTrue(set_aside_keys.isEmpty())
+        assertEquals(null, settled.snapshot())
+    }
+
+    @Test
+    fun an_unreadable_row_beside_an_unsettled_chat_is_never_recorded_as_settled() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(unknown_key))
+        val settled = MemoryProgressStore()
+
+        val result = sweep(server, settled, steps = unreadable_only, key_in_use = false)
+
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, result.reason)
+        assertEquals(null, settled.snapshot())
+        assertEquals(0, retired)
+    }
+
+    @Test
+    fun an_unreadable_row_beside_a_refused_row_is_retried_without_waiting() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
+        val settled = MemoryProgressStore()
+        val mixed = other_rows {
+            it.unreadable += 1
+            it.rejected += 1
+        }
+
+        val first = sweep(server, settled, steps = mixed)
+        assertEquals(ResealRunStatus.INTERRUPTED, first.status)
+        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, first.reason)
+
+        sweep(server, settled, steps = mixed)
+
+        assertEquals(2, other_runs)
+        assertEquals(0, retired)
+    }
+
+    @Test
+    fun pending_key_ids_are_settled_beside_an_unreadable_row() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
+        val result = sweep(server, MemoryProgressStore(), steps = unreadable_only)
+
+        val settled_ids = settle_pending_ids(
+            view = ratchet_test_view(data_key),
+            pending_keys = listOf(unknown_key.copyOf()),
+            reseal = result,
+            attempts = MemoryProgressStore(),
+        ) { ResealRunResult(ResealRunStatus.DONE, StepCounts()) }
+
+        assertEquals(setOfNotNull(server_known_kek_id(unknown_key)), settled_ids)
+        assertTrue(settled_ids.isNotEmpty())
+    }
+
+    @Test
+    fun an_unreadable_row_does_not_raise_the_saved_chats_notice() {
+        StorageKeyPendingNotice.reset()
+
+        StorageKeyPendingNotice.observe_sweep(
+            ResealRunResult(ResealRunStatus.DONE, StepCounts(), LEGACY_KEY_ROWS_UNREADABLE),
+        )
+
+        assertTrue(!StorageKeyPendingNotice.saved_chats_pending.value)
+        StorageKeyPendingNotice.reset()
     }
 
     @Test
