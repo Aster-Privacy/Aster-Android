@@ -5399,17 +5399,29 @@ class SettingsViewModel @Inject constructor(
                 withContext(default_dispatcher) { store.stop_publishing() }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                if (reauth_demand_of(t) != null) {
+                    _state.update { it.copy(external_pgp_key_busy = false) }
+                    ask_password(
+                        { proof -> check(withContext(default_dispatcher) { store.stop_publishing(proof) }) },
+                        { show_external_pgp_key_stopped(store, true) },
+                    )
+                    return@launch
+                }
                 false
             }
-            _state.update {
-                it.copy(
-                    external_pgp_key = store.info.value,
-                    external_pgp_key_busy = false,
-                    action_result = context.getString(
-                        if (stopped) R.string.external_pgp_key_unpublished else R.string.external_pgp_key_unpublish_failed,
-                    ),
-                )
-            }
+            show_external_pgp_key_stopped(store, stopped)
+        }
+    }
+
+    private fun show_external_pgp_key_stopped(store: org.astermail.android.crypto.ExternalPgpKeyStore, stopped: Boolean) {
+        _state.update {
+            it.copy(
+                external_pgp_key = store.info.value,
+                external_pgp_key_busy = false,
+                action_result = context.getString(
+                    if (stopped) R.string.external_pgp_key_unpublished else R.string.external_pgp_key_unpublish_failed,
+                ),
+            )
         }
     }
 

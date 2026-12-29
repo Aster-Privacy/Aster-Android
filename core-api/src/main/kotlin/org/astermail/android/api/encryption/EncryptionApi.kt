@@ -80,6 +80,9 @@ data class ExternalPgpKeyResponse(
 @Serializable
 data class PublishExternalPgpKeyRequest(
     val publish: Boolean,
+    val password_hash: String? = null,
+    val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable
@@ -190,7 +193,10 @@ interface EncryptionApi {
     suspend fun republish_pgp_key(request: RepublishPgpKeyRequest): RepublishPgpKeyResponse
     suspend fun get_external_pgp_key(): ExternalPgpKeyInfo? = null
     suspend fun get_identity_key_status(): IdentityKeyStatus? = null
-    suspend fun set_external_pgp_key_published(publish: Boolean): ExternalPgpKeyInfo =
+    suspend fun set_external_pgp_key_published(
+        publish: Boolean,
+        proof: org.astermail.android.api.security.ReauthProofRequest? = null,
+    ): ExternalPgpKeyInfo =
         throw ApiError.UnknownError("unsupported")
     suspend fun delete_external_pgp_key(purge: Boolean): Boolean = false
 }
@@ -298,11 +304,21 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
             client.http.get("${client.base_url}$crypto_base/keys/pgp/external"),
         ).key
 
-    override suspend fun set_external_pgp_key_published(publish: Boolean): ExternalPgpKeyInfo {
+    override suspend fun set_external_pgp_key_published(
+        publish: Boolean,
+        proof: org.astermail.android.api.security.ReauthProofRequest?,
+    ): ExternalPgpKeyInfo {
         val response = client.http.post("${client.base_url}$crypto_base/keys/pgp/external/publish") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
-            setBody(PublishExternalPgpKeyRequest(publish))
+            setBody(
+                PublishExternalPgpKeyRequest(
+                    publish = publish,
+                    password_hash = proof?.password_hash,
+                    totp_code = proof?.totp_code,
+                    hardware_key_assertion = proof?.hardware_key_assertion,
+                ),
+            )
         }
         return decode_or_throw(response)
     }

@@ -201,6 +201,33 @@ class ExternalPgpKeyStoreTest {
     }
 
     @Test
+    fun stop_publishing_that_needs_a_sign_in_asks_instead_of_failing() = runTest {
+        coEvery { api.get_external_pgp_key() } returns row(published = true)
+        coEvery { api.set_external_pgp_key_published(false) } throws
+            org.astermail.android.api.ApiError.ForbiddenError("confirm your password", "STEP_UP_REQUIRED")
+        val store = store()
+        store.load()
+
+        val refused = runCatching { store.stop_publishing() }.exceptionOrNull()
+
+        assertTrue(refused is org.astermail.android.api.ApiError.ForbiddenError)
+        assertEquals(true, store.info.value?.published)
+    }
+
+    @Test
+    fun stop_publishing_sends_the_password_and_code() = runTest {
+        val proof = org.astermail.android.api.security.ReauthProofRequest("hash", "123456")
+        coEvery { api.get_external_pgp_key() } returns row(published = true)
+        coEvery { api.set_external_pgp_key_published(false, proof) } returns row(published = false, wrapped = "")
+        val store = store()
+        store.load()
+
+        assertTrue(store.stop_publishing(proof))
+
+        assertEquals(false, store.info.value?.published)
+    }
+
+    @Test
     fun a_failed_stop_publishing_keeps_the_current_state() = runTest {
         coEvery { api.get_external_pgp_key() } returns row(published = true)
         coEvery { api.set_external_pgp_key_published(false) } throws RuntimeException("server")

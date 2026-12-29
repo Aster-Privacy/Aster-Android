@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import org.astermail.android.api.security.ReauthProofRequest
+import org.astermail.android.settings.reauth_demand_of
 import org.astermail.android.api.encryption.EncryptionApi
 import org.astermail.android.api.encryption.ExternalPgpKeyInfo
 import org.astermail.android.storage.SessionKeyStore
@@ -276,13 +278,14 @@ class ExternalPgpKeyStore @Inject constructor(
         remember(fetched, started)
     }
 
-    suspend fun stop_publishing(): Boolean {
+    suspend fun stop_publishing(proof: ReauthProofRequest? = null): Boolean {
         val started = session_snapshot()
         val updated = try {
-            encryption_api.get().set_external_pgp_key_published(false)
+            encryption_api.get().set_external_pgp_key_published(false, proof)
         } catch (t: CancellationException) {
             throw t
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (proof != null || reauth_demand_of(t) != null) throw t
             return false
         }
         val previous_wrapped = _info.value?.wrapped_private_key.orEmpty()
