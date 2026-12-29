@@ -246,19 +246,20 @@ class ContactsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun saved_raw_json(ids: Set<String>): Map<String, String> =
+    private suspend fun saved_contacts(ids: Set<String>): Map<String, Contact> =
         runCatching { repository.cached_contacts_snapshot() }.getOrNull().orEmpty()
             .filter { it.id in ids && it.raw_json.isNotBlank() }
-            .associate { it.id to it.raw_json }
+            .associateBy { it.id }
 
-    private suspend fun adopt_saved_versions(ids: Set<String>) {
-        val saved = saved_raw_json(ids)
-        if (saved.isEmpty()) return
-        val current = _state.value
-        _state.value = current.copy(
-            contacts = current.contacts.map { contact -> saved[contact.id]?.let { contact.copy(raw_json = it) } ?: contact },
-            selected_contact = current.selected_contact?.let { contact -> saved[contact.id]?.let { contact.copy(raw_json = it) } ?: contact },
-        )
+    private suspend fun adopt_saved_versions(ids: Set<String>): Set<String> {
+        val saved = saved_contacts(ids)
+        if (saved.isNotEmpty()) {
+            val current = _state.value
+            val all = (current.contacts + current.trashed_contacts).map { saved[it.id] ?: it }
+            val selected = current.selected_contact?.let { saved[it.id] ?: it }
+            _state.value = with_contacts(current.copy(selected_contact = selected), all)
+        }
+        return ids - saved.keys
     }
 
     fun save_contact(
@@ -275,16 +276,20 @@ class ContactsViewModel @Inject constructor(
             } else {
                 repository.create_contact(contact).map { it.id.orEmpty() }
             }
-            val saved_raw = if (existing_id != null && result.isSuccess) saved_raw_json(setOf(existing_id)) else emptyMap()
+            val stored = if (result.isSuccess) saved_contacts(setOf(existing_id ?: result.getOrNull().orEmpty())) else emptyMap()
             mutation_in_flight = false
             result.fold(
                 onSuccess = { saved_id ->
                     val current = _state.value
                     val next = if (saved_id.isNotBlank()) {
-                        val saved = contact.copy(id = saved_id, raw_json = saved_raw[saved_id] ?: contact.raw_json)
-                        val merged = current.contacts.filter { it.id != saved_id } + saved
-                        with_contacts(current, merged + current.trashed_contacts).let { updated ->
-                            if (updated.selected_contact?.id == saved_id) updated.copy(selected_contact = saved) else updated
+                        val saved = stored[saved_id] ?: if (existing_id == null) contact.copy(id = saved_id) else null
+                        if (saved == null) {
+                            current
+                        } else {
+                            val merged = current.contacts.filter { it.id != saved_id } + saved
+                            with_contacts(current, merged + current.trashed_contacts).let { updated ->
+                                if (updated.selected_contact?.id == saved_id) updated.copy(selected_contact = saved) else updated
+                            }
                         }
                     } else {
                         current
@@ -320,13 +325,14 @@ class ContactsViewModel @Inject constructor(
             } else {
                 repository.delete_contact(contact_id).map { }
             }
+            val stored = saved_contacts(setOf(contact_id))
             mutation_in_flight = false
             outcome.fold(
                 onSuccess = {
                     remember_deleted(listOfNotNull(target))
                     val remaining = _state.value.contacts.filter { it.id != contact_id }
                     val trashed = _state.value.trashed_contacts +
-                        listOfNotNull(target?.copy(deleted_at = trashed_at))
+                        listOfNotNull(stored[contact_id] ?: target?.copy(deleted_at = trashed_at))
                     _state.value = with_contacts(_state.value, remaining + trashed).copy(
                         is_loading = false,
                         delete_success = true,
@@ -1241,9 +1247,15 @@ class ContactsViewModel @Inject constructor(
                     }
                 }.awaitAll()
             }
-            adopt_saved_versions(change_ids - failed.toSet())
+            val unread_ids = adopt_saved_versions(change_ids - failed.toSet())
             mutation_in_flight = false
             val failed_ids = failed.toSet()
+            if (unread_ids.isNotEmpty()) {
+                _state.value = _state.value.copy(
+                    contacts = apply_favorite(_state.value.contacts, unread_ids, !target),
+                )
+                load_contacts(quiet = true, force = true)
+            }
             if (failed_ids.isEmpty()) {
                 _state.value = _state.value.copy(selected_ids = emptySet())
                 on_complete?.invoke(true)
@@ -1291,13 +1303,14 @@ class ContactsViewModel @Inject constructor(
                     _state.value = _state.value.copy(bulk_done = completed.incrementAndGet())
                 }
             }
+            val stored = saved_contacts(targets.map { it.id }.toSet())
             mutation_in_flight = false
             outcome.fold(
                 onSuccess = {
                     remember_deleted(targets)
                     val remaining = _state.value.contacts.filterNot { it.id in ids }
                     val trashed = _state.value.trashed_contacts +
-                        targets.map { it.copy(deleted_at = trashed_at) }
+                        targets.map { stored[it.id] ?: it.copy(deleted_at = trashed_at) }
                     _state.value = with_contacts(_state.value, remaining + trashed).copy(
                         is_bulk_working = false,
                         delete_success = true,
@@ -1325,11 +1338,12 @@ class ContactsViewModel @Inject constructor(
         _state.value = _state.value.copy(is_bulk_working = true, error = null)
         viewModelScope.launch {
             val outcome = repository.restore_contact(contact)
+            val stored = saved_contacts(setOf(contact.id))
             mutation_in_flight = false
             outcome.fold(
                 onSuccess = {
                     forget_deleted(contact)
-                    val restored = contact.copy(deleted_at = "")
+                    val restored = stored[contact.id] ?: contact.copy(deleted_at = "")
                     val trashed = _state.value.trashed_contacts.filterNot { it.id == contact.id }
                     _state.value = with_contacts(
                         _state.value,
@@ -1420,12 +1434,13 @@ class ContactsViewModel @Inject constructor(
             val discarded = ordered.drop(1).map { it.id }
             val outcome = repository.update_contact(primary.id, merged)
                 .mapCatching { repository.bulk_delete_contacts(discarded).getOrThrow() }
+            val stored = saved_contacts(setOf(primary.id))
             mutation_in_flight = false
             outcome.fold(
                 onSuccess = {
                     val remaining = _state.value.contacts
                         .filterNot { it.id in discarded }
-                        .map { if (it.id == primary.id) merged else it }
+                        .map { if (it.id == primary.id) stored[primary.id] ?: merged else it }
                     _state.value = with_contacts(
                         _state.value,
                         remaining + _state.value.trashed_contacts,

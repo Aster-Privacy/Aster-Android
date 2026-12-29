@@ -26,6 +26,13 @@ import android.util.Base64
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
@@ -205,12 +212,14 @@ class OfflineContactsRepositoryTest {
         queue = PendingMailActionQueue({ pending_dao }, context)
         repo = ContactsRepository(contacts_api, session_key_store, { cache }, { group_cache }, { queue })
         repo.network_probe = { online }
+        Dispatchers.setMain(Dispatchers.Unconfined)
         runBlocking { queue.await_loaded() }
     }
 
     @After
     fun teardown() {
         unmockkStatic(Base64::class)
+        Dispatchers.resetMain()
     }
 
     private fun derive_test_key(): ByteArray {
@@ -285,6 +294,121 @@ class OfflineContactsRepositoryTest {
     private fun seed_online(vararg items: ContactItem) = runBlocking {
         serve(*items)
         repo.fetch_contacts().getOrThrow()
+    }
+
+    private class LiveServer(var current: ContactItem) {
+        var hang_list = false
+    }
+
+    private fun live_server(): LiveServer {
+        val server = LiveServer(item("c_1", "Alice", "Smith", "alice@astermail.org", revision = 3))
+        coEvery { contacts_api.list_contacts(any(), any(), any()) } coAnswers {
+            if (server.hang_list) awaitCancellation()
+            ListContactsResponse(items = listOf(server.current), has_more = false, next_cursor = null)
+        }
+        coEvery { contacts_api.get_contact("c_1") } answers { server.current }
+        coEvery { contacts_api.update_contact("c_1", any()) } answers {
+            val request = secondArg<UpdateContactRequest>()
+            val revision = server.current.revision ?: 0L
+            if (request.expected_revision != null && request.expected_revision != revision) {
+                throw ApiError.Conflict("changed", REVISION_CONFLICT_CODE)
+            }
+            server.current = server.current.copy(
+                encrypted_data = request.encrypted_data,
+                data_nonce = request.data_nonce,
+                integrity_hash = request.integrity_hash,
+                revision = revision + 1,
+            )
+            UpdateContactResponse(success = true, revision = revision + 1)
+        }
+        return server
+    }
+
+    private fun LiveServer.remote_adds_notes() {
+        current = item("c_1", "Alice", "Smith", "alice@astermail.org", mapOf("notes" to "met at conference"), 5)
+        hang_list = true
+    }
+
+    private fun LiveServer.json(): JSONObject = JSONObject(decrypt_text(current.encrypted_data!!, current.data_nonce!!))
+
+    private suspend fun loaded_view_model(): ContactsViewModel {
+        val vm = ContactsViewModel(repo, mockk(relaxed = true))
+        vm.load_contacts()
+        withTimeout(10_000) { vm.state.first { it.contacts_loaded } }
+        return vm
+    }
+
+    private suspend fun ContactsViewModel.toggle_favorite_on_first() {
+        toggle_selection("c_1")
+        val done = CompletableDeferred<Boolean>()
+        set_selection_favorite { done.complete(it) }
+        assertTrue(withTimeout(10_000) { done.await() })
+    }
+
+    private suspend fun ContactsViewModel.save(change: (Contact) -> Contact) {
+        val done = CompletableDeferred<Boolean>()
+        save_contact(change(state.value.contacts.single()), "c_1") { done.complete(it) }
+        assertTrue(withTimeout(10_000) { done.await() })
+    }
+
+    @Test
+    fun `favorite on then off keeps notes another device added`() = runBlocking {
+        val server = live_server()
+        val vm = loaded_view_model()
+        server.remote_adds_notes()
+
+        vm.toggle_favorite_on_first()
+        assertTrue(server.json().getBoolean("is_favorite"))
+        vm.toggle_favorite_on_first()
+
+        assertFalse(server.json().getBoolean("is_favorite"))
+        assertEquals("met at conference", server.json().getString("notes"))
+    }
+
+    @Test
+    fun `two edits in a row keep notes another device added`() = runBlocking {
+        val server = live_server()
+        val vm = loaded_view_model()
+        server.remote_adds_notes()
+
+        vm.save { it.copy(name = "Alicia Smith") }
+        vm.save { it.copy(name = "Ali Smith") }
+
+        assertEquals("Ali", server.json().getString("first_name"))
+        assertEquals("met at conference", server.json().getString("notes"))
+    }
+
+    @Test
+    fun `two offline favorite changes keep notes after the queue drains`() = runBlocking {
+        val server = live_server()
+        val vm = loaded_view_model()
+        server.remote_adds_notes()
+        online = false
+
+        vm.toggle_favorite_on_first()
+        vm.toggle_favorite_on_first()
+        online = true
+        drain_contacts()
+
+        assertFalse(server.json().getBoolean("is_favorite"))
+        assertEquals("met at conference", server.json().getString("notes"))
+    }
+
+    @Test
+    fun `restore after trash brings the contact back`() = runBlocking {
+        val server = live_server()
+        val vm = loaded_view_model()
+        server.hang_list = true
+
+        val trashed = CompletableDeferred<Boolean>()
+        vm.delete_contact("c_1") { trashed.complete(it) }
+        assertTrue(withTimeout(10_000) { trashed.await() })
+        assertTrue(server.json().optString("deleted_at").isNotBlank())
+        val restored = CompletableDeferred<Boolean>()
+        vm.restore_contact(vm.state.value.trashed_contacts.single()) { restored.complete(it) }
+        assertTrue(withTimeout(10_000) { restored.await() })
+
+        assertEquals("", server.json().optString("deleted_at"))
     }
 
     @Test
