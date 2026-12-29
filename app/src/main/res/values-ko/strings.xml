@@ -926,7 +926,7 @@
     <string name="filters_description">서버 측 메일 규칙은 아직 어떤 Aster 클라이언트에서도 사용할 수 없습니다. 관련 설정은 차단된 발신자, 자동 전달, 구독을 이용하세요.</string>
     <string name="external_accounts">외부 계정</string>
     <string name="connect_external">외부 계정 연결</string>
-    <string name="external_description">Gmail, Outlook, Yahoo 또는 IMAP 계정을 연결하세요. Aster가 메일을 가져와 이 기기에서 암호화하고 서버에는 암호문만 저장합니다.</string>
+    <string name="external_description">Gmail, Outlook, Yahoo 또는 IMAP 계정을 연결하세요. Aster 서버가 로그인해 메일을 가져오며, 계정 비밀번호는 Aster가 보유한 키로 암호화해 저장합니다.</string>
     <string name="ext_add_manual_imap">IMAP 계정 추가</string>
     <string name="ext_imap_host">IMAP 호스트</string>
     <string name="ext_imap_port">IMAP 포트</string>
@@ -1566,9 +1566,9 @@
     <string name="onboarding_slide1_title">Aster에 오신 것을 환영합니다</string>
     <string name="onboarding_slide1_body">나를 보호하는 비공개 이메일.</string>
     <string name="onboarding_slide2_title">종단간 암호화</string>
-    <string name="onboarding_slide2_body">모든 메시지는 기기를 떠나기 전에 사용자의 키로 암호화됩니다. Aster조차 내용을 읽을 수 없습니다.</string>
+    <string name="onboarding_slide2_body">Aster 사용자 간의 메일은 기기에서 나가기 전에 암호화됩니다. 다른 제공업체의 메일은 저장용으로 암호화되기 전에 Aster에 도착합니다.</string>
     <string name="onboarding_slide3_title">추적 없음</string>
-    <string name="onboarding_slide3_body">Aster는 암호문만 저장하며 평문이나 메타데이터는 절대 저장하지 않습니다. 데이터는 언제나 사용자의 것입니다.</string>
+    <string name="onboarding_slide3_body">저장된 메일은 본인만 가진 키로 암호화됩니다. Aster는 주소와 시간 같은 전송 정보를 볼 수 있습니다. 백업은 최대 13개월 보관됩니다.</string>
     <string name="onboarding_slide4_title">신원을 보호하세요</string>
     <string name="onboarding_slide4_body">실제 받은편지함으로 전달되는 일회용 별칭을 만드세요. 하나를 삭제해도 나머지는 그대로입니다.</string>
     <string name="recovery_step_up_description">보안을 위해 계속하려면 비밀번호를 확인하세요.</string>
@@ -2027,7 +2027,7 @@
     <string name="delete_protected_folder_title">보호된 폴더 삭제</string>
     <string name="delete_protected_folder_message">\"%1$s\"을(를) 삭제하려면 계정 비밀번호를 입력하세요.</string>
     <string name="delete_protected_folder_purge">이 폴더의 메일 삭제</string>
-    <string name="delete_protected_folder_purge_subtitle">메시지, 첨부 파일, 백업이 모든 기기에서 완전히 삭제됩니다.</string>
+    <string name="delete_protected_folder_purge_subtitle">메시지와 첨부파일이 계정에서 삭제됩니다. 사본은 백업에 최대 13개월 남을 수 있습니다.</string>
     <string name="delete_protected_folder_keep_note">이 폴더의 메일은 계정에 남아 전체 메일로 이동합니다.</string>
     <string name="delete_protected_folder_acknowledge">이 메일을 복구할 수 없음을 이해합니다.</string>
     <string name="section_advanced">고급</string>
@@ -2621,7 +2621,7 @@
     <string name="lock_folder_now">지금 잠그기</string>
     <string name="lock_folder">폴더 잠금</string>
     <string name="remove_folder_lock">잠금 제거</string>
-    <string name="lock_folder_message">\"%1$s\"의 비밀번호를 설정하세요. 이 폴더를 열 때 필요합니다.</string>
+    <string name="lock_folder_message">\"%1$s\"의 비밀번호를 설정하세요. 이 폴더를 열 때 필요합니다. 폴더의 메일은 다른 메일과 동일하게 암호화됩니다.</string>
     <string name="remove_folder_lock_message">잠금을 해제하려면 \"%1$s\"의 비밀번호를 입력하세요.</string>
     <string name="failed_update_folder">폴더를 업데이트하지 못했습니다</string>
     <string name="folder_actions">폴더 작업</string>
@@ -2782,7 +2782,7 @@
     <string name="link_device_continue">계속</string>
     <string name="link_device_confirm_description">앞에 있는 기기와 일치하는지 확인하세요.</string>
     <string name="link_device_unnamed">이름 없는 기기</string>
-    <string name="link_device_confirm_warning">연결한 후에는 제거할 때까지 이 기기에서 메일을 읽고 보낼 수 있습니다.</string>
+    <string name="link_device_confirm_warning">연결하면 이 기기에 암호화 키가 전달되어 삭제할 때까지 메일을 읽고 보낼 수 있습니다. 다른 사람이 이 코드를 줬다면 계속하지 마세요.</string>
     <string name="link_device_confirm_action">기기 연결</string>
     <string name="link_device_success_title">기기가 연결됨</string>
     <string name="link_device_success_description">이제 %1$s에서 설정을 완료하고 메일함을 열 수 있습니다.</string>
@@ -4000,4 +4000,8 @@
     <string name="draft_password_protected">비밀번호로 보호됨</string>
     <string name="conversation_stack">대화 겹쳐 보기</string>
     <string name="conversation_stack_subtitle">메일 목록에서 대화를 겹쳐진 카드로 표시합니다</string>
+    <string name="reply_from_unknown_title">보내는 주소를 확인하세요</string>
+    <string name="reply_from_unknown_message">Aster는 어느 주소로 이 메시지를 받았는지 알 수 없습니다. 답장은 %1$s에서 보냅니다.</string>
+    <string name="not_spam_shares">발신자 주소와 도메인의 해시를 사용해 이 발신자가 스팸이 아니라고 Aster에 알립니다.</string>
+    <string name="report_phishing_shares">발신자 정보를 Aster에 알리며, 메시지 속 링크의 도메인이 포함될 수 있습니다.</string>
 </resources>

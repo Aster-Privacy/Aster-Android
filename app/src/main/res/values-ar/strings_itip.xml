@@ -45,4 +45,6 @@
     <string name="itip_invite_your_response">ردك</string>
     <string name="itip_auto_add_title">إضافة الدعوات عند فتحها</string>
     <string name="itip_auto_add_subtitle">أضف الدعوة إلى تقويمك قبل الرد عليها</string>
+    <string name="itip_invite_card_reply_from">الرد من %1$s</string>
+    <string name="itip_invite_card_choose_from">اختر عنوانًا للرد منه</string>
 </resources>

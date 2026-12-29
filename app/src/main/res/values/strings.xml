@@ -67,9 +67,9 @@
     <string name="onboarding_slide1_title">Welcome to Aster</string>
     <string name="onboarding_slide1_body">Private email that protects you.</string>
     <string name="onboarding_slide2_title">End-to-end encrypted</string>
-    <string name="onboarding_slide2_body">Every message is encrypted with your keys before leaving your device. Not even Aster can read your mail.</string>
+    <string name="onboarding_slide2_body">Mail between Aster users is encrypted on your device before it leaves. Mail from other providers reaches Aster before it’s encrypted for storage.</string>
     <string name="onboarding_slide3_title">Zero tracking</string>
-    <string name="onboarding_slide3_body">We store only ciphertext - never plaintext, never metadata. Your data belongs to you, always.</string>
+    <string name="onboarding_slide3_body">Your stored mail is encrypted with keys only you hold. Aster can see delivery details such as addresses and times. Backups are kept for up to 13 months.</string>
     <string name="onboarding_slide4_title">Shield your identity</string>
     <string name="onboarding_slide4_body">Create disposable aliases that forward to your real inbox. Delete any of them without affecting the rest.</string>
 
@@ -789,7 +789,7 @@
     <string name="lock_folder_now">Lock now</string>
     <string name="lock_folder">Lock folder</string>
     <string name="remove_folder_lock">Remove lock</string>
-    <string name="lock_folder_message">Set a password for \"%1$s\". You will need it to open this folder.</string>
+    <string name="lock_folder_message">Set a password for \"%1$s\". You need it to open this folder. Its mail keeps the same encryption as the rest of your mail.</string>
     <string name="remove_folder_lock_message">Enter the password for \"%1$s\" to remove its lock.</string>
     <string name="failed_update_folder">Could not update folder</string>
     <string name="folder_actions">Folder actions</string>
@@ -1430,7 +1430,7 @@
     <string name="filters_description">Server-side mail rules aren\'t available yet on any Aster client. Use Blocked senders, Auto-forward, and Subscriptions for related controls.</string>
     <string name="external_accounts">External accounts</string>
     <string name="connect_external">Connect external accounts</string>
-    <string name="external_description">Link Gmail, Outlook, Yahoo, or any IMAP account. Aster fetches mail, encrypts it on this device, and stores only ciphertext on our servers.</string>
+    <string name="external_description">Link Gmail, Outlook, Yahoo, or any IMAP account. Aster servers sign in to collect your mail and store the account password encrypted with a key that Aster holds.</string>
     <string name="ext_label_google_account">Gmail account</string>
     <string name="ext_label_microsoft_account">Outlook account</string>
     <string name="ext_label_yahoo_account">Yahoo account</string>
@@ -2215,7 +2215,7 @@
     <string name="delete_protected_folder_title">Delete protected folder</string>
     <string name="delete_protected_folder_message">To delete \"%1$s\", enter your account password.</string>
     <string name="delete_protected_folder_purge">Delete the mail in this folder</string>
-    <string name="delete_protected_folder_purge_subtitle">Messages, attachments, and their backups are destroyed on every device.</string>
+    <string name="delete_protected_folder_purge_subtitle">Messages and attachments are deleted from your account. Copies can stay in backups for up to 13 months.</string>
     <string name="delete_protected_folder_keep_note">The mail in this folder stays in your account and moves to All Mail.</string>
     <string name="delete_protected_folder_acknowledge">I understand that this mail cannot be recovered.</string>
     <string name="section_advanced">Advanced</string>
@@ -3056,7 +3056,7 @@
     <string name="link_device_continue">Continue</string>
     <string name="link_device_confirm_description">Check that this matches the device in front of you.</string>
     <string name="link_device_unnamed">Unnamed device</string>
-    <string name="link_device_confirm_warning">After you link it, this device can read and send your mail until you remove it.</string>
+    <string name="link_device_confirm_warning">Linking gives this device your encryption keys, so it can read and send your mail until you remove it. If someone else gave you this code, don’t continue.</string>
     <string name="link_device_confirm_action">Link device</string>
     <string name="link_device_success_title">Device linked</string>
     <string name="link_device_success_description">%1$s can now finish setting up and open your mailbox.</string>
@@ -4085,4 +4085,8 @@
     <string name="draft_password_protected">Password protected</string>
     <string name="conversation_stack">Stacked conversations</string>
     <string name="conversation_stack_subtitle">Show conversations as stacked cards in the mail list</string>
+    <string name="reply_from_unknown_title">Check the From address</string>
+    <string name="reply_from_unknown_message">Aster can’t tell which of your addresses received this message. Your reply uses %1$s.</string>
+    <string name="not_spam_shares">This tells Aster the sender isn’t spam, using a hash of the sender’s address and domain.</string>
+    <string name="report_phishing_shares">This tells Aster about the sender and can include the domains of links in the message.</string>
 </resources>

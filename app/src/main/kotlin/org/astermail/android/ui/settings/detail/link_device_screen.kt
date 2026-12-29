@@ -221,6 +221,7 @@ fun LinkDeviceScreen(
                                 text = device?.machine_name
                                     ?.take(MAX_MACHINE_NAME_CHARS)
                                     ?.takeIf { it.isNotBlank() }
+                                    ?.let { "\u201C$it\u201D" }
                                     ?: stringResource(R.string.link_device_unnamed),
                                 color = colors.text_primary,
                                 fontSize = 15.sp,
@@ -271,8 +272,9 @@ fun LinkDeviceScreen(
 
                 Text(
                     text = stringResource(R.string.link_device_confirm_warning),
-                    color = colors.text_tertiary,
-                    fontSize = 13.sp,
+                    color = colors.warning,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
                 )
                 v_gap(AsterSpacing.lg)
 

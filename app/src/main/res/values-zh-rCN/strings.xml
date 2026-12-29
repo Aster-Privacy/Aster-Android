@@ -926,7 +926,7 @@
     <string name="filters_description">服务器端邮件规则目前在所有 Aster 客户端上均不可用。请使用“已屏蔽的发件人”、“自动转发”和“订阅”进行相关控制。</string>
     <string name="external_accounts">外部账户</string>
     <string name="connect_external">连接外部账户</string>
-    <string name="external_description">关联 Gmail、Outlook、Yahoo 或任意 IMAP 账户。Aster 会获取邮件，在本设备上加密，服务器上仅保存密文。</string>
+    <string name="external_description">关联 Gmail、Outlook、Yahoo 或任意 IMAP 账号。Aster 服务器会登录以收取邮件，并使用 Aster 持有的密钥加密保存账号密码。</string>
     <string name="ext_add_manual_imap">添加 IMAP 账户</string>
     <string name="ext_imap_host">IMAP 主机</string>
     <string name="ext_imap_port">IMAP 端口</string>
@@ -1566,9 +1566,9 @@
     <string name="onboarding_slide1_title">欢迎使用 Aster</string>
     <string name="onboarding_slide1_body">保护您的私密邮箱。</string>
     <string name="onboarding_slide2_title">端到端加密</string>
-    <string name="onboarding_slide2_body">每封邮件在离开设备前都会用您的密钥加密。连 Aster 也无法读取。</string>
+    <string name="onboarding_slide2_body">Aster 用户之间的邮件在离开你的设备前已加密。来自其他服务商的邮件会先到达 Aster，再加密存储。</string>
     <string name="onboarding_slide3_title">零跟踪</string>
-    <string name="onboarding_slide3_body">我们只存储密文 - 从不存明文，也不存元数据。数据始终属于您。</string>
+    <string name="onboarding_slide3_body">存储的邮件使用只有你持有的密钥加密。Aster 可以看到地址和时间等投递信息。备份最长保留 13 个月。</string>
     <string name="onboarding_slide4_title">保护您的身份</string>
     <string name="onboarding_slide4_body">创建转发到真实收件箱的一次性别名。删除其中一个不会影响其他。</string>
     <string name="recovery_step_up_description">为了您的安全，请确认密码以继续。</string>
@@ -2027,7 +2027,7 @@
     <string name="delete_protected_folder_title">删除受保护的文件夹</string>
     <string name="delete_protected_folder_message">要删除“%1$s”，请输入您的账户密码。</string>
     <string name="delete_protected_folder_purge">删除此文件夹中的邮件</string>
-    <string name="delete_protected_folder_purge_subtitle">邮件、附件及其备份会在所有设备上被销毁。</string>
+    <string name="delete_protected_folder_purge_subtitle">邮件和附件会从你的账号中删除。副本可能在备份中保留最长 13 个月。</string>
     <string name="delete_protected_folder_keep_note">此文件夹中的邮件会保留在您的账户中，并移至“所有邮件”。</string>
     <string name="delete_protected_folder_acknowledge">我明白这些邮件无法恢复。</string>
     <string name="section_advanced">高级</string>
@@ -2621,7 +2621,7 @@
     <string name="lock_folder_now">立即锁定</string>
     <string name="lock_folder">锁定文件夹</string>
     <string name="remove_folder_lock">移除锁定</string>
-    <string name="lock_folder_message">为“%1$s”设置密码。打开此文件夹时需要输入该密码。</string>
+    <string name="lock_folder_message">为 \"%1$s\" 设置密码。打开此文件夹时需要输入。其中邮件的加密方式与其他邮件相同。</string>
     <string name="remove_folder_lock_message">输入“%1$s”的密码以移除锁定。</string>
     <string name="failed_update_folder">无法更新文件夹</string>
     <string name="folder_actions">文件夹操作</string>
@@ -2782,7 +2782,7 @@
     <string name="link_device_continue">继续</string>
     <string name="link_device_confirm_description">请确认这与您面前的设备一致。</string>
     <string name="link_device_unnamed">未命名设备</string>
-    <string name="link_device_confirm_warning">关联后，此设备可以读取和发送您的邮件，直到您将其移除。</string>
+    <string name="link_device_confirm_warning">关联后，此设备将获得你的加密密钥，在你移除它之前可以读取和发送你的邮件。如果这个代码是别人给你的，请不要继续。</string>
     <string name="link_device_confirm_action">关联设备</string>
     <string name="link_device_success_title">已关联设备</string>
     <string name="link_device_success_description">%1$s 现在可以完成设置并打开您的邮箱。</string>
@@ -4000,4 +4000,8 @@
     <string name="draft_password_protected">受密码保护</string>
     <string name="conversation_stack">堆叠会话</string>
     <string name="conversation_stack_subtitle">在邮件列表中将会话显示为堆叠卡片</string>
+    <string name="reply_from_unknown_title">请检查发件地址</string>
+    <string name="reply_from_unknown_message">Aster 无法判断你的哪个地址收到了这封邮件。回复将使用 %1$s。</string>
+    <string name="not_spam_shares">此操作使用发件人地址和域名的哈希值，告知 Aster 该发件人不是垃圾邮件发送者。</string>
+    <string name="report_phishing_shares">此操作会向 Aster 提供发件人信息，可能包括邮件中链接的域名。</string>
 </resources>

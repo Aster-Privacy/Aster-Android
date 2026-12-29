@@ -926,7 +926,7 @@
     <string name="filters_description">Серверные правила для почты пока недоступны ни в одном клиенте Aster. Для похожих задач используйте разделы «Заблокированные отправители», «Автопересылка» и «Подписки».</string>
     <string name="external_accounts">Внешние аккаунты</string>
     <string name="connect_external">Подключить внешние аккаунты</string>
-    <string name="external_description">Подключите Gmail, Outlook, Yahoo или любой аккаунт IMAP. Aster получает почту, шифрует её на этом устройстве и хранит на наших серверах только зашифрованный текст.</string>
+    <string name="external_description">Подключите Gmail, Outlook, Yahoo или любой IMAP-аккаунт. Серверы Aster входят в него, чтобы получать почту, и хранят пароль аккаунта зашифрованным ключом, который есть у Aster.</string>
     <string name="ext_add_manual_imap">Добавить аккаунт IMAP</string>
     <string name="ext_imap_host">Сервер IMAP</string>
     <string name="ext_imap_port">Порт IMAP</string>
@@ -1584,9 +1584,9 @@
     <string name="onboarding_slide1_title">Добро пожаловать в Aster</string>
     <string name="onboarding_slide1_body">Приватная почта, которая вас защищает.</string>
     <string name="onboarding_slide2_title">Сквозное шифрование</string>
-    <string name="onboarding_slide2_body">Каждое сообщение шифруется вашими ключами до отправки с устройства. Даже Aster не может прочитать вашу почту.</string>
+    <string name="onboarding_slide2_body">Письма между пользователями Aster шифруются на вашем устройстве до отправки. Письма от других провайдеров поступают в Aster до шифрования для хранения.</string>
     <string name="onboarding_slide3_title">Никакого отслеживания</string>
-    <string name="onboarding_slide3_body">Мы храним только шифротекст - никогда открытый текст и метаданные. Ваши данные всегда принадлежат вам.</string>
+    <string name="onboarding_slide3_body">Сохранённая почта зашифрована ключами, которые есть только у вас. Aster видит данные о доставке, например адреса и время. Резервные копии хранятся до 13 месяцев.</string>
     <string name="onboarding_slide4_title">Защитите свою личность</string>
     <string name="onboarding_slide4_body">Создавайте одноразовые псевдонимы с пересылкой в настоящий ящик. Удалите любой, не затрагивая остальные.</string>
     <string name="recovery_step_up_description">В целях безопасности подтвердите пароль, чтобы продолжить.</string>
@@ -2045,7 +2045,7 @@
     <string name="delete_protected_folder_title">Удаление защищённой папки</string>
     <string name="delete_protected_folder_message">Чтобы удалить «%1$s», введите пароль аккаунта.</string>
     <string name="delete_protected_folder_purge">Удалить почту в этой папке</string>
-    <string name="delete_protected_folder_purge_subtitle">Сообщения, вложения и их резервные копии уничтожаются на всех устройствах.</string>
+    <string name="delete_protected_folder_purge_subtitle">Письма и вложения удаляются из вашего аккаунта. Копии могут оставаться в резервных копиях до 13 месяцев.</string>
     <string name="delete_protected_folder_keep_note">Почта из этой папки останется в вашем аккаунте и переместится в раздел «Вся почта».</string>
     <string name="delete_protected_folder_acknowledge">Я понимаю, что эти письма восстановить нельзя.</string>
     <string name="section_advanced">Дополнительно</string>
@@ -2671,7 +2671,7 @@
     <string name="lock_folder_now">Заблокировать</string>
     <string name="lock_folder">Заблокировать папку</string>
     <string name="remove_folder_lock">Снять блокировку</string>
-    <string name="lock_folder_message">Задайте пароль для \"%1$s\". Он потребуется для открытия этой папки.</string>
+    <string name="lock_folder_message">Задайте пароль для \"%1$s\". Он нужен, чтобы открыть эту папку. Письма в ней зашифрованы так же, как остальная почта.</string>
     <string name="remove_folder_lock_message">Введите пароль от \"%1$s\", чтобы снять блокировку.</string>
     <string name="failed_update_folder">Не удалось обновить папку</string>
     <string name="folder_actions">Действия с папкой</string>
@@ -2838,7 +2838,7 @@
     <string name="link_device_continue">Продолжить</string>
     <string name="link_device_confirm_description">Убедитесь, что эти данные совпадают с устройством перед вами.</string>
     <string name="link_device_unnamed">Устройство без имени</string>
-    <string name="link_device_confirm_warning">После привязки это устройство сможет читать и отправлять вашу почту, пока вы его не удалите.</string>
+    <string name="link_device_confirm_warning">Привязка передаёт этому устройству ваши ключи шифрования: оно сможет читать и отправлять вашу почту, пока вы его не удалите. Если этот код вам дал кто-то другой, не продолжайте.</string>
     <string name="link_device_confirm_action">Привязать устройство</string>
     <string name="link_device_success_title">Устройство привязано</string>
     <string name="link_device_success_description">%1$s теперь может завершить настройку и открыть ваш почтовый ящик.</string>
@@ -4100,4 +4100,8 @@
     <string name="draft_password_protected">Защищено паролем</string>
     <string name="conversation_stack">Стопки переписок</string>
     <string name="conversation_stack_subtitle">Показывать переписки в списке писем в виде стопок карточек</string>
+    <string name="reply_from_unknown_title">Проверьте адрес отправителя</string>
+    <string name="reply_from_unknown_message">Aster не может определить, на какой из ваших адресов пришло это письмо. Ответ будет отправлен с %1$s.</string>
+    <string name="not_spam_shares">Это сообщает Aster, что отправитель не является спамером, с помощью хеша его адреса и домена.</string>
+    <string name="report_phishing_shares">Это передаёт Aster сведения об отправителе, в том числе, возможно, домены ссылок из письма.</string>
 </resources>

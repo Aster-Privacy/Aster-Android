@@ -45,4 +45,6 @@
     <string name="itip_invite_your_response">あなたの返答</string>
     <string name="itip_auto_add_title">招待を開いたときに追加</string>
     <string name="itip_auto_add_subtitle">返信する前に招待をカレンダーに追加します</string>
+    <string name="itip_invite_card_reply_from">%1$s から返信</string>
+    <string name="itip_invite_card_choose_from">返信に使うアドレスを選択</string>
 </resources>

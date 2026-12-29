@@ -926,7 +926,7 @@
     <string name="filters_description">قواعد البريد على الخادم غير متاحة بعد على أي عميل Aster. استخدم المرسلين المحظورين والتحويل التلقائي والاشتراكات للتحكم ذي الصلة.</string>
     <string name="external_accounts">حسابات خارجية</string>
     <string name="connect_external">ربط حسابات خارجية</string>
-    <string name="external_description">اربط Gmail أو Outlook أو Yahoo أو أي حساب IMAP. يجلب Aster البريد ويشفّره على هذا الجهاز ولا يخزّن على خوادمنا سوى النص المشفّر.</string>
+    <string name="external_description">اربط Gmail أو Outlook أو Yahoo أو أي حساب IMAP. تسجّل خوادم Aster الدخول لجلب بريدك وتخزّن كلمة مرور الحساب مشفَّرة بمفتاح لدى Aster.</string>
     <string name="ext_add_manual_imap">إضافة حساب IMAP</string>
     <string name="ext_imap_host">خادم IMAP</string>
     <string name="ext_imap_port">منفذ IMAP</string>
@@ -1596,9 +1596,9 @@
     <string name="onboarding_slide1_title">مرحبًا بك في Aster</string>
     <string name="onboarding_slide1_body">بريد خاص يحميك.</string>
     <string name="onboarding_slide2_title">مشفّر من طرف إلى طرف</string>
-    <string name="onboarding_slide2_body">يتم تشفير كل رسالة بمفاتيحك قبل مغادرة جهازك. ولا يستطيع Aster نفسه قراءة بريدك.</string>
+    <string name="onboarding_slide2_body">تُشفَّر الرسائل بين مستخدمي Aster على جهازك قبل إرسالها. أما البريد من مزوّدين آخرين فيصل إلى Aster قبل تشفيره للتخزين.</string>
     <string name="onboarding_slide3_title">بلا أي تتبّع</string>
-    <string name="onboarding_slide3_body">نخزّن النص المشفّر فقط - لا نصًا واضحًا ولا بيانات وصفية. بياناتك ملكك دائمًا.</string>
+    <string name="onboarding_slide3_body">يُشفَّر بريدك المخزَّن بمفاتيح لا يملكها سواك. يستطيع Aster رؤية تفاصيل التسليم مثل العناوين والأوقات. تُحفظ النسخ الاحتياطية حتى 13 شهرًا.</string>
     <string name="onboarding_slide4_title">احمِ هويتك</string>
     <string name="onboarding_slide4_body">أنشئ أسماء مستعارة مؤقتة تُحوّل إلى بريدك الحقيقي. احذف أيًا منها دون التأثير على البقية.</string>
     <string name="recovery_step_up_description">لأمانك، أكِّد كلمة المرور للمتابعة.</string>
@@ -2057,7 +2057,7 @@
     <string name="delete_protected_folder_title">حذف المجلد المحمي</string>
     <string name="delete_protected_folder_message">لحذف «%1$s»، أدخل كلمة مرور حسابك.</string>
     <string name="delete_protected_folder_purge">حذف البريد في هذا المجلد</string>
-    <string name="delete_protected_folder_purge_subtitle">تُتلَف الرسائل والمرفقات ونسخها الاحتياطية على كل جهاز.</string>
+    <string name="delete_protected_folder_purge_subtitle">تُحذف الرسائل والمرفقات من حسابك. قد تبقى نسخ في النسخ الاحتياطية حتى 13 شهرًا.</string>
     <string name="delete_protected_folder_keep_note">يبقى البريد في هذا المجلد ضمن حسابك وينتقل إلى كل البريد.</string>
     <string name="delete_protected_folder_acknowledge">أفهم أن هذه الرسائل لا يمكن استرجاعها.</string>
     <string name="section_advanced">متقدم</string>
@@ -2705,7 +2705,7 @@
     <string name="lock_folder_now">القفل الآن</string>
     <string name="lock_folder">قفل المجلد</string>
     <string name="remove_folder_lock">إزالة القفل</string>
-    <string name="lock_folder_message">عيّن كلمة مرور لـ \"%1$s\". ستحتاج إليها لفتح هذا المجلد.</string>
+    <string name="lock_folder_message">عيّن كلمة مرور لـ \"%1$s\". ستحتاج إليها لفتح هذا المجلد. يحتفظ بريده بنفس تشفير بقية بريدك.</string>
     <string name="remove_folder_lock_message">أدخل كلمة مرور \"%1$s\" لإزالة القفل.</string>
     <string name="failed_update_folder">تعذّر تحديث المجلد</string>
     <string name="folder_actions">إجراءات المجلد</string>
@@ -2876,7 +2876,7 @@
     <string name="link_device_continue">متابعة</string>
     <string name="link_device_confirm_description">تحقق من أن هذا يطابق الجهاز الذي أمامك.</string>
     <string name="link_device_unnamed">جهاز بدون اسم</string>
-    <string name="link_device_confirm_warning">بعد الربط، يمكن لهذا الجهاز قراءة بريدك وإرساله حتى تزيله.</string>
+    <string name="link_device_confirm_warning">يمنح الربط هذا الجهاز مفاتيح التشفير الخاصة بك، فيستطيع قراءة بريدك وإرساله حتى تزيله. إذا أعطاك شخص آخر هذا الرمز فلا تتابع.</string>
     <string name="link_device_confirm_action">ربط الجهاز</string>
     <string name="link_device_success_title">تم ربط الجهاز</string>
     <string name="link_device_success_description">يمكن لـ %1$s الآن إكمال الإعداد وفتح صندوق بريدك.</string>
@@ -4167,4 +4167,8 @@
     <string name="draft_password_protected">محمية بكلمة مرور</string>
     <string name="conversation_stack">المحادثات المكدسة</string>
     <string name="conversation_stack_subtitle">عرض المحادثات كبطاقات مكدسة في قائمة البريد</string>
+    <string name="reply_from_unknown_title">تحقّق من عنوان المرسِل</string>
+    <string name="reply_from_unknown_message">لا يستطيع Aster تحديد العنوان الذي استلم هذه الرسالة. يُرسَل ردك من %1$s.</string>
+    <string name="not_spam_shares">يُبلغ هذا Aster بأن المرسِل ليس مزعجًا باستخدام تجزئة لعنوانه ونطاقه.</string>
+    <string name="report_phishing_shares">يُبلغ هذا Aster بمعلومات عن المرسِل، وقد يشمل نطاقات الروابط في الرسالة.</string>
 </resources>

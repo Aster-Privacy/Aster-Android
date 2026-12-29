@@ -925,7 +925,7 @@
     <string name="filters_description">Regras de e-mail no servidor ainda não estão disponíveis em nenhum cliente Aster. Use Remetentes bloqueados, Encaminhamento automático e Inscrições para controles relacionados.</string>
     <string name="external_accounts">Contas externas</string>
     <string name="connect_external">Conectar contas externas</string>
-    <string name="external_description">Vincule Gmail, Outlook, Yahoo ou qualquer conta IMAP. O Aster busca os e-mails, criptografa neste dispositivo e armazena apenas texto criptografado nos nossos servidores.</string>
+    <string name="external_description">Vincule Gmail, Outlook, Yahoo ou qualquer conta IMAP. Os servidores do Aster fazem login para buscar seus e-mails e armazenam a senha da conta criptografada com uma chave que o Aster possui.</string>
     <string name="ext_add_manual_imap">Adicionar conta IMAP</string>
     <string name="ext_imap_host">Host IMAP</string>
     <string name="ext_imap_port">Porta IMAP</string>
@@ -1575,9 +1575,9 @@
     <string name="onboarding_slide1_title">Boas-vindas ao Aster</string>
     <string name="onboarding_slide1_body">E-mail privado que protege você.</string>
     <string name="onboarding_slide2_title">Criptografia de ponta a ponta</string>
-    <string name="onboarding_slide2_body">Cada mensagem é criptografada com suas chaves antes de sair do dispositivo. Nem o Aster consegue ler seus e-mails.</string>
+    <string name="onboarding_slide2_body">O e-mail entre usuários do Aster é criptografado no seu dispositivo antes de sair. O e-mail de outros provedores chega ao Aster antes de ser criptografado para armazenamento.</string>
     <string name="onboarding_slide3_title">Zero rastreamento</string>
-    <string name="onboarding_slide3_body">Armazenamos apenas texto criptografado - nunca texto puro, nunca metadados. Seus dados são sempre seus.</string>
+    <string name="onboarding_slide3_body">Seu e-mail armazenado é criptografado com chaves que só você tem. O Aster pode ver dados de entrega, como endereços e horários. Os backups são mantidos por até 13 meses.</string>
     <string name="onboarding_slide4_title">Proteja sua identidade</string>
     <string name="onboarding_slide4_body">Crie aliases descartáveis que encaminham para sua caixa de entrada real. Apague qualquer um sem afetar os demais.</string>
     <string name="recovery_step_up_description">Para sua segurança, confirme sua senha para continuar.</string>
@@ -2036,7 +2036,7 @@
     <string name="delete_protected_folder_title">Excluir pasta protegida</string>
     <string name="delete_protected_folder_message">Para excluir \"%1$s\", digite a senha da sua conta.</string>
     <string name="delete_protected_folder_purge">Excluir os e-mails desta pasta</string>
-    <string name="delete_protected_folder_purge_subtitle">As mensagens, os anexos e os respectivos backups são destruídos em todos os dispositivos.</string>
+    <string name="delete_protected_folder_purge_subtitle">Mensagens e anexos são excluídos da sua conta. Cópias podem permanecer em backups por até 13 meses.</string>
     <string name="delete_protected_folder_keep_note">Os e-mails desta pasta continuam na sua conta e vão para Todo o correio.</string>
     <string name="delete_protected_folder_acknowledge">Entendo que estes e-mails não podem ser recuperados.</string>
     <string name="section_advanced">Avançado</string>
@@ -2651,7 +2651,7 @@
     <string name="lock_folder_now">Bloquear agora</string>
     <string name="lock_folder">Bloquear pasta</string>
     <string name="remove_folder_lock">Remover bloqueio</string>
-    <string name="lock_folder_message">Defina uma senha para \"%1$s\". Você precisará dela para abrir esta pasta.</string>
+    <string name="lock_folder_message">Defina uma senha para \"%1$s\". Você precisa dela para abrir esta pasta. Os e-mails dela mantêm a mesma criptografia dos demais.</string>
     <string name="remove_folder_lock_message">Digite a senha de \"%1$s\" para remover o bloqueio.</string>
     <string name="failed_update_folder">Não foi possível atualizar a pasta</string>
     <string name="folder_actions">Ações da pasta</string>
@@ -2816,7 +2816,7 @@
     <string name="link_device_continue">Continuar</string>
     <string name="link_device_confirm_description">Confirme que corresponde ao dispositivo à sua frente.</string>
     <string name="link_device_unnamed">Dispositivo sem nome</string>
-    <string name="link_device_confirm_warning">Depois de vincular, este dispositivo pode ler e enviar seus e-mails até você removê-lo.</string>
+    <string name="link_device_confirm_warning">A vinculação entrega a este dispositivo suas chaves de criptografia, então ele pode ler e enviar seus e-mails até você removê-lo. Se outra pessoa deu este código a você, não continue.</string>
     <string name="link_device_confirm_action">Vincular dispositivo</string>
     <string name="link_device_success_title">Dispositivo vinculado</string>
     <string name="link_device_success_description">%1$s já pode concluir a configuração e abrir sua caixa de entrada.</string>
@@ -4058,4 +4058,8 @@
     <string name="draft_password_protected">Protegido por senha</string>
     <string name="conversation_stack">Conversas empilhadas</string>
     <string name="conversation_stack_subtitle">Mostrar as conversas como cartões empilhados na lista de e-mails</string>
+    <string name="reply_from_unknown_title">Confira o endereço do remetente</string>
+    <string name="reply_from_unknown_message">O Aster não consegue saber qual dos seus endereços recebeu esta mensagem. A resposta usa %1$s.</string>
+    <string name="not_spam_shares">Isso informa ao Aster que o remetente não é spam, usando um hash do endereço e do domínio.</string>
+    <string name="report_phishing_shares">Isso informa o Aster sobre o remetente e pode incluir os domínios dos links da mensagem.</string>
 </resources>

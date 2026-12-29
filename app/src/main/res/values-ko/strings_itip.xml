@@ -45,4 +45,6 @@
     <string name="itip_invite_your_response">내 응답</string>
     <string name="itip_auto_add_title">초대를 열 때 추가</string>
     <string name="itip_auto_add_subtitle">응답하기 전에 초대를 캘린더에 추가합니다</string>
+    <string name="itip_invite_card_reply_from">%1$s에서 답장</string>
+    <string name="itip_invite_card_choose_from">답장에 사용할 주소 선택</string>
 </resources>

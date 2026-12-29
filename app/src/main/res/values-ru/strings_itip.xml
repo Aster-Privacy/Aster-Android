@@ -45,4 +45,6 @@
     <string name="itip_invite_your_response">Ваш ответ</string>
     <string name="itip_auto_add_title">Добавлять приглашения при открытии</string>
     <string name="itip_auto_add_subtitle">Добавляйте приглашение в календарь до ответа на него</string>
+    <string name="itip_invite_card_reply_from">Ответить с %1$s</string>
+    <string name="itip_invite_card_choose_from">Выберите адрес для ответа</string>
 </resources>

@@ -926,7 +926,7 @@
     <string name="filters_description">Reguły poczty po stronie serwera nie są jeszcze dostępne w żadnym kliencie Aster. Do podobnych celów użyj sekcji Zablokowani nadawcy, Automatyczne przekazywanie i Subskrypcje.</string>
     <string name="external_accounts">Konta zewnętrzne</string>
     <string name="connect_external">Połącz konta zewnętrzne</string>
-    <string name="external_description">Połącz konto Gmail, Outlook, Yahoo lub dowolne konto IMAP. Aster pobiera pocztę, szyfruje ją na tym urządzeniu i przechowuje na naszych serwerach tylko zaszyfrowany tekst.</string>
+    <string name="external_description">Połącz Gmail, Outlook, Yahoo lub dowolne konto IMAP. Serwery Aster logują się, aby pobierać pocztę, i przechowują hasło do konta zaszyfrowane kluczem, który ma Aster.</string>
     <string name="ext_add_manual_imap">Dodaj konto IMAP</string>
     <string name="ext_imap_host">Host IMAP</string>
     <string name="ext_imap_port">Port IMAP</string>
@@ -1584,9 +1584,9 @@
     <string name="onboarding_slide1_title">Witamy w Aster</string>
     <string name="onboarding_slide1_body">Prywatna poczta, która Cię chroni.</string>
     <string name="onboarding_slide2_title">Szyfrowanie end-to-end</string>
-    <string name="onboarding_slide2_body">Każda wiadomość jest szyfrowana Twoimi kluczami, zanim opuści urządzenie. Nawet Aster nie odczyta Twojej poczty.</string>
+    <string name="onboarding_slide2_body">Poczta między użytkownikami Aster jest szyfrowana na Twoim urządzeniu przed wysłaniem. Poczta od innych dostawców dociera do Aster, zanim zostanie zaszyfrowana do przechowywania.</string>
     <string name="onboarding_slide3_title">Zero śledzenia</string>
-    <string name="onboarding_slide3_body">Przechowujemy wyłącznie szyfrogram - nigdy tekstu jawnego ani metadanych. Twoje dane zawsze należą do Ciebie.</string>
+    <string name="onboarding_slide3_body">Przechowywana poczta jest zaszyfrowana kluczami, które masz tylko Ty. Aster widzi dane o doręczeniu, takie jak adresy i godziny. Kopie zapasowe są przechowywane do 13 miesięcy.</string>
     <string name="onboarding_slide4_title">Chroń swoją tożsamość</string>
     <string name="onboarding_slide4_body">Twórz jednorazowe aliasy przekierowujące do prawdziwej skrzynki. Usuń dowolny bez wpływu na pozostałe.</string>
     <string name="recovery_step_up_description">Ze względów bezpieczeństwa potwierdź hasło, aby kontynuować.</string>
@@ -2045,7 +2045,7 @@
     <string name="delete_protected_folder_title">Usuń chroniony folder</string>
     <string name="delete_protected_folder_message">Aby usunąć \"%1$s\", wpisz hasło swojego konta.</string>
     <string name="delete_protected_folder_purge">Usuń pocztę w tym folderze</string>
-    <string name="delete_protected_folder_purge_subtitle">Wiadomości, załączniki i ich kopie zapasowe zostaną zniszczone na każdym urządzeniu.</string>
+    <string name="delete_protected_folder_purge_subtitle">Wiadomości i załączniki zostaną usunięte z Twojego konta. Kopie mogą pozostać w kopiach zapasowych do 13 miesięcy.</string>
     <string name="delete_protected_folder_keep_note">Poczta z tego folderu pozostaje na Twoim koncie i trafia do folderu Cała poczta.</string>
     <string name="delete_protected_folder_acknowledge">Rozumiem, że tych wiadomości nie da się odzyskać.</string>
     <string name="section_advanced">Zaawansowane</string>
@@ -2671,7 +2671,7 @@
     <string name="lock_folder_now">Zablokuj teraz</string>
     <string name="lock_folder">Zablokuj folder</string>
     <string name="remove_folder_lock">Usuń blokadę</string>
-    <string name="lock_folder_message">Ustaw hasło dla \"%1$s\". Będzie potrzebne do otwarcia tego folderu.</string>
+    <string name="lock_folder_message">Ustaw hasło dla \"%1$s\". Będzie potrzebne do otwarcia tego folderu. Jego poczta ma takie samo szyfrowanie jak pozostała.</string>
     <string name="remove_folder_lock_message">Wprowadź hasło do \"%1$s\", aby usunąć blokadę.</string>
     <string name="failed_update_folder">Nie udało się zaktualizować folderu</string>
     <string name="folder_actions">Akcje folderu</string>
@@ -2838,7 +2838,7 @@
     <string name="link_device_continue">Dalej</string>
     <string name="link_device_confirm_description">Sprawdź, czy dane zgadzają się z urządzeniem, które masz przed sobą.</string>
     <string name="link_device_unnamed">Urządzenie bez nazwy</string>
-    <string name="link_device_confirm_warning">Po połączeniu to urządzenie może czytać i wysyłać Twoją pocztę, dopóki go nie usuniesz.</string>
+    <string name="link_device_confirm_warning">Połączenie przekazuje temu urządzeniu Twoje klucze szyfrowania, więc może czytać i wysyłać pocztę, dopóki go nie usuniesz. Jeśli ten kod dał Ci ktoś inny, nie kontynuuj.</string>
     <string name="link_device_confirm_action">Połącz urządzenie</string>
     <string name="link_device_success_title">Urządzenie połączone</string>
     <string name="link_device_success_description">%1$s może teraz dokończyć konfigurację i otworzyć Twoją skrzynkę.</string>
@@ -4100,4 +4100,8 @@
     <string name="draft_password_protected">Chronione hasłem</string>
     <string name="conversation_stack">Konwersacje w stosach</string>
     <string name="conversation_stack_subtitle">Pokazuj konwersacje jako ułożone w stos karty na liście wiadomości</string>
+    <string name="reply_from_unknown_title">Sprawdź adres nadawcy</string>
+    <string name="reply_from_unknown_message">Aster nie może ustalić, na który z Twoich adresów przyszła ta wiadomość. Odpowiedź zostanie wysłana z %1$s.</string>
+    <string name="not_spam_shares">Ta czynność informuje Aster, że nadawca nie jest spamem, przy użyciu skrótu jego adresu i domeny.</string>
+    <string name="report_phishing_shares">Ta czynność przekazuje Aster informacje o nadawcy i może obejmować domeny linków z wiadomości.</string>
 </resources>

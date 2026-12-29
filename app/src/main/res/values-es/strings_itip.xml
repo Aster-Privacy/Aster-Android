@@ -45,4 +45,6 @@
     <string name="itip_invite_your_response">Tu respuesta</string>
     <string name="itip_auto_add_title">Añadir invitaciones al abrirlas</string>
     <string name="itip_auto_add_subtitle">Añade una invitación a tu calendario antes de responder</string>
+    <string name="itip_invite_card_reply_from">Responder desde %1$s</string>
+    <string name="itip_invite_card_choose_from">Elige una dirección para responder</string>
 </resources>
