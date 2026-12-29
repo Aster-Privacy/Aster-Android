@@ -359,6 +359,10 @@ open class AddressIdentityDirectory @Inject constructor(
         }
     }
 
+    fun remember_own_addresses(source: String, addresses: List<String>) {
+        identity_pins.remember_own_addresses(source, addresses)
+    }
+
     suspend fun publish_own_addresses(source: String, addresses: List<String>) {
         synchronized(known_addresses) { known_addresses[source] = addresses.toList() }
         attribute_own_pins(addresses)

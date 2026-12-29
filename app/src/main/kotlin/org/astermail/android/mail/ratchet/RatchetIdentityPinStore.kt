@@ -578,6 +578,27 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
+    fun remember_own_addresses(source: String, addresses: List<String>) {
+        val scope = refresh_scope()
+        val merged = addresses.map { it.trim().lowercase(java.util.Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        synchronized(contact_guard) {
+            val known = read_string(scope, own_addresses_key + source)?.split(separator).orEmpty()
+                .filter { it.isNotEmpty() }
+            prefs.edit()
+                .putString(scoped(scope, own_addresses_key + source), (known + merged).distinct().joinToString(separator))
+                .commit()
+        }
+    }
+
+    fun own_addresses_known(): Boolean = runCatching { own_addresses(refresh_scope()) != null }.getOrDefault(false)
+
+    private fun own_addresses(scope: String): List<String>? {
+        val saved = own_address_sources.map { read_string(scope, own_addresses_key + it) ?: return null }
+        return saved.flatMap { it.split(separator) }.filter { it.isNotEmpty() }
+    }
+
     fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus = runCatching {
         val contact = contact_of(email) ?: return@runCatching IdentityProofStatus.UNKNOWN
         val scope = refresh_scope()
@@ -603,8 +624,8 @@ class RatchetIdentityPinStore @Inject constructor(
     }
 
     private fun current_identities_locked(scope: String, contact: PinContact, email: String): List<String> {
-        val own_addresses = read_string(scope, own_addresses_key)?.split(separator).orEmpty() +
-            listOfNotNull(session_key_store.get_user_email())
+        val saved_addresses = checkNotNull(own_addresses(scope)) { "own address list unavailable" }
+        val own_addresses = saved_addresses + listOfNotNull(session_key_store.get_user_email())
         val contact_forms = (address_forms(email) + address_forms(contact.id)).distinct()
         val conversations = own_addresses.flatMap { address_forms(it) }
             .distinct()
@@ -615,7 +636,9 @@ class RatchetIdentityPinStore @Inject constructor(
             .distinct()
             .filterNot { it in retired }
         if (pinned.isNotEmpty()) return pinned
-        return read_history(scope, contact) ?: throw IllegalStateException("saved contact history unavailable")
+        val history = read_history(scope, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return history.takeLast(1)
     }
 
     private fun address_forms(address: String): List<String> =
@@ -649,13 +672,6 @@ class RatchetIdentityPinStore @Inject constructor(
     suspend fun attribute_own_pins(owned: List<OwnAddressPins>): Unit = mutex.withLock {
         if (owned.isEmpty()) return@withLock
         val scope = refresh_scope()
-        val known = read_string(scope, own_addresses_key)?.split(separator).orEmpty()
-        val merged = (known + owned.map { it.address.trim().lowercase(java.util.Locale.ROOT) })
-            .filter { it.isNotEmpty() }
-            .distinct()
-        if (merged != known) {
-            prefs.edit().putString(scoped(scope, own_addresses_key), merged.joinToString(separator)).commit()
-        }
         for (own in owned) {
             val contact = contact_of(own.address) ?: continue
             val keys = own.identity_keys.mapNotNull { fingerprint(it) }.toSet()
@@ -2158,7 +2174,8 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val attachment_key_prefix = "attachkey_"
         private const val history_prefix = "hist_"
         private const val proof_contact_prefix = "idproof_"
-        private const val own_addresses_key = "ownaddr_list"
+        private const val own_addresses_key = "ownaddr_list_"
+        private val own_address_sources = listOf("ALIAS", "DOMAIN_ADDRESS", "GHOST")
         private const val proof_separator = '='
         private const val max_identity_proofs = 32
         private const val binding_prefix = "binding_"

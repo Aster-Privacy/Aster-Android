@@ -9069,7 +9069,20 @@ class SettingsViewModel @Inject constructor(
             listOfNotNull(account?.email),
         )
         org.astermail.android.security.SenderTrustStore.set_own_addresses(source.name, published.map { it.first })
+        remember_own_addresses(source.name, usable.map { it.address })
         publish_own_address_entries(source.name, own_address_entry_targets(usable))
+    }
+
+    private fun remember_own_addresses(source: String, addresses: List<String>) {
+        val directory = address_directory_provider?.get() ?: return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                directory.remember_own_addresses(source, addresses)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun publish_own_address_entries(source: String, addresses: List<String>) {

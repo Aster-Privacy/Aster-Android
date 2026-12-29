@@ -314,7 +314,14 @@ class RatchetIdentityContactHistoryTest {
 
     private val own_conversation by lazy { X3dh.derive_conversation_id(own_address, peer_alias) }
 
-    private suspend fun verify(): SafetyNumberRepository {
+    private fun load_own_addresses(vararg aliases: String) {
+        store.remember_own_addresses("ALIAS", aliases.toList())
+        store.remember_own_addresses("DOMAIN_ADDRESS", emptyList())
+        store.remember_own_addresses("GHOST", emptyList())
+    }
+
+    private suspend fun verify(list_loaded: Boolean = true): SafetyNumberRepository {
+        if (list_loaded) load_own_addresses()
         trust_owner()
         assertTrue(
             store.save_safety_number_record(peer_alias, SafetyNumberRecord("OWN", owner_fingerprint(), 1L)),
@@ -480,6 +487,35 @@ class RatchetIdentityContactHistoryTest {
         unreadable_key_suffix = "pin_$own_conversation"
 
         assertNull(numbers.read_state(peer_alias))
+    }
+
+    @Test
+    fun `an older identity without a signature record does not matter when no pin is found`() = runTest {
+        val old = sibling_entry(new_source(), peer_alias)
+        val current = sibling_entry(new_source(), peer_alias)
+        store.remember_sender_identity(peer_alias, old.kem_identity_key)
+        store.remember_sender_identity(peer_alias, current.kem_identity_key)
+        val numbers = verify()
+        serve_at(peer_alias, current)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+    }
+
+    @Test
+    fun `an unsigned key in an alias conversation is not missed while the address list is missing`() = runTest {
+        val alias = "second.me@astermail.org"
+        val signed = sibling_entry(new_source(), peer_alias)
+        val unsigned = address_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, signed.kem_identity_key)
+        store.pin_if_absent(X3dh.derive_conversation_id(alias, peer_alias), peer_alias, unsigned.kem_identity_key)
+        val numbers = verify(list_loaded = false)
+        serve_at(peer_alias, signed)
+
+        assertNull(confirm(numbers))
+
+        load_own_addresses(alias)
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
     }
 
     @Test

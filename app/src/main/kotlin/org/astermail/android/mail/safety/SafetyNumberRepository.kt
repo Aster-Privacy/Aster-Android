@@ -133,6 +133,7 @@ class SafetyNumberRepository @Inject constructor(
         pins.identity_status(email, owner_fingerprint)
 
     override suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus {
+        if (!pins.own_addresses_known()) return IdentityProofStatus.UNKNOWN
         val lookup = recipient_lookup_address(email)
         val username = recipient_lookup_username(lookup).takeIf { it.isNotBlank() }
             ?: return IdentityProofStatus.UNKNOWN
