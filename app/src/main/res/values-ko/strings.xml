@@ -325,6 +325,9 @@
     <string name="camera">카메라</string>
     <string name="cloud">클라우드</string>
     <string name="send_from">보내는 주소</string>
+    <string name="from_search_or_type">검색하거나 새 주소 입력</string>
+    <string name="from_new_address">새 주소</string>
+    <string name="from_invalid_typed_address">%1$s의 올바른 주소를 입력하세요</string>
     <string name="primary_account">기본 계정</string>
     <string name="alias">별칭</string>
     <string name="external_account">외부 계정</string>

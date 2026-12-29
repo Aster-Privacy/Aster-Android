@@ -348,6 +348,9 @@
     <string name="camera">Appareil photo</string>
     <string name="cloud">Nuage</string>
     <string name="send_from">Envoyer depuis</string>
+    <string name="from_search_or_type">Rechercher ou saisir une nouvelle adresse</string>
+    <string name="from_new_address">Nouvelle adresse</string>
+    <string name="from_invalid_typed_address">Saisissez une adresse valide sur %1$s</string>
     <string name="primary_account">Compte principal</string>
     <string name="alias">Alias</string>
     <string name="external_account">Compte externe</string>

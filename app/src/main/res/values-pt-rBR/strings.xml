@@ -324,6 +324,9 @@
     <string name="camera">Câmera</string>
     <string name="cloud">Nuvem</string>
     <string name="send_from">Enviar de</string>
+    <string name="from_search_or_type">Pesquise ou digite um novo endereço</string>
+    <string name="from_new_address">Novo endereço</string>
+    <string name="from_invalid_typed_address">Digite um endereço válido em %1$s</string>
     <string name="primary_account">Conta principal</string>
     <string name="alias">Alias</string>
     <string name="external_account">Conta externa</string>
