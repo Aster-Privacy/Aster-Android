@@ -1319,7 +1319,7 @@
     <string name="settings_plan_lead_star">Star\'daki her şey, artı:</string>
     <string name="settings_plan_lead_nova">Nova\'daki her şey, artı:</string>
     <string name="settings_plan_bullet_e2ee">Uçtan uca şifreleme</string>
-    <string name="settings_plan_bullet_zero_knowledge">Sıfır bilgi mimarisi</string>
+    <string name="settings_plan_bullet_zero_knowledge">Sıfır erişim mimarisi</string>
     <string name="settings_plan_bullet_star_storage">50 GB şifreli depolama</string>
     <string name="settings_plan_bullet_star_attachments">50 MB\'a kadar ek</string>
     <string name="settings_plan_bullet_star_aliases">15 e-posta takma adı</string>
