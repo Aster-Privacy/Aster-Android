@@ -193,7 +193,7 @@ test("line breaks between sentences survive translation", async () => {
   const output = await translate_one(api, events, SPANISH_STEPS);
 
   assert.equal(output.split("\n").length, 4);
-  assert.ok(output.includes("https://example.com/activar"));
+  assert.ok(output.split(/\s+/).some((word) => word === "https://example.com/activar"));
 });
 
 test("a sentence that loses its link does not leave the rest untranslated", async () => {
