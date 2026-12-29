@@ -6860,7 +6860,7 @@ private fun load_image_span_async(et: android.widget.EditText, uri: Uri) {
 
 private const val format_menu_item_id = 0x00A57E01
 
-private class RichBodyEditText(context: android.content.Context) : android.widget.EditText(context) {
+internal class RichBodyEditText(context: android.content.Context) : android.widget.EditText(context) {
     var on_image_received: ((Uri) -> Unit)? = null
     var on_paste_clipboard: (() -> Boolean)? = null
     var on_selection_changed: ((Int, Int) -> Unit)? = null
