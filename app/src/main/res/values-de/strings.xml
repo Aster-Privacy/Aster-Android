@@ -927,7 +927,7 @@
     <string name="filters_description">Serverseitige E-Mail-Regeln sind noch auf keinem Aster-Client verfügbar. Verwenden Sie für ähnliche Funktionen blockierte Absender, automatische Weiterleitung und Abonnements.</string>
     <string name="external_accounts">Externe Konten</string>
     <string name="connect_external">Externe Konten verbinden</string>
-    <string name="external_description">Verknüpfen Sie Gmail, Outlook, Yahoo oder ein beliebiges IMAP-Konto. Aster ruft die Nachrichten ab, verschlüsselt sie auf diesem Gerät und speichert nur Geheimtext auf unseren Servern.</string>
+    <string name="external_description">Verknüpfe Gmail, Outlook, Yahoo oder ein beliebiges IMAP-Konto. Aster-Server melden sich an, um deine E-Mails abzurufen, und speichern das Kontopasswort verschlüsselt mit einem Schlüssel, den Aster besitzt.</string>
     <string name="ext_add_manual_imap">IMAP-Konto hinzufügen</string>
     <string name="ext_imap_host">IMAP-Host</string>
     <string name="ext_imap_port">IMAP-Port</string>
@@ -1573,9 +1573,9 @@
     <string name="onboarding_slide1_title">Willkommen bei Aster</string>
     <string name="onboarding_slide1_body">Private E-Mail, die Sie schützt.</string>
     <string name="onboarding_slide2_title">Ende-zu-Ende-verschlüsselt</string>
-    <string name="onboarding_slide2_body">Jede Nachricht wird mit Ihren Schlüsseln verschlüsselt, bevor sie Ihr Gerät verlässt. Nicht einmal Aster kann Ihre E-Mails lesen.</string>
+    <string name="onboarding_slide2_body">Nachrichten zwischen Aster-Nutzern werden vor dem Versand auf deinem Gerät verschlüsselt. E-Mails anderer Anbieter erreichen Aster, bevor sie für die Speicherung verschlüsselt werden.</string>
     <string name="onboarding_slide3_title">Kein Tracking</string>
-    <string name="onboarding_slide3_body">Wir speichern nur Chiffretext - niemals Klartext, niemals Metadaten. Ihre Daten gehören immer Ihnen.</string>
+    <string name="onboarding_slide3_body">Deine gespeicherten E-Mails sind mit Schlüsseln verschlüsselt, die nur du hast. Aster kann Zustelldaten wie Adressen und Zeiten sehen. Backups werden bis zu 13 Monate aufbewahrt.</string>
     <string name="onboarding_slide4_title">Schützen Sie Ihre Identität</string>
     <string name="onboarding_slide4_body">Erstellen Sie Wegwerf-Aliase, die an Ihren echten Posteingang weiterleiten. Löschen Sie einzelne, ohne die anderen zu beeinträchtigen.</string>
     <string name="recovery_step_up_description">Bestätigen Sie zu Ihrer Sicherheit Ihr Passwort, um fortzufahren.</string>
@@ -2034,7 +2034,7 @@
     <string name="delete_protected_folder_title">Geschützten Ordner löschen</string>
     <string name="delete_protected_folder_message">Geben Sie Ihr Kontopasswort ein, um „%1$s“ zu löschen.</string>
     <string name="delete_protected_folder_purge">E-Mails in diesem Ordner löschen</string>
-    <string name="delete_protected_folder_purge_subtitle">Nachrichten, Anhänge und ihre Sicherungen werden auf allen Geräten vernichtet.</string>
+    <string name="delete_protected_folder_purge_subtitle">Nachrichten und Anhänge werden aus deinem Konto gelöscht. Kopien können bis zu 13 Monate in Backups verbleiben.</string>
     <string name="delete_protected_folder_keep_note">Die E-Mails in diesem Ordner bleiben in Ihrem Konto und werden nach „Alle Nachrichten“ verschoben.</string>
     <string name="delete_protected_folder_acknowledge">Mir ist klar, dass sich diese E-Mails nicht wiederherstellen lassen.</string>
     <string name="section_advanced">Erweitert</string>
@@ -2638,7 +2638,7 @@
     <string name="lock_folder_now">Jetzt sperren</string>
     <string name="lock_folder">Ordner sperren</string>
     <string name="remove_folder_lock">Sperre entfernen</string>
-    <string name="lock_folder_message">Legen Sie ein Passwort für \"%1$s\" fest. Sie benötigen es, um diesen Ordner zu öffnen.</string>
+    <string name="lock_folder_message">Lege ein Passwort für \"%1$s\" fest. Du brauchst es, um diesen Ordner zu öffnen. Seine E-Mails sind genauso verschlüsselt wie deine übrigen E-Mails.</string>
     <string name="remove_folder_lock_message">Geben Sie das Passwort für \"%1$s\" ein, um die Sperre zu entfernen.</string>
     <string name="failed_update_folder">Ordner konnte nicht aktualisiert werden</string>
     <string name="folder_actions">Ordneraktionen</string>
@@ -2801,7 +2801,7 @@
     <string name="link_device_continue">Weiter</string>
     <string name="link_device_confirm_description">Prüfen Sie, ob dies mit dem Gerät vor Ihnen übereinstimmt.</string>
     <string name="link_device_unnamed">Unbenanntes Gerät</string>
-    <string name="link_device_confirm_warning">Nach dem Verknüpfen kann dieses Gerät Ihre E-Mails lesen und senden, bis Sie es entfernen.</string>
+    <string name="link_device_confirm_warning">Durch die Verknüpfung erhält dieses Gerät deine Schlüssel und kann deine E-Mails lesen und senden, bis du es entfernst. Wenn dir jemand anderes diesen Code gegeben hat, fahre nicht fort.</string>
     <string name="link_device_confirm_action">Gerät verknüpfen</string>
     <string name="link_device_success_title">Gerät verknüpft</string>
     <string name="link_device_success_description">%1$s kann die Einrichtung jetzt abschließen und Ihr Postfach öffnen.</string>
@@ -4033,4 +4033,8 @@
     <string name="draft_password_protected">Passwortgeschützt</string>
     <string name="conversation_stack">Gestapelte Konversationen</string>
     <string name="conversation_stack_subtitle">Konversationen in der E-Mail-Liste als Kartenstapel anzeigen</string>
+    <string name="reply_from_unknown_title">Absenderadresse prüfen</string>
+    <string name="reply_from_unknown_message">Aster kann nicht erkennen, welche deiner Adressen diese Nachricht empfangen hat. Deine Antwort wird von %1$s gesendet.</string>
+    <string name="not_spam_shares">Dadurch wird Aster mithilfe eines Hashs der Absenderadresse und -domain mitgeteilt, dass der Absender kein Spam ist.</string>
+    <string name="report_phishing_shares">Dadurch wird Aster über den Absender informiert; die Linkdomains der Nachricht können enthalten sein.</string>
 </resources>

@@ -45,4 +45,6 @@
     <string name="itip_invite_your_response">您的答复</string>
     <string name="itip_auto_add_title">打开邀请时添加</string>
     <string name="itip_auto_add_subtitle">在回复之前将邀请添加到日历</string>
+    <string name="itip_invite_card_reply_from">使用 %1$s 回复</string>
+    <string name="itip_invite_card_choose_from">选择用于回复的地址</string>
 </resources>

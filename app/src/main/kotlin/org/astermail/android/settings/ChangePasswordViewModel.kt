@@ -118,6 +118,10 @@ class ChangePasswordViewModel @Inject constructor(
             _state.value = s.copy(error = context.getString(R.string.new_password_min_length))
             return
         }
+        if (!org.astermail.android.auth.meets_password_rules(s.new_password)) {
+            _state.value = s.copy(error = context.getString(R.string.onboarding_password_subtitle))
+            return
+        }
         if (s.new_password.length > 128) {
             _state.value = s.copy(error = context.getString(R.string.new_password_max_length))
             return

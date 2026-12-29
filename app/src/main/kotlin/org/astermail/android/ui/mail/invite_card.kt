@@ -23,6 +23,7 @@
 package org.astermail.android.ui.mail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,12 +38,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -78,6 +83,8 @@ import org.astermail.android.mail.invite.invite_guest
 import org.astermail.android.mail.invite.invite_heading
 import org.astermail.android.mail.invite.invite_identity_address
 import org.astermail.android.mail.invite.invite_load_state
+import org.astermail.android.mail.invite.invite_reply_choices
+import org.astermail.android.mail.invite.reply_identity_for
 import org.astermail.android.mail.invite.invite_response_label
 import org.astermail.android.mail.invite.invite_sender_type
 import org.astermail.android.mail.invite.itip_js_trim
@@ -148,6 +155,12 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
                 .filter { it.status == "active" && it.catch_all_enabled && !it.is_shared }
                 .map { it.domain_name },
             catch_all_enabled = catch_all_enabled,
+            routing_tokens = org.astermail.android.ui.compose.reaction_routing_token_map(
+                aliases = settings.aliases,
+                custom_domain_addresses = settings.custom_domain_addresses,
+                ghost_aliases = settings.ghost_aliases,
+                include_unsendable = true,
+            ),
         )
     }
     SideEffect { vm.set_identity(identity) }
@@ -164,6 +177,8 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
         timestamp = msg.timestamp,
         sender_identity_mismatch = sender_identity_mismatch,
         e2e_verified = msg.e2e_verified,
+        routing_token = msg.routing_token,
+        recipients = listOfNotNull(extract_delivered_to(msg.raw_headers)) + msg.to_addresses + msg.cc_addresses,
     )
     LaunchedEffect(input.key, identity.self_email) {
         vm.set_identity(identity)
@@ -343,15 +358,26 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
                 }
             }
             message.method == itip_method.request && view.can_respond -> {
+                val reply_identity = state.reply_identity_for(identity)
+                val can_answer = !busy && reply_identity?.blocked != true
                 Text(stringResource(R.string.itip_invite_your_response), color = colors.text_muted, fontSize = 12.sp, lineHeight = 16.sp)
                 Spacer(Modifier.height(4.dp))
+                if (reply_identity != null) {
+                    invite_reply_from_row(
+                        address = reply_identity.reply_email.takeUnless { reply_identity.blocked },
+                        options = invite_reply_choices(identity.options),
+                        enabled = !busy,
+                        on_choose = vm::choose_sender,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm), verticalArrangement = Arrangement.spacedBy(AsterSpacing.sm)) {
                     invite_choices.forEach { (response, label) ->
                         val selected = view.own_response == response
                         AsterCompactButton(
                             label = stringResource(label),
                             onClick = { vm.respond(response) },
-                            enabled = !busy,
+                            enabled = can_answer,
                             fill = if (selected) colors.accent_blue else colors.bg_primary,
                             content_color = if (selected) colors.on_accent else colors.text_primary,
                             modifier = Modifier.testTag("invite_card_$response"),
@@ -416,6 +442,45 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
                 if (note != null) {
                     Text(stringResource(note), color = colors.text_secondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.testTag("invite_card_reply_note"))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun invite_reply_from_row(
+    address: String?,
+    options: List<String>,
+    enabled: Boolean,
+    on_choose: (String) -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    var expanded by remember { mutableStateOf(false) }
+    val selectable = options.size > 1 || address == null
+    Box {
+        Text(
+            text = if (address == null) {
+                stringResource(R.string.itip_invite_card_choose_from)
+            } else {
+                stringResource(R.string.itip_invite_card_reply_from, address)
+            },
+            color = if (address == null) colors.warning else colors.text_secondary,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier
+                .clickable(enabled = enabled && selectable) { expanded = true }
+                .padding(vertical = 4.dp)
+                .testTag("invite_card_reply_from"),
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        expanded = false
+                        on_choose(option)
+                    },
+                )
             }
         }
     }

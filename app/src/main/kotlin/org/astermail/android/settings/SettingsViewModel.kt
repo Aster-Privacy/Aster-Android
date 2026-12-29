@@ -403,6 +403,16 @@ fun own_address_entry_targets(rows: List<OwnAddressRow>): List<String> =
 fun signature_sender_id(alias_id: String?): String? =
     alias_id?.removePrefix("domain-")?.removePrefix("ghost-")
 
+fun pick_signature(all: List<DecryptedSignature>, alias_id: String?, bound_only: Boolean): DecryptedSignature? {
+    if (alias_id != null) {
+        val bound = all.firstOrNull { signature_sender_id(it.alias_id) == alias_id }
+        if (bound != null) return bound
+    }
+    if (bound_only) return null
+    return all.firstOrNull { it.alias_id == null && it.is_default }
+        ?: all.firstOrNull { it.alias_id == null }
+}
+
 private val cached_preferences_json = kotlinx.serialization.json.Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
@@ -7532,15 +7542,8 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun signature_for(alias_id: String?): DecryptedSignature? {
-        val all = _signatures.value
-        if (alias_id != null) {
-            val bound = all.firstOrNull { signature_sender_id(it.alias_id) == alias_id }
-            if (bound != null) return bound
-        }
-        return all.firstOrNull { it.alias_id == null && it.is_default }
-            ?: all.firstOrNull { it.alias_id == null }
-    }
+    fun signature_for(alias_id: String?, bound_only: Boolean = false): DecryptedSignature? =
+        pick_signature(_signatures.value, alias_id, bound_only)
 
     suspend fun fit_signature_for_save(content: String): String? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {

@@ -926,7 +926,7 @@
     <string name="filters_description">サーバーサイドのメールルールはまだどのAsterクライアントでも利用できません。関連する操作にはブロックした送信者、自動転送、購読管理を使用してください。</string>
     <string name="external_accounts">外部アカウント</string>
     <string name="connect_external">外部アカウントを接続</string>
-    <string name="external_description">Gmail、Outlook、Yahoo、または任意の IMAP アカウントをリンクします。Aster がメールを取得し、この端末で暗号化し、当社サーバーには暗号文のみを保存します。</string>
+    <string name="external_description">Gmail、Outlook、Yahoo、または任意の IMAP アカウントを連携できます。Aster のサーバーがサインインしてメールを取得し、アカウントのパスワードは Aster が持つ鍵で暗号化して保存します。</string>
     <string name="ext_add_manual_imap">IMAP アカウントを追加</string>
     <string name="ext_imap_host">IMAP ホスト</string>
     <string name="ext_imap_port">IMAP ポート</string>
@@ -1566,9 +1566,9 @@
     <string name="onboarding_slide1_title">Asterへようこそ</string>
     <string name="onboarding_slide1_body">あなたを守るプライベートなメール。</string>
     <string name="onboarding_slide2_title">エンドツーエンド暗号化</string>
-    <string name="onboarding_slide2_body">すべてのメッセージは端末を離れる前にあなたの鍵で暗号化されます。Asterでさえ内容を読めません。</string>
+    <string name="onboarding_slide2_body">Aster ユーザー間のメールは、送信前にお使いの端末で暗号化されます。他のプロバイダからのメールは、保存用に暗号化される前に Aster に届きます。</string>
     <string name="onboarding_slide3_title">トラッキングなし</string>
-    <string name="onboarding_slide3_body">保存するのは暗号文だけで、平文もメタデータも保存しません。データは常にあなたのものです。</string>
+    <string name="onboarding_slide3_body">保存されたメールは、あなただけが持つ鍵で暗号化されます。Aster はアドレスや時刻などの配信情報を確認できます。バックアップは最長 13 か月保持されます。</string>
     <string name="onboarding_slide4_title">身元を守る</string>
     <string name="onboarding_slide4_body">実際の受信トレイに転送される使い捨てエイリアスを作成できます。ひとつ削除しても他には影響しません。</string>
     <string name="recovery_step_up_description">セキュリティのため、続行するにはパスワードを確認してください。</string>
@@ -2027,7 +2027,7 @@
     <string name="delete_protected_folder_title">保護されたフォルダを削除</string>
     <string name="delete_protected_folder_message">「%1$s」を削除するには、アカウントのパスワードを入力してください。</string>
     <string name="delete_protected_folder_purge">このフォルダのメールを削除</string>
-    <string name="delete_protected_folder_purge_subtitle">メッセージ、添付ファイル、そのバックアップがすべてのデバイスで消去されます。</string>
+    <string name="delete_protected_folder_purge_subtitle">メッセージと添付ファイルはアカウントから削除されます。コピーはバックアップに最長 13 か月残る場合があります。</string>
     <string name="delete_protected_folder_keep_note">このフォルダのメールはアカウントに残り、「すべてのメール」に移動します。</string>
     <string name="delete_protected_folder_acknowledge">このメールを復元できないことを理解しました。</string>
     <string name="section_advanced">詳細設定</string>
@@ -2621,7 +2621,7 @@
     <string name="lock_folder_now">今すぐロック</string>
     <string name="lock_folder">フォルダをロック</string>
     <string name="remove_folder_lock">ロックを解除</string>
-    <string name="lock_folder_message">「%1$s」のパスワードを設定します。このフォルダを開くときに必要です。</string>
+    <string name="lock_folder_message">\"%1$s\" のパスワードを設定してください。このフォルダを開くときに必要です。フォルダ内のメールは他のメールと同じ暗号化のままです。</string>
     <string name="remove_folder_lock_message">ロックを解除するには「%1$s」のパスワードを入力してください。</string>
     <string name="failed_update_folder">フォルダを更新できませんでした</string>
     <string name="folder_actions">フォルダの操作</string>
@@ -2784,7 +2784,7 @@
     <string name="link_device_continue">続ける</string>
     <string name="link_device_confirm_description">目の前のデバイスと一致しているか確認してください。</string>
     <string name="link_device_unnamed">名前のないデバイス</string>
-    <string name="link_device_confirm_warning">リンクすると、削除するまでこのデバイスからメールの閲覧と送信ができます。</string>
+    <string name="link_device_confirm_warning">リンクすると、この端末に暗号鍵が渡され、削除するまでメールの閲覧と送信ができます。このコードを他の人から受け取った場合は、続行しないでください。</string>
     <string name="link_device_confirm_action">デバイスをリンク</string>
     <string name="link_device_success_title">デバイスをリンクしました</string>
     <string name="link_device_success_description">%1$s でセットアップを完了し、メールボックスを開けます。</string>
@@ -4007,4 +4007,8 @@
     <string name="draft_password_protected">パスワード保護</string>
     <string name="conversation_stack">スレッドを重ねて表示</string>
     <string name="conversation_stack_subtitle">メール一覧でスレッドを重なったカードとして表示します</string>
+    <string name="reply_from_unknown_title">差出人アドレスを確認してください</string>
+    <string name="reply_from_unknown_message">このメッセージをどのアドレスで受信したかを Aster は判別できません。返信には %1$s が使われます。</string>
+    <string name="not_spam_shares">送信者のアドレスとドメインのハッシュを使って、この送信者は迷惑メールではないと Aster に通知します。</string>
+    <string name="report_phishing_shares">送信者に関する情報が Aster に通知されます。メッセージ内のリンクのドメインが含まれる場合があります。</string>
 </resources>

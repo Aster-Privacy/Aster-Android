@@ -607,8 +607,9 @@ internal fun code_step(
         error_text = visible_error,
         enabled = !is_loading,
         keyboard_options = KeyboardOptions(
-            keyboardType = KeyboardType.Text,
+            keyboardType = KeyboardType.Password,
             capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
             imeAction = ImeAction.Done,
         ),
         keyboard_actions = KeyboardActions(

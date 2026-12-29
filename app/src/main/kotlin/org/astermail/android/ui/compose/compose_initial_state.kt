@@ -47,9 +47,13 @@ data class compose_identity_snapshot(
     val default_sender_set: Boolean = true,
     val display_sender_email: String = "",
     val sending_disabled_keys: Set<String> = emptySet(),
+    val routing_tokens: Map<String, String> = emptyMap(),
 ) {
     val is_ready: Boolean
         get() = user_email.isNotBlank() && alias_options.isNotEmpty()
+
+    fun is_ghost_address(address: String): Boolean =
+        ghost_addresses.any { it.equals(address, ignoreCase = true) }
 }
 
 data class compose_thread_message(
@@ -64,6 +68,7 @@ data class compose_thread_message(
     val timestamp: String = "",
     val raw_headers: List<Pair<String, String>> = emptyList(),
     val delivered_to: String? = null,
+    val routing_token: String? = null,
     val is_sent: Boolean = false,
     val pgp_encrypted: Boolean = false,
 )
@@ -150,11 +155,12 @@ fun resolve_live_received_on_alias(
     thread: compose_thread_snapshot,
     alias_options: List<String>,
     user_email: String,
+    routing_tokens: Map<String, String> = emptyMap(),
 ): String? {
     if (!is_thread_compose(reply_to, mode)) return null
     if (!thread.covers(reply_to)) return null
     val message = target_thread_message(reply_to, thread) ?: return null
-    return expected_sender_address(message, alias_options, user_email)
+    return expected_sender_address(message, alias_options, user_email, routing_tokens)
 }
 
 fun build_compose_initial_state(
@@ -181,7 +187,7 @@ fun build_compose_initial_state(
         val newest = thread.messages.firstOrNull { it.id == args.reply_to }
             ?: thread.messages.filterNot { it.is_sent }.lastOrNull()
             ?: thread.messages.lastOrNull()
-        expected_sender_address(newest, alias_options, user_email)
+        expected_sender_address(newest, alias_options, user_email, identity.routing_tokens)
     }
 
     val from_resolution = resolve_from_alias_tiered(

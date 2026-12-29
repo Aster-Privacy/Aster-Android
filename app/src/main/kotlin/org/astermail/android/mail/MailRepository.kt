@@ -1105,6 +1105,20 @@ class MailRepository @Inject constructor(
         runCatching { thread_snapshot_dao().clear_all() }
     }
 
+    private suspend fun forget_deleted_messages(ids: List<String>) {
+        thread_snapshot_id_cache.clear()
+        offline_prefetch_settled.clear()
+        runCatching { thread_snapshot_dao().clear_all() }
+        if (ids.isEmpty()) {
+            runCatching { message_body_dao().clear_all() }
+            return
+        }
+        ids.chunked(PERMANENT_DELETE_BULK_LIMIT).forEach { chunk ->
+            runCatching { message_body_dao().delete_by_ids(chunk) }
+        }
+        runCatching { ratchet_plaintext_cache.remove(ids) }
+    }
+
     suspend fun store_body_index(messages: List<ThreadMessageDecrypted>, processed_ids: Collection<String> = emptyList()) {
         val dao = body_index_dao_provider?.let { org.astermail.android.di.database_open_gate.await("body index", it) } ?: return
         val now = System.currentTimeMillis()
@@ -5422,6 +5436,7 @@ class MailRepository @Inject constructor(
     }
 
     private fun forget_draft(draft_id: String) {
+        runCatching { draft_attachments_dir(context.cacheDir, draft_id).deleteRecursively() }
         draft_item_cache.remove(draft_id)
         draft_versions.remove(draft_id)
         draft_session_ids.entries.removeAll { it.value == draft_id }
@@ -5435,21 +5450,27 @@ class MailRepository @Inject constructor(
     private suspend fun delete_permanent_now(item_id: String): Result<Unit> = runCatching {
         val error = runCatching { mail_api.delete_permanent(item_id) }.exceptionOrNull()
         if (error != null && error !is ApiError.NotFoundError) throw error
-        Unit
+        forget_deleted_messages(listOf(item_id))
     }
 
     suspend fun empty_trash(): Result<Int> =
         run_or_queue(PendingActionKind.empty_trash, PendingActionPayload(), PENDING_UNKNOWN_COUNT) { empty_trash_now() }
 
     private suspend fun empty_trash_now(): Result<Int> = runCatching {
-        mail_api.empty_trash().deleted_count
+        val emptied = collect_scope_ids("trash").getOrNull()?.ids.orEmpty()
+        val deleted = mail_api.empty_trash().deleted_count
+        forget_deleted_messages(emptied)
+        deleted
     }
 
     suspend fun empty_spam(): Result<Int> =
         run_or_queue(PendingActionKind.empty_spam, PendingActionPayload(), PENDING_UNKNOWN_COUNT) { empty_spam_now() }
 
     private suspend fun empty_spam_now(): Result<Int> = runCatching {
-        mail_api.empty_spam().deleted_count
+        val emptied = collect_scope_ids("spam").getOrNull()?.ids.orEmpty()
+        val deleted = mail_api.empty_spam().deleted_count
+        forget_deleted_messages(emptied)
+        deleted
     }
 
     suspend fun bulk_delete_permanent(ids: List<String>): Result<Int> =
@@ -5466,6 +5487,7 @@ class MailRepository @Inject constructor(
                 )
             }
             deleted += response.deleted_count
+            forget_deleted_messages(chunk)
         }
         deleted
     }
@@ -7713,18 +7735,6 @@ class MailRepository @Inject constructor(
         ),
     ).toByteArray(Charsets.UTF_8)
 
-    private suspend fun alias_pgp_enabled_for_send(from: String): Boolean {
-        if (sends_as_primary_for_alias_policy(from, session_key_store.get_user_email())) return true
-        val api = encryption_api_provider?.get() ?: return false
-        return try {
-            api.get_encryption_settings().alias_pgp_enabled
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
     private suspend fun sign_mime_bytes(mime_bytes: ByteArray, from: String): DetachedSignature? {
         val external_signer = if (ExternalPgpKeyCodec.is_primary_sender(from, session_key_store.get_user_email())) {
             runCatching { external_pgp_key_store?.signing_key_if_ready() }.getOrNull()
@@ -8075,6 +8085,9 @@ class MailRepository @Inject constructor(
     private fun outside_sender_verification_key(sender_email: String?): String? {
         val normalized = normalized_sender(sender_email) ?: return null
         if (is_internal_recipient(normalized)) return null
+        if (org.astermail.android.security.LockdownStore.is_enabled(context)) {
+            return sender_pgp_key_cache.fresh_key(normalized)
+        }
         return cached_sender_key(normalized) {
             keys_api.discover_external_key(normalized)
                 .takeIf { RecipientEncryptionRules.normalize(it.email) == normalized }
@@ -8678,7 +8691,20 @@ class MailRepository @Inject constructor(
     fun prefetch_external_key_trust(recipients: List<String>) {
         val external = external_key_trust_candidates(recipients)
         if (external.isEmpty() || key_trust_cache.fresh_changes(external) != null) return
-        key_trust_lookup(external)
+        app_scope.launch {
+            if (auto_discover_keys_enabled()) key_trust_lookup(external)
+        }
+    }
+
+    private suspend fun auto_discover_keys_enabled(): Boolean {
+        val api = encryption_api_provider?.get() ?: return false
+        return try {
+            api.get_encryption_settings().auto_discover_keys
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     suspend fun verified_external_key_fingerprint_changes(
@@ -8975,7 +9001,6 @@ class MailRepository @Inject constructor(
                 wrapped,
                 allow_non_post_quantum,
             )
-            val alias_pgp_enabled = alias_pgp_enabled_for_send(from_addr)
             val client_copies = build_client_pgp_copies(
                 subject = subject,
                 body_html = recipient_body_html,
@@ -8991,7 +9016,7 @@ class MailRepository @Inject constructor(
                 require_encryption = require_encryption,
                 ack_scope = ack_scope,
                 used_acknowledgments = used_acknowledgments,
-                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email(), alias_pgp_enabled),
+                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email()),
             )
             val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(client_copies, internal_copy_is_encrypted = true)
             val mixed_attachments = if (attachments.isNotEmpty()) {
@@ -9046,11 +9071,7 @@ class MailRepository @Inject constructor(
                     signed_mime_micalg = signed_payload?.micalg,
                     client_send_id = client_send_id,
                     external_pgp_bodies = client_copies,
-                    primary_only_signing = copies_sign_only_as_primary(
-                        from_addr,
-                        session_key_store.get_user_email(),
-                        alias_pgp_enabled,
-                    ),
+                    primary_only_signing = true,
                     force_pgp = force_pgp,
                     pgp_recipients = listed_pgp_recipients.takeIf { it.isNotEmpty() },
                     priority = priority,
@@ -9086,7 +9107,6 @@ class MailRepository @Inject constructor(
             }.toString()
 
             val from_addr = sender_email ?: session_key_store.get_user_email().orEmpty()
-            val alias_pgp_enabled = alias_pgp_enabled_for_send(from_addr)
             val client_copies = build_client_pgp_copies(
                 subject = subject,
                 body_html = recipient_body_html,
@@ -9102,7 +9122,7 @@ class MailRepository @Inject constructor(
                 require_encryption = require_encryption,
                 ack_scope = ack_scope,
                 used_acknowledgments = used_acknowledgments,
-                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email(), alias_pgp_enabled),
+                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email()),
             )
             val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(client_copies, internal_copy_is_encrypted = true)
             val secure_message = if (uses_password_sealed_message(expiry_password)) {
@@ -9175,11 +9195,7 @@ class MailRepository @Inject constructor(
                     signed_mime_signature = signed_payload?.signature,
                     signed_mime_micalg = signed_payload?.micalg,
                     external_pgp_bodies = client_copies,
-                    primary_only_signing = copies_sign_only_as_primary(
-                        from_addr,
-                        session_key_store.get_user_email(),
-                        alias_pgp_enabled,
-                    ),
+                    primary_only_signing = true,
                     force_pgp = force_pgp.takeIf { expiry_password.isNullOrEmpty() },
                     pgp_recipients = listed_pgp_recipients.takeIf {
                         it.isNotEmpty() && expiry_password.isNullOrEmpty()
@@ -11335,11 +11351,8 @@ class MailRepository @Inject constructor(
             return if (at < 0) address else address.substring(0, at).replace(".", "") + address.substring(at)
         }
 
-        fun copy_may_carry_signature(from: String, primary_email: String?, alias_pgp_enabled: Boolean): Boolean =
-            sends_as_primary_for_alias_policy(from, primary_email) || alias_pgp_enabled
-
-        fun copies_sign_only_as_primary(from: String, primary_email: String?, alias_pgp_enabled: Boolean): Boolean =
-            sends_as_primary_for_alias_policy(from, primary_email) || !alias_pgp_enabled
+        fun copy_may_carry_signature(from: String, primary_email: String?): Boolean =
+            sends_as_primary_for_alias_policy(from, primary_email)
 
         private fun decrypt_sealed_attachment_bytes(
             encrypted_data_b64: String,

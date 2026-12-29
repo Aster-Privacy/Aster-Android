@@ -2076,14 +2076,14 @@ fun MailDetailScreen(
                                         sender_emails_hint = listOf(msg.sender_email),
                                         in_spam = is_spam,
                                     )
-                                    mail_vm.send_phishing_verdict("phishing", msg.sender_email, msg.body_html)
+                                    mail_vm.send_phishing_verdict("phishing", msg.sender_email, msg.body_html, msg.is_external)
                                     if (!is_spam) {
                                         is_spam_override_state.value = true
                                         on_back()
                                     }
                                 },
                                 on_trust_not_phishing = {
-                                    mail_vm.mark_not_phishing(msg.id, msg.sender_email, msg.body_html)
+                                    mail_vm.mark_not_phishing(msg.id, msg.sender_email, msg.body_html, msg.is_external)
                                 },
                                 on_acknowledge_identity = {
                                     mail_vm.acknowledge_identity_change(msg.sender_email)

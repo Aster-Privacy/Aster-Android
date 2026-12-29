@@ -926,7 +926,7 @@
     <string name="filters_description">E-mailregels op de server zijn nog niet beschikbaar op een Aster-client. Gebruik Geblokkeerde afzenders, Automatisch doorsturen en Abonnementen voor vergelijkbare instellingen.</string>
     <string name="external_accounts">Externe accounts</string>
     <string name="connect_external">Externe accounts koppelen</string>
-    <string name="external_description">Koppel Gmail, Outlook, Yahoo of een willekeurig IMAP-account. Aster haalt e-mail op, versleutelt deze op dit apparaat en bewaart alleen versleutelde tekst op onze servers.</string>
+    <string name="external_description">Koppel Gmail, Outlook, Yahoo of een IMAP-account. De servers van Aster melden zich aan om je mail op te halen en bewaren het accountwachtwoord versleuteld met een sleutel die Aster heeft.</string>
     <string name="ext_add_manual_imap">IMAP-account toevoegen</string>
     <string name="ext_imap_host">IMAP-host</string>
     <string name="ext_imap_port">IMAP-poort</string>
@@ -1572,9 +1572,9 @@
     <string name="onboarding_slide1_title">Welkom bij Aster</string>
     <string name="onboarding_slide1_body">Privé-e-mail die je beschermt.</string>
     <string name="onboarding_slide2_title">End-to-end versleuteld</string>
-    <string name="onboarding_slide2_body">Elk bericht wordt met jouw sleutels versleuteld voordat het je apparaat verlaat. Zelfs Aster kan je mail niet lezen.</string>
+    <string name="onboarding_slide2_body">Mail tussen Aster-gebruikers wordt op je apparaat versleuteld voordat die vertrekt. Mail van andere providers bereikt Aster voordat die voor opslag wordt versleuteld.</string>
     <string name="onboarding_slide3_title">Geen tracking</string>
-    <string name="onboarding_slide3_body">We bewaren alleen versleutelde tekst - nooit platte tekst, nooit metadata. Je gegevens blijven van jou.</string>
+    <string name="onboarding_slide3_body">Je opgeslagen mail is versleuteld met sleutels die alleen jij hebt. Aster kan bezorggegevens zoals adressen en tijden zien. Back-ups worden maximaal 13 maanden bewaard.</string>
     <string name="onboarding_slide4_title">Bescherm je identiteit</string>
     <string name="onboarding_slide4_body">Maak wegwerpaliassen die doorsturen naar je echte inbox. Verwijder er een zonder de rest te raken.</string>
     <string name="recovery_step_up_description">Bevestig voor je veiligheid je wachtwoord om door te gaan.</string>
@@ -2033,7 +2033,7 @@
     <string name="delete_protected_folder_title">Beveiligde map verwijderen</string>
     <string name="delete_protected_folder_message">Voer je accountwachtwoord in om \"%1$s\" te verwijderen.</string>
     <string name="delete_protected_folder_purge">De e-mail in deze map verwijderen</string>
-    <string name="delete_protected_folder_purge_subtitle">Berichten, bijlagen en hun back-ups worden op elk apparaat vernietigd.</string>
+    <string name="delete_protected_folder_purge_subtitle">Berichten en bijlagen worden uit je account verwijderd. Kopieën kunnen tot 13 maanden in back-ups blijven.</string>
     <string name="delete_protected_folder_keep_note">De e-mail in deze map blijft in je account en gaat naar Alle e-mail.</string>
     <string name="delete_protected_folder_acknowledge">Ik begrijp dat deze e-mails niet kunnen worden hersteld.</string>
     <string name="section_advanced">Geavanceerd</string>
@@ -2637,7 +2637,7 @@
     <string name="lock_folder_now">Nu vergrendelen</string>
     <string name="lock_folder">Map vergrendelen</string>
     <string name="remove_folder_lock">Vergrendeling verwijderen</string>
-    <string name="lock_folder_message">Stel een wachtwoord in voor \"%1$s\". Je hebt het nodig om deze map te openen.</string>
+    <string name="lock_folder_message">Stel een wachtwoord in voor \"%1$s\". Je hebt het nodig om deze map te openen. De mail erin houdt dezelfde versleuteling als je overige mail.</string>
     <string name="remove_folder_lock_message">Voer het wachtwoord van \"%1$s\" in om de vergrendeling te verwijderen.</string>
     <string name="failed_update_folder">Kan map niet bijwerken</string>
     <string name="folder_actions">Mapacties</string>
@@ -2800,7 +2800,7 @@
     <string name="link_device_continue">Doorgaan</string>
     <string name="link_device_confirm_description">Controleer of dit overeenkomt met het apparaat voor je.</string>
     <string name="link_device_unnamed">Naamloos apparaat</string>
-    <string name="link_device_confirm_warning">Na het koppelen kan dit apparaat je e-mail lezen en versturen totdat je het verwijdert.</string>
+    <string name="link_device_confirm_warning">Door te koppelen krijgt dit apparaat je versleutelingssleutels en kan het je mail lezen en verzenden tot je het verwijdert. Ga niet verder als iemand anders je deze code gaf.</string>
     <string name="link_device_confirm_action">Apparaat koppelen</string>
     <string name="link_device_success_title">Apparaat gekoppeld</string>
     <string name="link_device_success_description">%1$s kan nu het instellen afronden en je mailbox openen.</string>
@@ -4032,4 +4032,8 @@
     <string name="draft_password_protected">Beveiligd met wachtwoord</string>
     <string name="conversation_stack">Gestapelde gesprekken</string>
     <string name="conversation_stack_subtitle">Gesprekken als gestapelde kaarten in de e-maillijst tonen</string>
+    <string name="reply_from_unknown_title">Controleer het afzenderadres</string>
+    <string name="reply_from_unknown_message">Aster kan niet bepalen op welk van je adressen dit bericht is ontvangen. Je antwoord gebruikt %1$s.</string>
+    <string name="not_spam_shares">Hiermee laat je Aster met een hash van het adres en domein weten dat de afzender geen spam is.</string>
+    <string name="report_phishing_shares">Hiermee wordt Aster over de afzender geïnformeerd, mogelijk met de domeinen van links in het bericht.</string>
 </resources>

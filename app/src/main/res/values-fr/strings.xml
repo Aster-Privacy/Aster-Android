@@ -978,7 +978,7 @@
     <string name="filters_description">Les règles de messagerie côté serveur ne sont pas encore disponibles sur les clients Aster. Utilisez les expéditeurs bloqués, le transfert automatique et les abonnements pour des contrôles similaires.</string>
     <string name="external_accounts">Comptes externes</string>
     <string name="connect_external">Connecter des comptes externes</string>
-    <string name="external_description">Liez Gmail, Outlook, Yahoo ou tout compte IMAP. Aster récupère les e-mails, les chiffre sur cet appareil et ne stocke que du texte chiffré sur nos serveurs.</string>
+    <string name="external_description">Associez Gmail, Outlook, Yahoo ou tout compte IMAP. Les serveurs d’Aster se connectent pour relever votre courrier et conservent le mot de passe du compte chiffré avec une clé détenue par Aster.</string>
     <string name="ext_add_manual_imap">Ajouter un compte IMAP</string>
     <string name="ext_imap_host">Hôte IMAP</string>
     <string name="ext_imap_port">Port IMAP</string>
@@ -1460,7 +1460,7 @@
     <string name="delete_protected_folder_title">Supprimer le dossier protégé</string>
     <string name="delete_protected_folder_message">Pour supprimer « %1$s », saisissez le mot de passe de votre compte.</string>
     <string name="delete_protected_folder_purge">Supprimer le courrier de ce dossier</string>
-    <string name="delete_protected_folder_purge_subtitle">Les messages, les pièces jointes et leurs sauvegardes sont détruits sur tous les appareils.</string>
+    <string name="delete_protected_folder_purge_subtitle">Les messages et pièces jointes sont supprimés de votre compte. Des copies peuvent rester dans les sauvegardes jusqu’à 13 mois.</string>
     <string name="delete_protected_folder_keep_note">Le courrier de ce dossier reste dans votre compte et passe dans Tous les messages.</string>
     <string name="delete_protected_folder_acknowledge">Je comprends que ces messages ne pourront pas être récupérés.</string>
     <string name="section_advanced">Avancé</string>
@@ -1546,9 +1546,9 @@
     <string name="onboarding_slide1_title">Bienvenue sur Aster</string>
     <string name="onboarding_slide1_body">Un e-mail privé qui vous protège.</string>
     <string name="onboarding_slide2_title">Chiffré de bout en bout</string>
-    <string name="onboarding_slide2_body">Chaque message est chiffré avec vos clés avant de quitter votre appareil. Même Aster ne peut pas lire vos e-mails.</string>
+    <string name="onboarding_slide2_body">Les messages entre utilisateurs Aster sont chiffrés sur votre appareil avant leur envoi. Ceux d’autres fournisseurs arrivent chez Aster avant d’être chiffrés pour le stockage.</string>
     <string name="onboarding_slide3_title">Zéro traçage</string>
-    <string name="onboarding_slide3_body">Nous ne stockons que du texte chiffré - jamais de texte en clair, jamais de métadonnées. Vos données vous appartiennent, toujours.</string>
+    <string name="onboarding_slide3_body">Vos messages stockés sont chiffrés avec des clés que vous seul détenez. Aster peut voir des données d’acheminement comme les adresses et les heures. Les sauvegardes sont conservées jusqu’à 13 mois.</string>
     <string name="onboarding_slide4_title">Protégez votre identité</string>
     <string name="onboarding_slide4_body">Créez des alias jetables qui redirigent vers votre vraie boîte de réception. Supprimez-en un sans affecter les autres.</string>
 
@@ -2681,7 +2681,7 @@
     <string name="lock_folder_now">Verrouiller maintenant</string>
     <string name="lock_folder">Verrouiller le dossier</string>
     <string name="remove_folder_lock">Retirer le verrou</string>
-    <string name="lock_folder_message">Définissez un mot de passe pour « %1$s ». Il sera nécessaire pour ouvrir ce dossier.</string>
+    <string name="lock_folder_message">Définissez un mot de passe pour \"%1$s\". Il est nécessaire pour ouvrir ce dossier. Ses messages gardent le même chiffrement que le reste de votre courrier.</string>
     <string name="remove_folder_lock_message">Saisissez le mot de passe de « %1$s » pour retirer le verrou.</string>
     <string name="failed_update_folder">Impossible de mettre à jour le dossier</string>
     <string name="folder_actions">Actions du dossier</string>
@@ -2846,7 +2846,7 @@
     <string name="link_device_continue">Continuer</string>
     <string name="link_device_confirm_description">Vérifiez que cela correspond à l\'appareil devant vous.</string>
     <string name="link_device_unnamed">Appareil sans nom</string>
-    <string name="link_device_confirm_warning">Une fois associé, cet appareil peut lire et envoyer vos e-mails jusqu\'à ce que vous le supprimiez.</string>
+    <string name="link_device_confirm_warning">L’association donne à cet appareil vos clés de chiffrement : il peut lire et envoyer vos messages jusqu’à sa suppression. Si quelqu’un d’autre vous a donné ce code, ne continuez pas.</string>
     <string name="link_device_confirm_action">Associer l\'appareil</string>
     <string name="link_device_success_title">Appareil associé</string>
     <string name="link_device_success_description">%1$s peut maintenant terminer la configuration et ouvrir votre boîte mail.</string>
@@ -4087,4 +4087,8 @@
     <string name="draft_password_protected">Protégé par mot de passe</string>
     <string name="conversation_stack">Conversations empilées</string>
     <string name="conversation_stack_subtitle">Afficher les conversations sous forme de cartes empilées dans la liste des e-mails</string>
+    <string name="reply_from_unknown_title">Vérifiez l’adresse d’expédition</string>
+    <string name="reply_from_unknown_message">Aster ne peut pas savoir laquelle de vos adresses a reçu ce message. Votre réponse utilise %1$s.</string>
+    <string name="not_spam_shares">Cette action indique à Aster que l’expéditeur n’est pas indésirable, à l’aide d’un hachage de son adresse et de son domaine.</string>
+    <string name="report_phishing_shares">Cette action informe Aster au sujet de l’expéditeur et peut inclure les domaines des liens du message.</string>
 </resources>

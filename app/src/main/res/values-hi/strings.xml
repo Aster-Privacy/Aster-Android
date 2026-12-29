@@ -64,9 +64,9 @@
     <string name="onboarding_slide1_title">Aster में आपका स्वागत है</string>
     <string name="onboarding_slide1_body">निजी ईमेल जो आपकी हिफ़ाज़त करती है।</string>
     <string name="onboarding_slide2_title">एंड-टू-एंड एन्क्रिप्टेड</string>
-    <string name="onboarding_slide2_body">हर संदेश आपके डिवाइस से निकलने से पहले आपकी कुंजियों से एन्क्रिप्ट हो जाता है। आपकी मेल Aster भी नहीं पढ़ सकता।</string>
+    <string name="onboarding_slide2_body">Aster उपयोगकर्ताओं के बीच का मेल आपके डिवाइस से निकलने से पहले एन्क्रिप्ट होता है। दूसरे प्रदाताओं का मेल स्टोरेज के लिए एन्क्रिप्ट होने से पहले Aster तक पहुँचता है।</string>
     <string name="onboarding_slide3_title">कोई ट्रैकिंग नहीं</string>
-    <string name="onboarding_slide3_body">हम सिर्फ़ सिफरटेक्स्ट रखते हैं - न सादा टेक्स्ट, न मेटाडेटा। आपका डेटा हमेशा आपका ही रहता है।</string>
+    <string name="onboarding_slide3_body">आपका सहेजा गया मेल ऐसी कुंजियों से एन्क्रिप्ट है जो सिर्फ़ आपके पास हैं। Aster पते और समय जैसी डिलीवरी जानकारी देख सकता है। बैकअप 13 महीने तक रखे जाते हैं।</string>
     <string name="onboarding_slide4_title">अपनी पहचान बचाएं</string>
     <string name="onboarding_slide4_body">एक बार इस्तेमाल होने वाले एलियास बनाएं जो आपके असली इनबॉक्स में फ़ॉरवर्ड करते हैं। बाकी पर असर डाले बिना इनमें से किसी को भी हटाएं।</string>
     <string name="welcome_tagline">Aster में आपका स्वागत है</string>
@@ -680,7 +680,7 @@
     <string name="lock_folder_now">अभी लॉक करें</string>
     <string name="lock_folder">फ़ोल्डर लॉक करें</string>
     <string name="remove_folder_lock">लॉक हटाएं</string>
-    <string name="lock_folder_message">\"%1$s\" के लिए पासवर्ड तय करें। यह फ़ोल्डर खोलने के लिए आपको यही चाहिए होगा।</string>
+    <string name="lock_folder_message">\"%1$s\" के लिए पासवर्ड सेट करें। इस फ़ोल्डर को खोलने के लिए यह ज़रूरी होगा। इसका मेल आपके बाकी मेल जैसे ही एन्क्रिप्शन में रहता है।</string>
     <string name="remove_folder_lock_message">\"%1$s\" का लॉक हटाने के लिए उसका पासवर्ड डालें।</string>
     <string name="failed_update_folder">फ़ोल्डर अपडेट नहीं हो सका</string>
     <string name="folder_actions">फ़ोल्डर की कार्रवाइयां</string>
@@ -1264,7 +1264,7 @@
     <string name="filters_description">सर्वर पर चलने वाले मेल नियम अभी किसी भी Aster क्लाइंट पर उपलब्ध नहीं हैं। इससे जुड़े नियंत्रण के लिए ब्लॉक किए गए प्रेषक, अपने आप फ़ॉरवर्ड करना और सदस्यताएं इस्तेमाल करें।</string>
     <string name="external_accounts">बाहरी खाते</string>
     <string name="connect_external">बाहरी खाते जोड़ें</string>
-    <string name="external_description">Gmail, Outlook, Yahoo या कोई भी IMAP खाता जोड़ें। Aster मेल लाता है, उसे इसी डिवाइस पर एन्क्रिप्ट करता है, और हमारे सर्वर पर सिर्फ़ सिफरटेक्स्ट रखता है।</string>
+    <string name="external_description">Gmail, Outlook, Yahoo या कोई भी IMAP खाता जोड़ें। Aster के सर्वर आपका मेल लाने के लिए साइन इन करते हैं और खाते का पासवर्ड Aster के पास मौजूद कुंजी से एन्क्रिप्ट करके रखते हैं।</string>
     <string name="ext_label_google_account">Gmail खाता</string>
     <string name="ext_label_microsoft_account">Outlook खाता</string>
     <string name="ext_label_yahoo_account">Yahoo खाता</string>
@@ -1929,7 +1929,7 @@
     <string name="delete_protected_folder_title">सुरक्षित फ़ोल्डर हटाएं</string>
     <string name="delete_protected_folder_message">\"%1$s\" हटाने के लिए अपने खाते का पासवर्ड डालें।</string>
     <string name="delete_protected_folder_purge">इस फ़ोल्डर की मेल हटाएं</string>
-    <string name="delete_protected_folder_purge_subtitle">संदेश, अटैचमेंट और उनके बैकअप हर डिवाइस पर मिटा दिए जाते हैं।</string>
+    <string name="delete_protected_folder_purge_subtitle">संदेश और अटैचमेंट आपके खाते से हटा दिए जाते हैं। प्रतियाँ 13 महीने तक बैकअप में रह सकती हैं।</string>
     <string name="delete_protected_folder_keep_note">इस फ़ोल्डर की मेल आपके खाते में बनी रहती है और सारी मेल में चली जाती है।</string>
     <string name="delete_protected_folder_acknowledge">मैं समझता हूं कि यह मेल वापस नहीं पाया जा सकता।</string>
     <string name="section_advanced">उन्नत</string>
@@ -2738,7 +2738,7 @@
     <string name="link_device_continue">जारी रखें</string>
     <string name="link_device_confirm_description">जांचें कि यह आपके सामने रखे डिवाइस से मेल खाता है।</string>
     <string name="link_device_unnamed">बिना नाम का डिवाइस</string>
-    <string name="link_device_confirm_warning">जोड़ने के बाद यह डिवाइस तब तक आपकी मेल पढ़ और भेज सकता है, जब तक आप इसे हटा नहीं देते।</string>
+    <string name="link_device_confirm_warning">लिंक करने पर इस डिवाइस को आपकी एन्क्रिप्शन कुंजियाँ मिलती हैं और हटाने तक यह आपका मेल पढ़ और भेज सकता है। अगर यह कोड किसी और ने दिया है, तो आगे न बढ़ें।</string>
     <string name="link_device_confirm_action">डिवाइस लिंक करें</string>
     <string name="link_device_success_title">डिवाइस लिंक हो गया</string>
     <string name="link_device_success_description">%1$s अब सेटअप पूरा करके आपका मेलबॉक्स खोल सकता है।</string>
@@ -3924,4 +3924,8 @@
     <string name="draft_password_protected">पासवर्ड से सुरक्षित</string>
     <string name="conversation_stack">स्टैक की गई बातचीत</string>
     <string name="conversation_stack_subtitle">मेल सूची में बातचीत को एक के पीछे एक रखे कार्ड के रूप में दिखाएँ</string>
+    <string name="reply_from_unknown_title">भेजने वाला पता जाँचें</string>
+    <string name="reply_from_unknown_message">Aster यह तय नहीं कर सकता कि यह संदेश आपके किस पते पर आया। आपका जवाब %1$s से जाएगा।</string>
+    <string name="not_spam_shares">इससे प्रेषक के पते और डोमेन के हैश के ज़रिए Aster को बताया जाता है कि प्रेषक स्पैम नहीं है।</string>
+    <string name="report_phishing_shares">इससे Aster को प्रेषक के बारे में बताया जाता है, जिसमें संदेश के लिंक के डोमेन भी हो सकते हैं।</string>
 </resources>

@@ -185,6 +185,11 @@ fun invite_sender_options(options: List<invite_sender_option>): List<invite_send
             (it.type != invite_sender_type.domain || it.is_catch_all || !it.address_hash.isNullOrEmpty())
     }
 
+fun invite_reply_choices(options: List<invite_sender_option>): List<String> =
+    (invite_sender_options(options) + options.filter {
+        it.type == invite_sender_type.ghost && it.is_enabled && !it.address_hash.isNullOrEmpty()
+    }).map { it.email }.distinctBy { normalize_address_ignoring_dots(it) }
+
 private fun find_invite_sender(options: List<invite_sender_option>, address: String): invite_sender_option? {
     val wanted = itip_js_trim(address)
     if (wanted.isEmpty()) return null
@@ -204,30 +209,58 @@ fun reply_identity(
     primary_display_name: String?,
     own_addresses: invite_own_addresses,
     catch_all_sending_enabled: Boolean,
+    routed_address: String? = null,
+    recipients: List<String?> = emptyList(),
+    chosen: String? = null,
 ): invite_reply_identity {
     val primary_name = primary_display_name?.let { itip_js_trim(it) }?.takeIf { it.isNotEmpty() }
-    val own = own_addresses.first_among(attendee_addresses, self_email)
-    val fallback = invite_reply_identity(
-        attendee_email = own ?: self_email,
-        reply_email = self_email,
-        display_name = primary_name,
+    val attendees = attendee_addresses.mapNotNull { it?.let(::itip_js_trim) }.filter { it.isNotEmpty() }
+    fun is_own(address: String): Boolean =
+        own_addresses.is_own(address, self_email) || same_sender_address(address, self_email) ||
+            options.any { same_sender_address(it.email, address) }
+    val own_attendee = attendees.firstOrNull(::is_own)
+
+    fun sending(address: String?): invite_reply_identity? {
+        val wanted = address?.let(::itip_js_trim).orEmpty()
+        if (wanted.isEmpty()) return null
+        val match = find_invite_sender(options, wanted) ?: find_ghost_sender(options, wanted)
+        val identity = when {
+            same_sender_address(wanted, self_email) || match?.type == invite_sender_type.primary ->
+                invite_reply_identity(self_email, self_email, primary_name, null, false)
+            match != null -> invite_reply_identity(
+                attendee_email = match.email,
+                reply_email = match.email,
+                display_name = match.display_name?.let { itip_js_trim(it) }?.takeIf { it.isNotEmpty() },
+                sender = invite_reply_sender(match.email, match.address_hash),
+                blocked = false,
+            )
+            catch_all_sending_enabled && own_addresses.is_catch_all(wanted) ->
+                invite_reply_identity(wanted, wanted, null, invite_reply_sender(wanted), false)
+            else -> return null
+        }
+        val listed = attendees.firstOrNull { same_sender_address(it, identity.reply_email) }
+        return identity.copy(attendee_email = listed ?: own_attendee ?: identity.reply_email)
+    }
+
+    val unresolved = invite_reply_identity(
+        attendee_email = own_attendee ?: self_email,
+        reply_email = "",
+        display_name = null,
         sender = null,
-        blocked = false,
+        blocked = true,
     )
-    if (own == null || same_sender_address(own, self_email)) return fallback
-    val match = find_invite_sender(options, own) ?: find_ghost_sender(options, own)
-    if (match?.type == invite_sender_type.primary) return fallback
-    if (match != null) {
-        return invite_reply_identity(
-            attendee_email = own,
-            reply_email = match.email,
-            display_name = match.display_name?.let { itip_js_trim(it) }?.takeIf { it.isNotEmpty() },
-            sender = invite_reply_sender(match.email, match.address_hash),
-            blocked = false,
-        )
+    sending(chosen)?.let { return it }
+    val routed = routed_address?.let(::itip_js_trim).orEmpty()
+    if (routed.isNotEmpty()) {
+        sending(routed)?.let { return it }
+        if (is_own(routed)) return unresolved
     }
-    if (catch_all_sending_enabled && own_addresses.is_catch_all(own)) {
-        return invite_reply_identity(own, own, null, invite_reply_sender(own), false)
-    }
-    return invite_reply_identity(own, own, null, null, true)
+    val candidates = (attendees + recipients.filterNotNull())
+        .mapNotNull(::sending)
+        .distinctBy { normalize_address_ignoring_dots(it.reply_email) }
+    if (candidates.size == 1) return candidates.first()
+    val has_other_identities = options.any { it.type != invite_sender_type.primary } ||
+        attendees.any(own_addresses::is_catch_all)
+    if (candidates.isEmpty() && !has_other_identities) return sending(self_email) ?: unresolved
+    return unresolved
 }

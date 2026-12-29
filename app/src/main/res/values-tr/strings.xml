@@ -926,7 +926,7 @@
     <string name="filters_description">Sunucu tarafı e-posta kuralları henüz hiçbir Aster istemcisinde mevcut değil. İlgili kontroller için Engellenen gönderenler, Otomatik yönlendirme ve Abonelikler kullanın.</string>
     <string name="external_accounts">Harici hesaplar</string>
     <string name="connect_external">Harici hesapları bağla</string>
-    <string name="external_description">Gmail, Outlook, Yahoo veya herhangi bir IMAP hesabını bağlayın. Aster postaları getirir, bu cihazda şifreler ve sunucularımızda yalnızca şifreli metin saklar.</string>
+    <string name="external_description">Gmail, Outlook, Yahoo veya herhangi bir IMAP hesabı bağlayın. Aster sunucuları postanızı almak için oturum açar ve hesap parolasını Aster’ın elindeki bir anahtarla şifreleyerek saklar.</string>
     <string name="ext_add_manual_imap">IMAP hesabı ekle</string>
     <string name="ext_imap_host">IMAP sunucusu</string>
     <string name="ext_imap_port">IMAP bağlantı noktası</string>
@@ -1572,9 +1572,9 @@
     <string name="onboarding_slide1_title">Aster\'a hoş geldiniz</string>
     <string name="onboarding_slide1_body">Sizi koruyan özel e-posta.</string>
     <string name="onboarding_slide2_title">Uçtan uca şifreli</string>
-    <string name="onboarding_slide2_body">Her mesaj cihazınızdan çıkmadan önce anahtarlarınızla şifrelenir. Aster bile postanızı okuyamaz.</string>
+    <string name="onboarding_slide2_body">Aster kullanıcıları arasındaki postalar cihazınızdan çıkmadan şifrelenir. Diğer sağlayıcılardan gelen postalar, depolama için şifrelenmeden önce Aster’a ulaşır.</string>
     <string name="onboarding_slide3_title">Sıfır takip</string>
-    <string name="onboarding_slide3_body">Yalnızca şifreli metin saklarız - asla düz metin, asla üst veri. Verileriniz her zaman size aittir.</string>
+    <string name="onboarding_slide3_body">Saklanan postalarınız yalnızca sizde olan anahtarlarla şifrelenir. Aster adres ve saat gibi teslimat bilgilerini görebilir. Yedekler en fazla 13 ay saklanır.</string>
     <string name="onboarding_slide4_title">Kimliğinizi koruyun</string>
     <string name="onboarding_slide4_body">Gerçek gelen kutunuza yönlendiren tek kullanımlık takma adlar oluşturun. Birini silmek diğerlerini etkilemez.</string>
     <string name="recovery_step_up_description">Güvenliğiniz için devam etmek üzere şifrenizi onaylayın.</string>
@@ -2033,7 +2033,7 @@
     <string name="delete_protected_folder_title">Korumalı klasörü sil</string>
     <string name="delete_protected_folder_message">\"%1$s\" klasörünü silmek için hesap parolanızı girin.</string>
     <string name="delete_protected_folder_purge">Bu klasördeki postayı sil</string>
-    <string name="delete_protected_folder_purge_subtitle">İletiler, ekler ve yedekleri her cihazda yok edilir.</string>
+    <string name="delete_protected_folder_purge_subtitle">İletiler ve ekler hesabınızdan silinir. Kopyalar yedeklerde en fazla 13 ay kalabilir.</string>
     <string name="delete_protected_folder_keep_note">Bu klasördeki posta hesabınızda kalır ve Tüm Posta bölümüne taşınır.</string>
     <string name="delete_protected_folder_acknowledge">Bu postanın geri getirilemeyeceğini anlıyorum.</string>
     <string name="section_advanced">Gelişmiş</string>
@@ -2637,7 +2637,7 @@
     <string name="lock_folder_now">Şimdi kilitle</string>
     <string name="lock_folder">Klasörü kilitle</string>
     <string name="remove_folder_lock">Kilidi kaldır</string>
-    <string name="lock_folder_message">\"%1$s\" için bir parola belirleyin. Bu klasörü açmak için gerekecek.</string>
+    <string name="lock_folder_message">\"%1$s\" için bir parola belirleyin. Bu klasörü açmak için gerekir. İçindeki postalar diğer postalarınızla aynı şifrelemeyi korur.</string>
     <string name="remove_folder_lock_message">Kilidi kaldırmak için \"%1$s\" parolasını girin.</string>
     <string name="failed_update_folder">Klasör güncellenemedi</string>
     <string name="folder_actions">Klasör işlemleri</string>
@@ -2800,7 +2800,7 @@
     <string name="link_device_continue">Devam</string>
     <string name="link_device_confirm_description">Bunun önünüzdeki cihazla eşleştiğini kontrol edin.</string>
     <string name="link_device_unnamed">Adsız cihaz</string>
-    <string name="link_device_confirm_warning">Bağladıktan sonra bu cihaz, siz kaldırana kadar postanızı okuyabilir ve gönderebilir.</string>
+    <string name="link_device_confirm_warning">Bağlamak bu cihaza şifreleme anahtarlarınızı verir; siz kaldırana kadar postanızı okuyup gönderebilir. Bu kodu size başkası verdiyse devam etmeyin.</string>
     <string name="link_device_confirm_action">Cihazı bağla</string>
     <string name="link_device_success_title">Cihaz bağlandı</string>
     <string name="link_device_success_description">%1$s artık kurulumu tamamlayıp posta kutunuzu açabilir.</string>
@@ -4032,4 +4032,8 @@
     <string name="draft_password_protected">Parola korumalı</string>
     <string name="conversation_stack">Yığılmış sohbetler</string>
     <string name="conversation_stack_subtitle">Posta listesinde sohbetleri üst üste kartlar olarak göster</string>
+    <string name="reply_from_unknown_title">Gönderen adresini kontrol edin</string>
+    <string name="reply_from_unknown_message">Aster bu iletinin hangi adresinize geldiğini belirleyemiyor. Yanıtınız %1$s adresini kullanır.</string>
+    <string name="not_spam_shares">Bu işlem, gönderenin adres ve alan adının karmasını kullanarak Aster’a gönderenin spam olmadığını bildirir.</string>
+    <string name="report_phishing_shares">Bu işlem Aster’a gönderen hakkında bilgi verir; iletideki bağlantıların alan adları da dahil olabilir.</string>
 </resources>

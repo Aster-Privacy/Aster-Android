@@ -366,6 +366,35 @@ class RatchetPlaintextCache @Inject constructor(
             .map { it.removePrefix(entry_prefix) }
     }
 
+    suspend fun remove(message_ids: Collection<String>) {
+        if (message_ids.isEmpty()) return
+        val gone = message_ids.toSet()
+        mutex.withLock {
+            synchronized(flag_lock) {
+                val editor = prefs.edit()
+                gone.forEach {
+                    editor.remove(key_for(it))
+                    editor.remove(opening_prefix + it)
+                    editor.remove(held_identity_prefix + it)
+                }
+                editor.putString(index_key, current_index().filter { it !in gone }.joinToString(index_separator))
+                listOf(
+                    unauthenticated to unauthenticated_key,
+                    unconfirmed to unconfirmed_key,
+                    downgraded to downgraded_key,
+                    held to held_key,
+                    floor_pending to floor_pending_key,
+                    undecided to undecided_key,
+                ).forEach { (flow, pref_key) ->
+                    val next = flow.value - gone
+                    editor.putString(pref_key, next.joinToString(index_separator))
+                    flow.value = next
+                }
+                editor.commit()
+            }
+        }
+    }
+
     fun clear() = synchronized(flag_lock) {
         prefs.edit().clear().commit()
         unauthenticated.value = emptySet()

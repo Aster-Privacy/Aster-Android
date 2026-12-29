@@ -306,13 +306,13 @@ class RecoveryViewModelTest {
 
     @Test
     fun `submit_new_password rejects mismatched passwords`() {
-        vm.submit_new_password("password12345!", "password12345?")
+        vm.submit_new_password("Password12345!", "Password12345?")
         assertEquals("Passwords do not match", vm.state.value.error)
     }
 
     @Test
     fun `submit_new_password without a recovery token reports an error instead of doing nothing`() {
-        vm.submit_new_password("password12345!", "password12345!")
+        vm.submit_new_password("Password12345!", "Password12345!")
 
         val state = vm.state.value
         assertEquals("recovery could not be completed", state.error)

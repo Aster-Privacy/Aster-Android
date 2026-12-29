@@ -156,6 +156,9 @@ internal fun safe_draft_file_name(index: Int, name: String): String {
     return "${index}_${cleaned.ifBlank { "attachment" }}"
 }
 
+internal fun draft_attachments_dir(cache_dir: java.io.File, draft_id: String): java.io.File =
+    java.io.File(cache_dir, "draft_attachments/${safe_draft_file_name(0, draft_id)}")
+
 internal fun materialize_draft_attachments(
     dir: java.io.File,
     attachments: List<ExternalAttachmentPayload>,

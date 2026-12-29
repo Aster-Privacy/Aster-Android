@@ -67,6 +67,16 @@ fun wipe_send_bodies(
     }
 }
 
+const val DRAFT_ATTACHMENT_MAX_AGE_MS = 60L * 60L * 1000L
+
+fun wipe_stale_draft_attachments(cache_dir: File, now_ms: Long = System.currentTimeMillis()): Int {
+    val entries = File(cache_dir, "draft_attachments").listFiles() ?: return 0
+    return entries.count { entry ->
+        now_ms - entry.lastModified() >= DRAFT_ATTACHMENT_MAX_AGE_MS &&
+            runCatching { entry.deleteRecursively() }.getOrDefault(false)
+    }
+}
+
 fun wipe_decrypted_caches(cache_dir: File): Int =
     DECRYPTED_CACHE_DIR_NAMES.sumOf { delete_children(File(cache_dir, it)) } +
         wipe_send_bodies(cache_dir, max_age_ms = 0L, now_ms = Long.MAX_VALUE)

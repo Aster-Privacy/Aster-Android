@@ -44,17 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
-import coil.request.ImageRequest
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Plus
 import compose.icons.tablericons.World
@@ -68,8 +63,6 @@ import org.astermail.android.design.components.AsterActionRow
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterTextField
-import org.astermail.android.ui.mail.get_favicon_url
-import org.astermail.android.ui.mail.get_root_domain
 
 internal fun website_host(url: String): String {
     val without_scheme = url.substringAfter("://", url)
@@ -82,40 +75,12 @@ internal fun website_display_label(url: String): String {
 }
 
 @Composable
-private fun website_favicon(url: String, size: androidx.compose.ui.unit.Dp) {
-    val colors = AsterMaterial.colors
-    val root_domain = remember(url) {
-        val host = website_host(url)
-
-        if (host.isBlank()) "" else get_root_domain(host)
-    }
-    var failed by remember(root_domain) { mutableStateOf(root_domain.isBlank()) }
-
-    if (failed) {
-        Icon(
-            imageVector = TablerIcons.World,
-            contentDescription = null,
-            tint = colors.text_muted,
-            modifier = Modifier.size(size),
-        )
-        return
-    }
-
-    val context = LocalContext.current
-    val favicon_request = remember(context, root_domain) {
-        ImageRequest.Builder(context)
-            .data(get_favicon_url(root_domain))
-            .diskCacheKey(org.astermail.android.ui.mail.sender_logo_disk_key(root_domain))
-            .crossfade(true)
-            .build()
-    }
-
-    AsyncImage(
-        model = favicon_request,
+private fun website_icon(size: androidx.compose.ui.unit.Dp) {
+    Icon(
+        imageVector = TablerIcons.World,
         contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.size(size).clip(RoundedCornerShape(3.dp)),
-        onState = { state -> if (state is AsyncImagePainter.State.Error) failed = true },
+        tint = AsterMaterial.colors.text_muted,
+        modifier = Modifier.size(size),
     )
 }
 
@@ -152,7 +117,7 @@ internal fun alias_websites_field(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    website_favicon(url, 14.dp)
+                    website_icon(14.dp)
                     Text(
                         text = website_display_label(url),
                         color = colors.text_primary,

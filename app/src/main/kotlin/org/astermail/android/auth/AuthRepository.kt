@@ -2645,6 +2645,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
         runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }
         runCatching { wipe_decrypted_caches(context.cacheDir) }
+        runCatching { org.astermail.android.mail.extraction.clear_receipt_review(context) }
         runCatching { org.astermail.android.billing.AttachmentLimits.reset() }
         runCatching { org.astermail.android.billing.AvailablePlansCache.reset() }
         runCatching { org.astermail.android.billing.PlanLimitsCache.reset() }
@@ -3551,6 +3552,7 @@ class AuthRepository @Inject constructor(
                 runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }
                 runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, current_id) }
                 runCatching { wipe_decrypted_caches(context.cacheDir) }
+                runCatching { org.astermail.android.mail.extraction.clear_receipt_review(context) }
                 runCatching { theme_store.clear() }
                 runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
                 runCatching { offer_preferences_store.reset() }

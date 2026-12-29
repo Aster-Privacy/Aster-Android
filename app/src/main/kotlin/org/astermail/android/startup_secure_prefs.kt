@@ -52,6 +52,7 @@ internal object startup_secure_prefs {
         "aster_recent_emoji_v1",
         "aster_unsubscribed_sender_keys",
         "aster_outbox_file_key",
+        org.astermail.android.mail.extraction.receipt_review_secure_prefs_name,
         org.astermail.android.storage.FamilyInviteStore.prefs_name,
     )
 

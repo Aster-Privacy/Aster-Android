@@ -99,6 +99,8 @@ object compose_seed_store {
         names.putAll(fresh.alias_display_names)
         val ids = cached.alias_ids.toMutableMap()
         ids.putAll(fresh.alias_ids)
+        val tokens = cached.routing_tokens.toMutableMap()
+        tokens.putAll(fresh.routing_tokens)
         return fresh.copy(
             display_name = fresh.display_name.ifBlank { cached.display_name },
             alias_options = options.toList(),
@@ -106,6 +108,7 @@ object compose_seed_store {
             alias_display_names = names.toMap(),
             ghost_addresses = ghosts.toList(),
             alias_ids = ids.toMap(),
+            routing_tokens = tokens.toMap(),
         )
     }
 
@@ -136,6 +139,8 @@ object compose_seed_store {
         snapshot.alias_display_names.forEach { (address, name) -> names.put(address, name) }
         val ids = JSONObject()
         snapshot.alias_ids.forEach { (address, id) -> ids.put(address, id) }
+        val tokens = JSONObject()
+        snapshot.routing_tokens.forEach { (token, address) -> tokens.put(token, address) }
         return JSONObject()
             .put("user_email", snapshot.user_email)
             .put("display_name", snapshot.display_name)
@@ -144,6 +149,7 @@ object compose_seed_store {
             .put("ghost_addresses", JSONArray(snapshot.ghost_addresses))
             .put("alias_display_names", names)
             .put("alias_ids", ids)
+            .put("routing_tokens", tokens)
             .put("default_sender_set", snapshot.default_sender_set)
             .put("display_sender_email", snapshot.display_sender_email)
             .put("sending_disabled_keys", JSONArray(snapshot.sending_disabled_keys.toList()))
@@ -160,6 +166,7 @@ object compose_seed_store {
             alias_display_names = string_map(root.optJSONObject("alias_display_names")),
             ghost_addresses = string_list(root.optJSONArray("ghost_addresses")),
             alias_ids = string_map(root.optJSONObject("alias_ids")),
+            routing_tokens = string_map(root.optJSONObject("routing_tokens")),
             default_sender_set = if (root.has("default_sender_set")) {
                 root.optBoolean("default_sender_set", true)
             } else {
@@ -211,6 +218,7 @@ fun thread_snapshot_from(state: ThreadUiState): compose_thread_snapshot {
                 timestamp = message.timestamp,
                 raw_headers = message.raw_headers,
                 delivered_to = extract_delivered_to(message.raw_headers),
+                routing_token = message.raw_item.routing_token?.takeIf { message.raw_item.item_type == "received" },
                 is_sent = message.raw_item.item_type == "sent",
                 pgp_encrypted = message.pgp_encrypted,
             )
@@ -261,11 +269,20 @@ fun identity_snapshot_from(
         alias_display_names = names.toMap(),
         ghost_addresses = state.ghost_aliases.map { it.address }.filter { it.isNotBlank() },
         alias_ids = alias_id_map(state),
+        routing_tokens = own_routing_tokens(state),
         default_sender_set = !state.default_sender_id.isNullOrBlank(),
         display_sender_email = compose_display_sender_email(state, user_email, options.toList()).orEmpty(),
         sending_disabled_keys = compose_sending_disabled_keys(state, user_email),
     )
 }
+
+fun own_routing_tokens(state: SettingsUiState): Map<String, String> =
+    reaction_routing_token_map(
+        aliases = state.aliases,
+        custom_domain_addresses = state.custom_domain_addresses,
+        ghost_aliases = state.ghost_aliases,
+        include_unsendable = true,
+    )
 
 fun compose_sending_disabled_keys(state: SettingsUiState, user_email: String): Set<String> =
     sending_disabled_addresses(

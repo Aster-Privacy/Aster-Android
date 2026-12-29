@@ -95,4 +95,13 @@ class MessageTrustTest {
         assertEquals(emptyList<String>(), phishing_report_hosts(null))
         assertEquals(emptyList<String>(), phishing_report_hosts(""))
     }
+
+    @Test
+    fun `a milder header listed first does not hide a phishing verdict`() {
+        val trust = parse_message_trust(
+            listOf("X-Aster-Trust" to "verdict=suspicious", "X-Aster-Trust" to "verdict=phishing; score=90"),
+        )
+        assertEquals(TrustVerdict.phishing, trust?.verdict)
+        assertEquals(90, trust?.score)
+    }
 }

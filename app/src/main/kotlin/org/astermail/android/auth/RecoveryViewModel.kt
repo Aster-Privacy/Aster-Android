@@ -403,6 +403,10 @@ class RecoveryViewModel @Inject constructor(
             _state.value = _state.value.copy(error = ctx.getString(R.string.error_password_min_length))
             return
         }
+        if (!meets_password_rules(password)) {
+            _state.value = _state.value.copy(error = ctx.getString(R.string.onboarding_password_subtitle))
+            return
+        }
         if (password != confirm) {
             _state.value = _state.value.copy(error = ctx.getString(R.string.error_passwords_no_match))
             return

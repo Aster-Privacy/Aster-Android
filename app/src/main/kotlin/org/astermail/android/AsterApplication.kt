@@ -321,6 +321,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             runCatching { report_previous_exits() }
             runCatching { org.astermail.android.util.purge_sensitive_export_files(this) }
             runCatching { org.astermail.android.auth.wipe_send_bodies(cacheDir) }
+            runCatching { org.astermail.android.auth.wipe_stale_draft_attachments(cacheDir) }
             runCatching { org.astermail.android.share.clear_opened_attachments(cacheDir) }
             runCatching { org.astermail.android.auth.remove_email_image_disk_cache(cacheDir) }
             runCatching { java.io.File(cacheDir, "image_cache").deleteRecursively() }
@@ -565,7 +566,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             val host = request.url.host
             val should_auth = api_host.isNotEmpty() &&
                 (host == api_host || host.endsWith(".$api_host"))
-            if (!should_auth) return@Interceptor chain.proceed(request)
+            if (!should_auth || is_logo_request(request.url.encodedPath)) return@Interceptor chain.proceed(request)
             val token = token_store.get().access_token ?: return@Interceptor chain.proceed(request)
             val authed = request.newBuilder()
                 .header("Authorization", "Bearer $token")
@@ -574,3 +575,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             chain.proceed(authed) as Response
         }
 }
+
+private val logo_path = Regex("/api/images/v\\d+/favicon/.*")
+
+internal fun is_logo_request(encoded_path: String): Boolean = logo_path.matches(encoded_path)

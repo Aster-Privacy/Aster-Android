@@ -287,6 +287,7 @@ data class ThreadMessage(
     val signed_sender_name: String? = null,
     val own_sealed: Boolean = false,
     val body_plain_fallback: String? = null,
+    val routing_token: String? = null,
 )
 
 val ThreadMessage.is_own_copy: Boolean
@@ -681,6 +682,7 @@ internal fun thread_message_from_parts(
         is_trashed = msg.is_trashed,
         e2e_verified = msg.e2e_verified,
         own_sealed = msg.own_sealed,
+        routing_token = msg.raw_item.routing_token?.takeIf { (msg.raw_item.item_type ?: "received") == "received" },
         attachments = optimistic_message_attachments(msg),
     )
 }

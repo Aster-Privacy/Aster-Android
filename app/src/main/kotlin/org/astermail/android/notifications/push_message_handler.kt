@@ -47,6 +47,15 @@ internal fun sanitize_alert_field(raw: String): String {
     }
 }
 
+internal fun push_forwarding_auth(payload: JSONObject): org.astermail.android.ui.mail.ForwardingAuthResults? {
+    val auth = org.astermail.android.ui.mail.ForwardingAuthResults(
+        dkim_result = payload.optString("dkim_result", "").ifBlank { null },
+        dmarc_result = payload.optString("dmarc_result", "").ifBlank { null },
+        sender_aligned = if (payload.has("sender_aligned")) payload.optBoolean("sender_aligned", false) else null,
+    )
+    return auth.takeIf { it.dkim_result != null || it.dmarc_result != null || it.sender_aligned != null }
+}
+
 internal fun push_received_at(payload: JSONObject): String? =
     payload.optString("created_at", "").trim().takeIf { it.isNotEmpty() }
 
@@ -304,10 +313,13 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
     if (!MailPollingWorker.is_envelope_notifiable_by_type(context, envelope)) {
         return PushResult.Ignore
     }
-    val forwarding = org.astermail.android.ui.mail.resolve_forwarding_display(
-        envelope.from_email,
-        envelope.raw_headers,
-    )
+    val forwarding = push_forwarding_auth(obj)?.let { auth ->
+        org.astermail.android.ui.mail.resolve_forwarding_display(
+            envelope.from_email,
+            envelope.raw_headers,
+            auth,
+        )
+    }
     val shown_email = forwarding?.display_sender_email ?: envelope.from_email
     runCatching {
         runBlocking {

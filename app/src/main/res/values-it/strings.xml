@@ -926,7 +926,7 @@
     <string name="filters_description">Le regole di posta lato server non sono ancora disponibili su nessun client Aster. Usa Mittenti bloccati, Inoltro automatico e Iscrizioni per controlli correlati.</string>
     <string name="external_accounts">Account esterni</string>
     <string name="connect_external">Collega account esterni</string>
-    <string name="external_description">Collega Gmail, Outlook, Yahoo o qualsiasi account IMAP. Aster recupera le email, le crittografa su questo dispositivo e memorizza solo testo cifrato sui nostri server.</string>
+    <string name="external_description">Collega Gmail, Outlook, Yahoo o qualsiasi account IMAP. I server di Aster accedono per recuperare la posta e conservano la password dell’account cifrata con una chiave in possesso di Aster.</string>
     <string name="ext_add_manual_imap">Aggiungi account IMAP</string>
     <string name="ext_imap_host">Host IMAP</string>
     <string name="ext_imap_port">Porta IMAP</string>
@@ -1576,9 +1576,9 @@
     <string name="onboarding_slide1_title">Ti diamo il benvenuto in Aster</string>
     <string name="onboarding_slide1_body">Email privata che ti protegge.</string>
     <string name="onboarding_slide2_title">Crittografia end-to-end</string>
-    <string name="onboarding_slide2_body">Ogni messaggio viene crittografato con le tue chiavi prima di lasciare il dispositivo. Nemmeno Aster può leggere la tua posta.</string>
+    <string name="onboarding_slide2_body">La posta tra utenti Aster viene cifrata sul tuo dispositivo prima di partire. La posta di altri provider arriva ad Aster prima di essere cifrata per l’archiviazione.</string>
     <string name="onboarding_slide3_title">Zero tracciamento</string>
-    <string name="onboarding_slide3_body">Conserviamo solo testo cifrato - mai testo in chiaro, mai metadati. I tuoi dati sono sempre tuoi.</string>
+    <string name="onboarding_slide3_body">La posta archiviata è cifrata con chiavi che hai solo tu. Aster può vedere dati di consegna come indirizzi e orari. I backup vengono conservati fino a 13 mesi.</string>
     <string name="onboarding_slide4_title">Proteggi la tua identità</string>
     <string name="onboarding_slide4_body">Crea alias usa e getta che inoltrano alla tua casella reale. Eliminane uno senza toccare gli altri.</string>
     <string name="recovery_step_up_description">Per la tua sicurezza, conferma la password per continuare.</string>
@@ -2037,7 +2037,7 @@
     <string name="delete_protected_folder_title">Elimina cartella protetta</string>
     <string name="delete_protected_folder_message">Per eliminare \"%1$s\", inserisci la password del tuo account.</string>
     <string name="delete_protected_folder_purge">Elimina la posta in questa cartella</string>
-    <string name="delete_protected_folder_purge_subtitle">I messaggi, gli allegati e le loro copie di backup vengono distrutti su tutti i dispositivi.</string>
+    <string name="delete_protected_folder_purge_subtitle">Messaggi e allegati vengono eliminati dal tuo account. Delle copie possono restare nei backup fino a 13 mesi.</string>
     <string name="delete_protected_folder_keep_note">La posta in questa cartella resta nel tuo account e passa in Tutta la posta.</string>
     <string name="delete_protected_folder_acknowledge">Capisco che questa posta non può essere recuperata.</string>
     <string name="section_advanced">Avanzate</string>
@@ -2652,7 +2652,7 @@
     <string name="lock_folder_now">Blocca ora</string>
     <string name="lock_folder">Blocca cartella</string>
     <string name="remove_folder_lock">Rimuovi blocco</string>
-    <string name="lock_folder_message">Imposta una password per \"%1$s\". Ti servirà per aprire questa cartella.</string>
+    <string name="lock_folder_message">Imposta una password per \"%1$s\". Ti servirà per aprire questa cartella. La sua posta mantiene la stessa cifratura del resto della tua posta.</string>
     <string name="remove_folder_lock_message">Inserisci la password di \"%1$s\" per rimuovere il blocco.</string>
     <string name="failed_update_folder">Impossibile aggiornare la cartella</string>
     <string name="folder_actions">Azioni cartella</string>
@@ -2817,7 +2817,7 @@
     <string name="link_device_continue">Continua</string>
     <string name="link_device_confirm_description">Controlla che corrisponda al dispositivo che hai davanti.</string>
     <string name="link_device_unnamed">Dispositivo senza nome</string>
-    <string name="link_device_confirm_warning">Dopo il collegamento, questo dispositivo può leggere e inviare la tua posta finché non lo rimuovi.</string>
+    <string name="link_device_confirm_warning">Il collegamento consegna a questo dispositivo le tue chiavi di cifratura: potrà leggere e inviare la tua posta finché non lo rimuovi. Se qualcun altro ti ha dato questo codice, non continuare.</string>
     <string name="link_device_confirm_action">Collega dispositivo</string>
     <string name="link_device_success_title">Dispositivo collegato</string>
     <string name="link_device_success_description">%1$s può ora completare la configurazione e aprire la tua casella.</string>
@@ -4058,4 +4058,8 @@
     <string name="draft_password_protected">Protetto da password</string>
     <string name="conversation_stack">Conversazioni impilate</string>
     <string name="conversation_stack_subtitle">Mostra le conversazioni come schede impilate nell’elenco dei messaggi</string>
+    <string name="reply_from_unknown_title">Controlla l’indirizzo mittente</string>
+    <string name="reply_from_unknown_message">Aster non riesce a stabilire quale dei tuoi indirizzi ha ricevuto questo messaggio. La risposta usa %1$s.</string>
+    <string name="not_spam_shares">Questa azione comunica ad Aster che il mittente non è spam, usando un hash del suo indirizzo e dominio.</string>
+    <string name="report_phishing_shares">Questa azione informa Aster sul mittente e può includere i domini dei link nel messaggio.</string>
 </resources>
