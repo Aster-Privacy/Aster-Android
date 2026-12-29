@@ -86,7 +86,7 @@ class MessageEscrow @Inject constructor(
         if (dedupe_key.isBlank() || plaintext.isEmpty()) return
         background.launch(owner ?: EmptyCoroutineContext) {
             runCatching {
-                val result = store_bound(
+                store_bound(
                     dedupe_key,
                     plaintext,
                     sender,
@@ -95,8 +95,6 @@ class MessageEscrow @Inject constructor(
                     flagged,
                     account_bound,
                 )
-                val stripper = lane_stripper
-                if (result.durable && !item_id.isNullOrBlank() && stripper != null) stripper.strip(item_id)
             }
         }
     }
