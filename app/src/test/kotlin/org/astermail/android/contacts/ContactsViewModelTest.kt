@@ -75,6 +75,31 @@ class ContactsViewModelTest {
         Dispatchers.resetMain()
     }
 
+    @Test
+    fun a_second_favorite_change_starts_from_the_saved_version() = runTest(dispatcher) {
+        val opened = fake_contact().copy(raw_json = "{\"is_favorite\":false}")
+        val saved = opened.copy(is_favorite = true, raw_json = "{\"is_favorite\":true}")
+        val sent = java.util.Collections.synchronizedList(mutableListOf<Contact>())
+        coEvery { repository.fetch_contacts() } returns Result.success(listOf(opened))
+        coEvery { repository.cached_contacts_snapshot() } returns listOf(saved)
+        coEvery { repository.update_contact(any(), any()) } answers {
+            sent.add(secondArg())
+            Result.success(Unit)
+        }
+        vm.load_contacts()
+        advanceUntilIdle()
+
+        vm.toggle_selection("c_1")
+        vm.set_selection_favorite()
+        advanceUntilIdle()
+        vm.toggle_selection("c_1")
+        vm.set_selection_favorite()
+        advanceUntilIdle()
+
+        assertEquals(listOf(opened.raw_json, saved.raw_json), sent.map { it.raw_json })
+        assertEquals(listOf(true, false), sent.map { it.is_favorite })
+    }
+
     private fun fake_contact(
         id: String = "c_1",
         name: String = "Alice Smith",
