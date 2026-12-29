@@ -331,11 +331,11 @@ class HeldFieldMixedRowTest {
     }
 
     @Test
-    fun the_legacy_sweep_retires_when_a_held_note_token_rests_on_a_prior_key_it_does_not_sweep() {
+    fun the_legacy_sweep_keeps_the_key_while_a_held_note_token_rests_on_a_prior_key_it_does_not_sweep() {
         val outcome = legacy_sweep(note_server(note_row(old_key)), profile_notes_step, key(50))
 
-        assertTrue(outcome.retired)
-        assertEquals(ResealRunStatus.DONE, outcome.result.status)
+        assertFalse(outcome.retired)
+        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, outcome.result.reason)
         assertEquals(0, outcome.result.held_stale)
     }
 
@@ -613,13 +613,13 @@ class HeldFieldMixedRowTest {
     }
 
     @Test
-    fun a_row_no_known_key_opens_does_not_block_legacy_key_retirement() {
+    fun a_row_no_known_key_opens_blocks_legacy_key_retirement() {
         val legacy_key = key(50)
         val alias = alias_row(key(90), key(90), emptyMap())
         val outcome = legacy_sweep(alias_server(alias), aliases_step, legacy_key)
 
-        assertTrue(outcome.retired)
-        assertEquals(ResealRunStatus.DONE, outcome.result.status)
+        assertFalse(outcome.retired)
+        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, outcome.result.reason)
         assertEquals(1, outcome.result.counts.unreadable)
     }
 

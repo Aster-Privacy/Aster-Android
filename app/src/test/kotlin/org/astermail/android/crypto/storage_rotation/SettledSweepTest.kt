@@ -33,6 +33,8 @@ import org.junit.Test
 
 class SettledSweepTest {
 
+    private val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+
     private val data_key = ByteArray(32) { 7 }
     private val legacy_key = ByteArray(32) { (it + 40).toByte() }
     private val unknown_key = ByteArray(32) { (it + 90).toByte() }
@@ -109,12 +111,12 @@ class SettledSweepTest {
     }
 
     @Test
-    fun an_unreadable_row_keeps_the_old_key_until_the_waiting_period_ends() = runBlocking {
+    fun an_unreadable_row_keeps_the_old_key() = runBlocking {
         val server = RatchetRowServer(ratchet_sync_row(unknown_key))
         val settled = MemoryProgressStore()
         sweep(server, settled)
 
-        now += BLOCKED_SWEEP_WAIT_MS - 1
+        now += WEEK_MS - 1
         assertEquals(LEGACY_KEY_ROWS_UNSETTLED, sweep(server, settled).reason)
 
         assertEquals(0, retired)
@@ -122,11 +124,11 @@ class SettledSweepTest {
     }
 
     @Test
-    fun the_waiting_period_starts_over_while_the_old_key_still_opens_a_row() = runBlocking {
+    fun a_row_that_stops_opening_keeps_the_old_key() = runBlocking {
         val settled = MemoryProgressStore()
         sweep(RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true), settled)
 
-        now += BLOCKED_SWEEP_WAIT_MS
+        now += WEEK_MS
         sweep(RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true), settled)
         now += BLOCKED_SWEEP_RETRY_MS
         val later = sweep(RatchetRowServer(ratchet_sync_row(unknown_key)), settled)
@@ -137,21 +139,18 @@ class SettledSweepTest {
     }
 
     @Test
-    fun an_unreadable_row_sets_the_old_key_aside_and_retires_it_after_the_waiting_period() = runBlocking {
+    fun an_unreadable_row_keeps_the_old_key_however_long_it_stays() = runBlocking {
         val server = RatchetRowServer(ratchet_sync_row(unknown_key))
         val settled = MemoryProgressStore()
         sweep(server, settled)
 
-        now += BLOCKED_SWEEP_WAIT_MS
+        now += WEEK_MS * 8
         val last = sweep(server, settled)
 
-        assertEquals(ResealRunStatus.DONE, last.status)
-        assertEquals(null, last.reason)
-        assertEquals(listOf(encode_b64(legacy_key)), set_aside_keys)
-        assertEquals(1, retired)
-        assertEquals(ratchet_test_state(), open_ratchet_sync_row(server.row, unknown_key))
-        assertNotNull(settled.snapshot())
-        assertEquals(null, blocked_record.snapshot())
+        assertEquals(LEGACY_KEY_ROWS_UNSETTLED, last.reason)
+        assertTrue(set_aside_keys.isEmpty())
+        assertEquals(0, retired)
+        assertEquals(null, settled.snapshot())
     }
 
     @Test
@@ -160,7 +159,7 @@ class SettledSweepTest {
         val settled = MemoryProgressStore()
         sweep(server, settled)
 
-        now += BLOCKED_SWEEP_WAIT_MS * 4
+        now += WEEK_MS * 4
         val last = sweep(server, settled)
 
         assertEquals(LEGACY_KEY_ROWS_UNSETTLED, last.reason)
@@ -175,13 +174,11 @@ class SettledSweepTest {
     }
 
     @Test
-    fun the_old_key_is_not_retired_when_it_cannot_be_set_aside() = runBlocking {
-        val server = RatchetRowServer(ratchet_sync_row(unknown_key))
+    fun the_old_key_is_not_retired_when_it_cannot_be_kept() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
         val settled = MemoryProgressStore()
-        sweep(server, settled)
         set_aside_works = false
 
-        now += BLOCKED_SWEEP_WAIT_MS
         val last = sweep(server, settled)
 
         assertEquals(LEGACY_KEY_RETIRE_PENDING, last.reason)
@@ -190,16 +187,33 @@ class SettledSweepTest {
     }
 
     @Test
-    fun a_newly_found_key_does_not_restart_the_waiting_period() = runBlocking {
-        val other_key = ByteArray(32) { (it + 120).toByte() }
-        val server = RatchetRowServer(ratchet_sync_row(unknown_key))
-        val settled = MemoryProgressStore()
-        sweep(server, settled)
+    fun a_retired_key_is_kept_in_the_vault_first() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
 
-        now += BLOCKED_SWEEP_WAIT_MS
-        sweep(server, settled, extra_old_keys = listOf(other_key))
+        sweep(server, MemoryProgressStore())
 
+        assertEquals(listOf(encode_b64(legacy_key)), set_aside_keys)
         assertEquals(1, retired)
+    }
+
+    @Test
+    fun an_unreadable_row_of_another_step_blocks_the_sweep() = runBlocking {
+        val server = RatchetRowServer(ratchet_sync_row(legacy_key))
+        val settled = MemoryProgressStore()
+        val unreadable_step = object : ResealStep {
+            override val name: String = "other_rows"
+            override suspend fun run(ctx: ResealContext): StepResult {
+                ctx.counts.unreadable += 1
+                return StepResult.DONE
+            }
+        }
+
+        val result = sweep(server, settled, steps = listOf(unreadable_step, ratchet_states_step))
+
+        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, result.reason)
+        assertEquals(null, settled.snapshot())
+        assertTrue(set_aside_keys.isEmpty())
+        assertEquals(0, retired)
     }
 
     @Test
@@ -336,6 +350,22 @@ class SettledSweepTest {
         StorageKeyPendingNotice.reset()
         StorageKeyPendingNotice.observe_sweep(unsettled)
         assertTrue(StorageKeyPendingNotice.saved_chats_pending.value)
+        StorageKeyPendingNotice.reset()
+    }
+
+    @Test
+    fun the_saved_chats_notice_is_shown_once_for_each_key_set() {
+        val shown = MemoryProgressStore()
+        val unsettled = ResealRunResult(ResealRunStatus.DONE, StepCounts(), LEGACY_KEY_ROWS_UNSETTLED)
+        fun raised(key_set: String): Boolean {
+            StorageKeyPendingNotice.reset()
+            StorageKeyPendingNotice.observe_sweep(unsettled, "user", key_set, shown)
+            return StorageKeyPendingNotice.saved_chats_pending.value
+        }
+
+        assertTrue(raised("first"))
+        assertTrue(!raised("first"))
+        assertTrue(raised("second"))
         StorageKeyPendingNotice.reset()
     }
 }

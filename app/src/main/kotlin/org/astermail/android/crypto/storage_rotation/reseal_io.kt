@@ -106,6 +106,7 @@ class StepCounts {
     var resealed = 0
     var current = 0
     var unreadable = 0
+    var unreadable_ratchet = 0
     var conflicts = 0
     var rejected = 0
     var rejected_ratchet = 0

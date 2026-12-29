@@ -461,7 +461,7 @@ class PublicConstantVerifyTest {
             constant_materials = { listOf(" Undefined ") },
         )
 
-        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, result.reason)
         assertTrue(server.deleted.isEmpty())
         assertEquals(original, server.rows["variant"])
         assertEquals("legacy copy", opens_under_new_escrow(server, "legacy"))
