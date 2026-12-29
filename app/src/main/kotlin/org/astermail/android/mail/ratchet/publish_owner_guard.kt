@@ -65,6 +65,22 @@ class PublishOwnerSource(
         token_store?.let { runCatching { session_token_owner(it.refresh_token, it.access_token) }.getOrNull() }
 
     fun current(): String? = current_publish_owner(vault_owner(), token_owner())
+
+    fun state_mark(): String? = runCatching {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        listOf(
+            session_key_store.account_session_epoch().toString().toByteArray(),
+            session_key_store.get_ratchet_identity_public_b64().orEmpty().toByteArray(),
+            session_key_store.get_data_kek() ?: ByteArray(0),
+            session_key_store.get_passphrase() ?: ByteArray(0),
+            session_key_store.get_account_keks().orEmpty().joinToString(",").toByteArray(),
+        ).forEach {
+            digest.update(it.size.toString().toByteArray())
+            digest.update(0)
+            digest.update(it)
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
 }
 
 class PublishOwner(
@@ -106,18 +122,22 @@ class OwnerBoundRatchetApi(
         purpose: String,
         send: suspend () -> Boolean,
         send_proved: suspend (ReauthProofRequest) -> Boolean,
-    ): Boolean =
-        try {
-            send()
+    ): Boolean {
+        val asked_for = fallback?.vault_owner()?.takeIf { it.isNotBlank() }
+        val mark = fallback?.state_mark()
+        fun settle(sent: Boolean): Boolean {
+            if (sent) account_proof_prompts.drop(asked_for, purpose)
+            return sent
+        }
+        return try {
+            settle(send())
         } catch (refused: Throwable) {
             if (reauth_demand_of(refused) != ReauthDemand.password) throw refused
             val owner = currentCoroutineContext()[PublishOwner]
-            val asked_for = fallback?.vault_owner()?.takeIf { it.isNotBlank() }
-            val prompted: suspend (ReauthProofRequest) -> Unit = { proof ->
-                if (asked_for != null && !same_account(asked_for, fallback?.current())) {
-                    throw PublishOwnerChangedException()
-                }
-                if (owner != null && !owner.holds()) throw PublishOwnerChangedException()
+            val prompted: suspend (ReauthProofRequest) -> Unit = prompted@{ proof ->
+                if (asked_for != null && !same_account(asked_for, fallback?.current())) return@prompted
+                if (owner != null && !owner.holds()) return@prompted
+                if (fallback?.state_mark() != mark) return@prompted
                 guard()
                 check(send_proved(proof))
             }
@@ -128,7 +148,7 @@ class OwnerBoundRatchetApi(
             }
             guard()
             try {
-                send_proved(ReauthProofRequest(hash))
+                settle(send_proved(ReauthProofRequest(hash)))
             } catch (rejected: Throwable) {
                 if (reauth_demand_of(rejected) != null || guard_step_up_rejection(rejected) != null) {
                     ask_password(asked_for, purpose, prompted)
@@ -136,6 +156,7 @@ class OwnerBoundRatchetApi(
                 throw rejected
             }
         }
+    }
 
     override suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean {
         guard()
@@ -177,7 +198,15 @@ class OwnerBoundRatchetApi(
 
     override suspend fun upload_ec_prekeys(request: UploadEcPrekeysRequest): Boolean {
         guard()
-        return delegate.upload_ec_prekeys(request)
+        val sent = delegate.upload_ec_prekeys(request)
+        if (sent) {
+            val asked_for = fallback?.vault_owner()?.takeIf { it.isNotBlank() }
+            request.prekeys.forEach {
+                account_proof_prompts.drop(asked_for, "ec_prekey_${it.key_id}")
+                account_proof_prompts.drop(asked_for, "ec_prekey_secret_${it.key_id}")
+            }
+        }
+        return sent
     }
 
     override suspend fun put_ec_prekey_secret(key_id: Int, request: ResealEcPrekeySecretRequest): Boolean {

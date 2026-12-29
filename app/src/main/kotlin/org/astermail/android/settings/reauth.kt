@@ -103,6 +103,8 @@ suspend fun <T> run_with_reauth(
     }
 }
 
+class AccountProofSignInNeeded : IllegalStateException("sign in again")
+
 sealed interface Reauthorized<out T> {
     data class Done<T>(val value: T) : Reauthorized<T>
     data class Retry(val prompt: ReauthPrompt) : Reauthorized<Nothing>
@@ -131,6 +133,8 @@ private fun reauth_retry_prompt(
         needs_code = prompt.needs_code || rejection.step_up_field == guard_step_up_field.code,
         error = rejection.text(context),
     )
+    t is AccountProofSignInNeeded ->
+        prompt.copy(busy = false, error = context.getString(R.string.session_unavailable_sign_in_again))
     else -> prompt.copy(
         busy = false,
         error = org.astermail.android.localized_api_error(

@@ -59,6 +59,10 @@ object account_proof_prompts {
         waiting.update { queue -> queue.filterNot { it.account == account && it.purpose == purpose } + next }
     }
 
+    fun drop(account: String?, purpose: String) {
+        waiting.update { queue -> queue.filterNot { it.account == account && it.purpose == purpose } }
+    }
+
     suspend fun serve(account: String?, proof: ReauthProofRequest) {
         while (true) {
             val next = waiting.value.firstOrNull { it.account == account } ?: return

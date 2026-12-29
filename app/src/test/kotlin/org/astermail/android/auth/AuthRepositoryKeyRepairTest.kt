@@ -38,6 +38,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -586,9 +589,41 @@ class AuthRepositoryKeyRepairTest {
         store.put_passphrase("a different passphrase".toByteArray(Charsets.UTF_8))
         store.put(ByteArray(32) { 9 })
 
-        answer_prompt(proof)
+        val answered = runCatching { runBlocking { prompts().serve(user_id, proof) } }
 
+        assertTrue(answered.exceptionOrNull() is ApiError.InvalidCredentials)
+        assertEquals(1, prompts().pending.value.size)
         assertEquals(2, sent.size)
+        prompts().clear()
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun a_wrong_password_keeps_the_prompt_and_the_right_one_publishes_once() {
+        store.put_password_salt(ByteArray(32) { 3 })
+        val (repository, _) = publish_waiting_for_a_code()
+        kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.test.UnconfinedTestDispatcher())
+        try {
+            val context = mockk<android.content.Context> { every { getString(any()) } returns "message" }
+            val model = org.astermail.android.settings.AccountProofViewModel(context, repository, mockk(relaxed = true))
+            fun answer(password: String) {
+                model.confirm(password, "123456") { "" }
+                runBlocking { kotlinx.coroutines.withTimeout(30_000L) { model.prompt.first { !it.busy } } }
+            }
+
+            answer("not the passphrase")
+
+            org.junit.Assert.assertNotNull(model.prompt.value.error)
+            assertEquals(1, prompts().pending.value.size)
+            assertEquals(2, sent.size)
+
+            answer(passphrase_text)
+
+            assertTrue(prompts().pending.value.isEmpty())
+            assertEquals(3, sent.size)
+        } finally {
+            kotlinx.coroutines.Dispatchers.resetMain()
+        }
     }
 
     @Test

@@ -4356,6 +4356,7 @@ class AuthRepository @Inject constructor(
         }
         try {
             encryption_api.republish_pgp_key(request)
+            account_proof_prompts.drop(owner, "publish_pgp_key")
         } catch (refused: org.astermail.android.api.ApiError.ForbiddenError) {
             if (!publish_needs_proof(refused)) throw refused
             if (!offer_proof || password_hash != null || owner == null) throw PgpPublishNeedsProof(refused)
@@ -4381,6 +4382,7 @@ class AuthRepository @Inject constructor(
         }
         try {
             encryption_api.republish_pgp_key(request.copy(password_hash = password_hash))
+            account_proof_prompts.drop(owner, "publish_pgp_key")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
@@ -4408,7 +4410,8 @@ class AuthRepository @Inject constructor(
                 }
             } catch (_: PublishOwnerChangedException) {
                 return@ask
-            } catch (_: PgpRepublishBlocked) {
+            } catch (blocked: PgpRepublishBlocked) {
+                if (blocked.decision == PgpRepublishDecision.SKIP_PUBLISHED_STATE_UNKNOWN) throw blocked
                 return@ask
             }
             pgp_proof_refused_user_ids.remove(owner)
@@ -4422,12 +4425,14 @@ class AuthRepository @Inject constructor(
         replaced: String?,
         proof: org.astermail.android.api.security.ReauthProofRequest,
     ) {
-        val stored = session_key_store.get_passphrase() ?: throw PublishOwnerChangedException()
+        val stored = session_key_store.get_passphrase() ?: throw org.astermail.android.settings.AccountProofSignInNeeded()
         val password = passphrase_chars(stored)
         stored.fill(0)
         try {
-            val expected = derive_password_hash_b64(String(password)) ?: cached_password_hash_b64()
-            if (expected != proof.password_hash) throw PublishOwnerChangedException()
+            val expected = derive_password_hash_b64(String(password))
+                ?: cached_password_hash_b64()
+                ?: throw org.astermail.android.settings.AccountProofSignInNeeded()
+            if (expected != proof.password_hash) throw org.astermail.android.api.ApiError.InvalidCredentials
             val current = published_pgp_key_state()
             val unchanged = current is PublishedPgpKey.Present && current.fingerprint.equals(replaced, ignoreCase = true)
             republish_pgp_key_with_password(

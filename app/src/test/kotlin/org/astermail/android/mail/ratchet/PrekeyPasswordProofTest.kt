@@ -21,6 +21,8 @@
 
 package org.astermail.android.mail.ratchet
 
+import org.astermail.android.api.ratchet.UploadEcPrekeysRequest
+import org.astermail.android.settings.account_proof_prompts
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -78,6 +80,7 @@ class PrekeyPasswordProofTest {
         var signed_in = "account_1"
         val source = mockk<PublishOwnerSource>()
         every { source.vault_owner() } returns "account_1"
+        every { source.state_mark() } returns "mark"
         every { source.current() } answers { signed_in }
         var prompted: (suspend (ReauthProofRequest) -> Unit)? = null
         val asking = OwnerBoundRatchetApi(api, source) { _, _, call -> prompted = call }
@@ -86,10 +89,82 @@ class PrekeyPasswordProofTest {
 
         runCatching { asking.put_ec_prekey_secret(1, request) }
         signed_in = "account_2"
-        val answered = runCatching { prompted!!.invoke(ReauthProofRequest("hash")) }
+        prompted!!.invoke(ReauthProofRequest("hash"))
 
-        assertTrue(answered.exceptionOrNull() is PublishOwnerChangedException)
         coVerify(exactly = 1) { api.put_ec_prekey_secret(1, any()) }
+    }
+
+    private fun waiting_source(mark: () -> String = { "mark" }): PublishOwnerSource {
+        val source = mockk<PublishOwnerSource>()
+        every { source.vault_owner() } returns "account_1"
+        every { source.current() } returns "account_1"
+        every { source.state_mark() } answers { mark() }
+        account_proof_prompts.clear()
+        return source
+    }
+
+    private fun waiting() = account_proof_prompts.pending.value
+
+    @Test
+    fun `a later secret reseal that goes through drops the waiting older one`() = runTest {
+        val asking = OwnerBoundRatchetApi(api, waiting_source())
+        val older = ResealEcPrekeySecretRequest("older", "nonce")
+        val newer = ResealEcPrekeySecretRequest("newer", "nonce")
+        coEvery { api.put_ec_prekey_secret(1, older) } throws refusal
+        coEvery { api.put_ec_prekey_secret(1, newer) } returns true
+
+        runCatching { asking.put_ec_prekey_secret(1, older) }
+        assertEquals(1, waiting().size)
+        asking.put_ec_prekey_secret(1, newer)
+        account_proof_prompts.serve("account_1", ReauthProofRequest("hash"))
+
+        coVerify(exactly = 2) { api.put_ec_prekey_secret(1, any()) }
+        assertTrue(waiting().isEmpty())
+    }
+
+    @Test
+    fun `a later bundle that goes through drops the waiting older one`() = runTest {
+        val asking = OwnerBoundRatchetApi(api, waiting_source())
+        val older = mockk<UploadPrekeyBundleRequest>()
+        val newer = mockk<UploadPrekeyBundleRequest>()
+        coEvery { api.upload_prekey_bundle(older) } throws refusal
+        coEvery { api.upload_prekey_bundle(newer) } returns true
+
+        runCatching { asking.upload_prekey_bundle(older) }
+        assertEquals(1, waiting().size)
+        asking.upload_prekey_bundle(newer)
+        account_proof_prompts.serve("account_1", ReauthProofRequest("hash"))
+
+        coVerify(exactly = 2) { api.upload_prekey_bundle(any()) }
+        assertTrue(waiting().isEmpty())
+    }
+
+    @Test
+    fun `a storage key change while waiting sends nothing`() = runTest {
+        var mark = "before"
+        val asking = OwnerBoundRatchetApi(api, waiting_source { mark })
+        val request = ResealEcPrekeySecretRequest("secret", "nonce")
+        coEvery { api.put_ec_prekey_secret(1, request) } throws refusal
+
+        runCatching { asking.put_ec_prekey_secret(1, request) }
+        mark = "after"
+        account_proof_prompts.serve("account_1", ReauthProofRequest("hash"))
+
+        coVerify(exactly = 1) { api.put_ec_prekey_secret(1, any()) }
+        assertTrue(waiting().isEmpty())
+    }
+
+    @Test
+    fun `uploading a key again drops the waiting delete for its id`() = runTest {
+        val asking = OwnerBoundRatchetApi(api, waiting_source())
+        coEvery { api.delete_ec_prekey(7) } throws refusal
+        coEvery { api.upload_ec_prekeys(any()) } returns true
+
+        runCatching { asking.delete_ec_prekey(7) }
+        assertEquals(1, waiting().size)
+        asking.upload_ec_prekeys(UploadEcPrekeysRequest(listOf(mockk { every { key_id } returns 7 })))
+
+        assertTrue(waiting().isEmpty())
     }
 
     @Test
