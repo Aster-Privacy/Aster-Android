@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.GUARD_ALREADY_ON_CODE
+import org.astermail.android.api.GUARD_NO_APPROVER_CODE
 import org.astermail.android.api.GUARD_BACKUP_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_DISABLED_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
@@ -702,6 +703,8 @@ class GuardSetupViewModel @Inject constructor(
         } catch (t: Throwable) {
             when {
                 api_error_code(t) == GUARD_ALREADY_ON_CODE -> load()
+                api_error_code(t) == GUARD_NO_APPROVER_CODE ->
+                    _state.update { it.copy(step = guard_setup_step.no_approver, notice = null, error = null) }
                 t is GuardNoLockScreenException -> to_unsigned(guard_setup_step.join_intro, guard_sign_result.no_lock_screen)
                 else -> to_failed_phase(guard_setup_step.join_intro, t)
             }

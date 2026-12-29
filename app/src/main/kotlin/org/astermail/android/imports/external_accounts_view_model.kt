@@ -54,6 +54,11 @@ enum class ExternalAccountsError {
     LOAD_FAILED,
     OAUTH_FAILED,
     MANUAL_FAILED,
+    MANUAL_DUPLICATE,
+    MANUAL_NETWORK,
+    MANUAL_RATE_LIMITED,
+    MANUAL_REJECTED,
+    MANUAL_SERVER,
     NO_SESSION_KEY,
     DELETE_FAILED,
     SYNC_FAILED,
@@ -69,6 +74,7 @@ data class ExternalAccountsUiState(
     val connecting_provider: String? = null,
     val authorize_url: String? = null,
     val error: ExternalAccountsError? = null,
+    val error_detail: String? = null,
     val manual_submitting: Boolean = false,
     val manual_success: Boolean = false,
     val syncing_tokens: Set<String> = emptySet(),
@@ -274,7 +280,7 @@ class ExternalAccountsViewModel @Inject constructor(
                     account_token_exists(email, read_keys(), existing_tokens)
                 }
                 if (already_added) {
-                    _state.value = _state.value.copy(manual_submitting = false, error = ExternalAccountsError.MANUAL_FAILED)
+                    _state.value = _state.value.copy(manual_submitting = false, error = ExternalAccountsError.MANUAL_DUPLICATE)
                     return@launch
                 }
                 val token = generate_account_token(email, master)
@@ -311,7 +317,12 @@ class ExternalAccountsViewModel @Inject constructor(
             } catch (limit: org.astermail.android.api.ApiError.PlanLimitExceeded) {
                 _state.value = _state.value.copy(manual_submitting = false)
             } catch (t: Throwable) {
-                _state.value = _state.value.copy(manual_submitting = false, error = ExternalAccountsError.MANUAL_FAILED)
+                val failure = manual_save_failure(t)
+                _state.value = _state.value.copy(
+                    manual_submitting = false,
+                    error = failure.error,
+                    error_detail = failure.detail,
+                )
             } finally {
                 master.fill(0)
             }

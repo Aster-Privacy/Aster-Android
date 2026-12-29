@@ -983,7 +983,12 @@
     <string name="ext_disconnect_delete_messages">حذف الرسائل المستوردة أيضًا</string>
     <string name="ext_error_load_failed">تعذر تحميل حساباتك المرتبطة. اسحب لإعادة المحاولة.</string>
     <string name="ext_error_oauth_failed">تعذر بدء تسجيل الدخول. تحقق من اتصالك وحاول مرة أخرى.</string>
-    <string name="ext_error_manual_failed">تعذر حفظ الحساب. تحقق من المضيف والمنفذ وبيانات الاعتماد.</string>
+    <string name="ext_error_manual_failed">تعذّر حفظ الحساب. حاول مرة أخرى.</string>
+    <string name="ext_error_manual_duplicate">لقد أضفت هذا الحساب من قبل. لتغييره، عدّله من القائمة.</string>
+    <string name="ext_error_manual_network">تعذّر الوصول إلى Aster. تحقّق من اتصالك بالإنترنت وحاول مرة أخرى.</string>
+    <string name="ext_error_manual_rate_limited">محاولات كثيرة جدًا. انتظر بضع دقائق ثم حاول مرة أخرى.</string>
+    <string name="ext_error_manual_rejected">تعذّر حفظ الحساب: %1$s</string>
+    <string name="ext_error_manual_server">تعذّر على Aster حفظ الحساب (الخطأ %1$s). حاول مرة أخرى بعد بضع دقائق.</string>
     <string name="ext_error_no_session">انتهت جلستك. للمتابعة، سجّل الخروج ثم سجّل الدخول مرة أخرى.</string>
     <string name="ext_error_sync_failed">فشلت المزامنة. تحقق من بيانات اعتماد الحساب وأعد المحاولة.</string>
     <string name="ext_manual_saved">تمت إضافة الحساب. جارٍ بدء المزامنة…</string>
@@ -2893,6 +2898,7 @@
     <string name="link_device_error_unavailable">ربط الأجهزة غير متاح حاليًا. أعد المحاولة لاحقًا.</string>
     <string name="link_device_error_failed">تعذّر ربط الجهاز. أعد المحاولة.</string>
     <string name="alias_locked_title">مقفل بسبب تغيير كلمة المرور</string>
+    <string name="alias_original_address_note">عنوانك الأصلي. يبقى مفعّلاً دائماً ولا يُحتسب ضمن حد الأسماء المستعارة.</string>
     <string name="alias_locked_body">لا يزال هذا الاسم المستعار يستقبل البريد، لكن تم تشفير تصنيفه بكلمة المرور السابقة، لذا لا يستطيع هذا الجهاز قراءته. إذا كنت تتذكر العنوان، يمكنك استعادة التصنيف.</string>
     <string name="alias_restore_action">استعادة هذا الاسم المستعار</string>
     <string name="alias_restore_prompt">أدخل العنوان. يطابقه Aster مع هذا الاسم المستعار قبل استعادة التسمية.</string>
@@ -3648,7 +3654,7 @@
     <string name="address_change_password_title">أكّد أنك أنت</string>
     <string name="address_change_password_body">للمتابعة، أدخل كلمة المرور.</string>
     <string name="address_change_code_title">أدخل رمز التأكيد</string>
-    <string name="address_change_code_body">ابحث في %1$s عن رمز من 6 أرقام. تنتهي صلاحيته خلال 15 دقيقة.</string>
+    <string name="address_change_code_body">رمزك المكوّن من 6 أرقام موجود في صندوق الوارد الخاص بـ %1$s. تنتهي صلاحيته خلال 15 دقيقة.</string>
     <string name="address_change_resend">إرسال رمز جديد</string>
     <string name="address_change_resend_in">يمكنك إعادة الإرسال بعد %1$d ث</string>
     <string name="address_change_code_resent">أرسل Aster Mail رمزًا جديدًا.</string>

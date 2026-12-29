@@ -145,6 +145,7 @@ internal fun change_primary_address_dialog(
         is_busy = state.busy,
         max_content_height = Dp.Infinity,
         content_key = state.step,
+        dismissible = state.step != PrimaryAddressStep.CODE,
         title = when (state.step) {
             PrimaryAddressStep.INTRO -> stringResource(R.string.address_change_title)
             PrimaryAddressStep.PICK -> stringResource(R.string.address_change_pick_title)

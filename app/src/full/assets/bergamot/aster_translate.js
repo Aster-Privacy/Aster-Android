@@ -370,6 +370,26 @@ function preserves_digits(original, translated) {
   return digit_signature(original) === digit_signature(translated);
 }
 
+function keep_outer_space(source, translated) {
+  const lead = /^\s*/.exec(source)[0];
+  const tail = /\s*$/.exec(source)[0];
+  return lead + String(translated).trim() + tail;
+}
+
+function keeps_protected_content(source, translated, entities) {
+  const tokens = source.match(TOKEN_PATTERN) || [];
+  const found = new Set((translated.match(TOKEN_PATTERN) || []).map((token) => token.replace(/\s+/g, "").toUpperCase()));
+  if (!tokens.every((token) => found.has(token.replace(/\s+/g, "").toUpperCase()))) return false;
+  return preserves_digits(restore_entities(source, entities).text, restore_entities(translated, entities).text);
+}
+
+function rebuild_text(sources, translations, entities) {
+  const joined = sources.map((source, index) => (
+    keeps_protected_content(source, translations[index], entities) ? translations[index] : source
+  )).join("");
+  return restore_entities(joined, entities).text;
+}
+
 function get_sentence_segmenter(locale) {
   if (typeof Intl === "undefined" || typeof Intl.Segmenter !== "function") return null;
   try {
@@ -517,16 +537,24 @@ const TRANSLATE_CHUNK_SIZE = 24;
 async function translate_segments(translator, segments, from, to, on_progress) {
   const results = new Array(segments.length);
   let done = 0;
+  let attempted = 0;
+  let rejected = 0;
+  let last_error = null;
   for (let start = 0; start < segments.length; start += TRANSLATE_CHUNK_SIZE) {
     const chunk = segments.slice(start, start + TRANSLATE_CHUNK_SIZE);
     const translated = await Promise.all(chunk.map((text) => {
       if (!text.trim()) return Promise.resolve(text);
-      return translator.translate({ from, to, text, html: false }).then((response) => response.target.text);
+      attempted += 1;
+      return translator.translate({ from, to, text, html: false }).then(
+        (response) => keep_outer_space(text, response.target.text),
+        (error) => { rejected += 1; last_error = error; return text; },
+      );
     }));
     translated.forEach((text, offset) => { results[start + offset] = text; });
     done += chunk.length;
     if (typeof on_progress === "function") on_progress(done, segments.length);
   }
+  if (attempted > 0 && rejected === attempted) throw last_error;
   return results;
 }
 
@@ -562,17 +590,11 @@ async function run(from, to) {
     const translated_flat = await translate_foreign_segments(translator, flat, normalized_from, normalized_to);
     if (translated_flat.length !== flat.length) { post_status({ state: "error", reason: "count_mismatch" }); return; }
 
-    const per_node_masked = segmented.map(() => "");
     let cursor = 0;
-    segmented.forEach((segments, node_index) => {
-      const count = segments.length;
-      per_node_masked[node_index] = translated_flat.slice(cursor, cursor + count).join("");
-      cursor += count;
-    });
-
-    const per_node = per_node_masked.map((masked, index) => {
-      const restored = restore_entities(masked, protections[index].entities);
-      return restored.missing > 0 || !preserves_digits(originals[index], restored.text) ? originals[index] : restored.text;
+    const per_node = segmented.map((segments, index) => {
+      const translated = translated_flat.slice(cursor, cursor + segments.length);
+      cursor += segments.length;
+      return rebuild_text(segments, translated, protections[index].entities);
     });
 
     const swapped = apply_translations(nodes, per_node);
@@ -639,17 +661,11 @@ async function translate_texts(payload_json, from, to, request_id) {
     });
     if (translated_flat.length !== flat.length) { post_status(with_id({ state: "error", reason: "count_mismatch" }, request_id)); return; }
 
-    const per_node_masked = segmented.map(() => "");
     let cursor = 0;
-    segmented.forEach((segments, index) => {
-      const count = segments.length;
-      per_node_masked[index] = translated_flat.slice(cursor, cursor + count).join("");
-      cursor += count;
-    });
-
-    const per_node = per_node_masked.map((masked, index) => {
-      const restored = restore_entities(masked, protections[index].entities);
-      return restored.missing > 0 || !preserves_digits(originals[index], restored.text) ? String(originals[index]) : restored.text;
+    const per_node = segmented.map((segments, index) => {
+      const translated = translated_flat.slice(cursor, cursor + segments.length);
+      cursor += segments.length;
+      return rebuild_text(segments, translated, protections[index].entities);
     });
 
     post_result(with_id({ segments: per_node, from: normalized_from, to: normalized_to }, request_id));

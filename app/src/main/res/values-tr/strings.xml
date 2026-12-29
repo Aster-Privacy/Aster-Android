@@ -983,7 +983,12 @@
     <string name="ext_disconnect_delete_messages">İçe aktarılan mesajları da sil</string>
     <string name="ext_error_load_failed">Bağlı hesaplarınız yüklenemedi. Yeniden denemek için çekin.</string>
     <string name="ext_error_oauth_failed">Oturum açma başlatılamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
-    <string name="ext_error_manual_failed">Hesap kaydedilemedi. Sunucu, bağlantı noktası ve kimlik bilgilerini doğrulayın.</string>
+    <string name="ext_error_manual_failed">Hesap kaydedilemedi. Tekrar deneyin.</string>
+    <string name="ext_error_manual_duplicate">Bu hesabı zaten eklediniz. Değiştirmek için listeden düzenleyin.</string>
+    <string name="ext_error_manual_network">Aster\'a ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="ext_error_manual_rate_limited">Çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar deneyin.</string>
+    <string name="ext_error_manual_rejected">Hesap kaydedilemedi: %1$s</string>
+    <string name="ext_error_manual_server">Aster hesabı kaydedemedi (hata %1$s). Birkaç dakika sonra tekrar deneyin.</string>
     <string name="ext_error_no_session">Oturumunuz sona erdi. Devam etmek için çıkış yapıp tekrar giriş yapın.</string>
     <string name="ext_error_sync_failed">Senkronizasyon başarısız oldu. Hesap kimlik bilgilerini kontrol edip tekrar deneyin.</string>
     <string name="ext_manual_saved">Hesap eklendi. Eşitleme başlıyor…</string>
@@ -2817,6 +2822,7 @@
     <string name="link_device_error_unavailable">Cihaz bağlama şu anda kullanılamıyor. Daha sonra tekrar deneyin.</string>
     <string name="link_device_error_failed">Cihaz bağlanamadı. Tekrar deneyin.</string>
     <string name="alias_locked_title">Parola değişikliği nedeniyle kilitli</string>
+    <string name="alias_original_address_note">İlk adresiniz. Her zaman açıktır ve takma ad sınırınıza dahil edilmez.</string>
     <string name="alias_locked_body">Bu takma ad posta almaya devam ediyor, ancak etiketi önceki parolanızla şifrelendiği için bu cihaz etiketi okuyamıyor. Adresi hatırlıyorsanız etiketi geri getirebilirsiniz.</string>
     <string name="alias_restore_action">Bu takma adı geri getir</string>
     <string name="alias_restore_prompt">Adresi yazın. Aster, etiketi geri getirmeden önce bu takma adla karşılaştırır.</string>
@@ -3532,7 +3538,7 @@
     <string name="address_change_password_title">Siz olduğunuzu doğrulayın</string>
     <string name="address_change_password_body">Devam etmek için parolanızı girin.</string>
     <string name="address_change_code_title">Onay kodunu girin</string>
-    <string name="address_change_code_body">%1$s adresinde 6 haneli bir kod var. Kod 15 dakika içinde geçerliliğini yitirir.</string>
+    <string name="address_change_code_body">6 haneli kodunuz %1$s gelen kutusunda. Kodun süresi 15 dakika içinde dolar.</string>
     <string name="address_change_resend">Yeni kod gönder</string>
     <string name="address_change_resend_in">%1$d sn sonra yeniden gönderebilirsiniz</string>
     <string name="address_change_code_resent">Aster Mail yeni bir kod gönderdi.</string>

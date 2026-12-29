@@ -983,7 +983,12 @@
     <string name="ext_disconnect_delete_messages">インポートしたメッセージも削除する</string>
     <string name="ext_error_load_failed">リンク済みアカウントを読み込めませんでした。下に引いて再読み込みしてください。</string>
     <string name="ext_error_oauth_failed">サインインを開始できませんでした。接続を確認して再試行してください。</string>
-    <string name="ext_error_manual_failed">アカウントを保存できませんでした。ホスト、ポート、資格情報を確認してください。</string>
+    <string name="ext_error_manual_failed">アカウントを保存できませんでした。もう一度お試しください。</string>
+    <string name="ext_error_manual_duplicate">このアカウントはすでに追加されています。変更するには、一覧から編集してください。</string>
+    <string name="ext_error_manual_network">Asterに接続できませんでした。インターネット接続を確認して、もう一度お試しください。</string>
+    <string name="ext_error_manual_rate_limited">試行回数が多すぎます。数分待ってから、もう一度お試しください。</string>
+    <string name="ext_error_manual_rejected">アカウントを保存できませんでした: %1$s</string>
+    <string name="ext_error_manual_server">Asterはアカウントを保存できませんでした（エラー %1$s）。数分後にもう一度お試しください。</string>
     <string name="ext_error_no_session">セッションの有効期限が切れました。続けるには、サインアウトしてから再度サインインしてください。</string>
     <string name="ext_error_sync_failed">同期に失敗しました。アカウントの認証情報を確認してもう一度お試しください。</string>
     <string name="ext_manual_saved">アカウントを追加しました。同期を開始しています…</string>
@@ -2801,6 +2806,7 @@
     <string name="link_device_error_unavailable">現在、デバイスのリンクを利用できません。あとでやり直してください。</string>
     <string name="link_device_error_failed">デバイスをリンクできませんでした。やり直してください。</string>
     <string name="alias_locked_title">パスワードの変更によりロックされています</string>
+    <string name="alias_original_address_note">元のアドレスです。常に有効で、エイリアスの上限には含まれません。</string>
     <string name="alias_locked_body">このエイリアスは引き続きメールを受信しますが、ラベルは以前のパスワードで暗号化されているため、この端末では読み取れません。アドレスを覚えていれば、ラベルを復元できます。</string>
     <string name="alias_restore_action">このエイリアスを復元</string>
     <string name="alias_restore_prompt">アドレスを入力してください。Aster がこのエイリアスと照合してからラベルを復元します。</string>
@@ -3512,7 +3518,7 @@
     <string name="address_change_password_title">本人確認</string>
     <string name="address_change_password_body">続けるには、パスワードを入力してください。</string>
     <string name="address_change_code_title">確認コードを入力</string>
-    <string name="address_change_code_body">%1$s に届いた 6 桁のコードを確認してください。15 分で期限が切れます。</string>
+    <string name="address_change_code_body">6 桁のコードは %1$s の受信トレイに届いています。コードの有効期限は 15 分です。</string>
     <string name="address_change_resend">新しいコードを送信</string>
     <string name="address_change_resend_in">%1$d 秒後に再送信できます</string>
     <string name="address_change_code_resent">Aster Mail が新しいコードを送信しました。</string>

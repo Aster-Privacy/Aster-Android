@@ -1460,6 +1460,15 @@ internal fun alias_list_row(
                             modifier = Modifier.testTag("alias_last_received_${alias.id}"),
                         )
                     }
+                    if (alias.is_retained_primary) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.alias_original_address_note),
+                            color = colors.text_tertiary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.testTag("alias_original_address_${alias.id}"),
+                        )
+                    }
                     val display_name_val = alias.encrypted_display_name
                     val detail_line = when {
                         !note_val.isNullOrBlank() -> note_val

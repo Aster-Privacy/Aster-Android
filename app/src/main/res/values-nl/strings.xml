@@ -983,7 +983,12 @@
     <string name="ext_disconnect_delete_messages">Alle gesynchroniseerde berichten verwijderen</string>
     <string name="ext_error_load_failed">Gekoppelde accounts konden niet worden geladen. Trek omlaag om het opnieuw te proberen.</string>
     <string name="ext_error_oauth_failed">Inloggen kon niet worden gestart. Controleer je verbinding en probeer het opnieuw.</string>
-    <string name="ext_error_manual_failed">Account kon niet worden opgeslagen. Controleer host, poort en inloggegevens.</string>
+    <string name="ext_error_manual_failed">Kan het account niet opslaan. Probeer het opnieuw.</string>
+    <string name="ext_error_manual_duplicate">Je hebt dit account al toegevoegd. Bewerk het in de lijst om het te wijzigen.</string>
+    <string name="ext_error_manual_network">Kan Aster niet bereiken. Controleer je internetverbinding en probeer het opnieuw.</string>
+    <string name="ext_error_manual_rate_limited">Te veel pogingen. Wacht een paar minuten en probeer het dan opnieuw.</string>
+    <string name="ext_error_manual_rejected">Kan het account niet opslaan: %1$s</string>
+    <string name="ext_error_manual_server">Aster kon het account niet opslaan (fout %1$s). Probeer het over een paar minuten opnieuw.</string>
     <string name="ext_error_no_session">Je sessie is verlopen. Log uit en log opnieuw in om door te gaan.</string>
     <string name="ext_error_sync_failed">Synchroniseren mislukt. Controleer de accountgegevens en probeer het opnieuw.</string>
     <string name="ext_manual_saved">Account toegevoegd. Synchronisatie gestart…</string>
@@ -2817,6 +2822,7 @@
     <string name="link_device_error_unavailable">Apparaten koppelen is nu niet beschikbaar. Probeer het later opnieuw.</string>
     <string name="link_device_error_failed">Het apparaat kon niet worden gekoppeld. Probeer het opnieuw.</string>
     <string name="alias_locked_title">Vergrendeld door een wachtwoordwijziging</string>
+    <string name="alias_original_address_note">Je oorspronkelijke adres. Het staat altijd aan en telt niet mee voor je aliaslimiet.</string>
     <string name="alias_locked_body">Deze alias ontvangt nog steeds e-mail, maar het label is versleuteld met je vorige wachtwoord, dus dit apparaat kan het niet lezen. Als je het adres nog weet, kun je het label herstellen.</string>
     <string name="alias_restore_action">Deze alias herstellen</string>
     <string name="alias_restore_prompt">Voer het adres in. Aster vergelijkt het met deze alias voordat het label wordt hersteld.</string>
@@ -3532,7 +3538,7 @@
     <string name="address_change_password_title">Bevestig dat jij het bent</string>
     <string name="address_change_password_body">Voer je wachtwoord in om door te gaan.</string>
     <string name="address_change_code_title">Voer je bevestigingscode in</string>
-    <string name="address_change_code_body">Zoek in %1$s naar een code van 6 cijfers. Die verloopt over 15 minuten.</string>
+    <string name="address_change_code_body">Je 6-cijferige code staat in de inbox van %1$s. De code verloopt over 15 minuten.</string>
     <string name="address_change_resend">Nieuwe code sturen</string>
     <string name="address_change_resend_in">Opnieuw sturen kan over %1$d s</string>
     <string name="address_change_code_resent">Aster Mail heeft een nieuwe code verstuurd.</string>
