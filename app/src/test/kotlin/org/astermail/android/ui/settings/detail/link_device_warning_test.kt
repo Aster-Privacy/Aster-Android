@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.settings.detail
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.R
@@ -29,8 +30,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
 class LinkDeviceWarningTest {
 
     @Test
