@@ -90,8 +90,21 @@ private fun import_match_keys(contact: Contact): List<String> {
 
 private fun is_name_only(contact: Contact): Boolean =
     email_match_keys(contact).isEmpty() &&
-        listOf(contact.company, contact.title, contact.birthday, contact.address, contact.notes)
-            .all { it.isBlank() }
+        listOf(
+            contact.company,
+            contact.title,
+            contact.birthday,
+            contact.website,
+            contact.twitter,
+            contact.linkedin,
+            contact.notes,
+            contact.pronouns,
+            contact.avatar_url,
+        ).all { it.isBlank() } &&
+        contact.address_entries().isEmpty() &&
+        contact.social_entries().isEmpty() &&
+        contact.relation_entries().isEmpty() &&
+        contact.events.isNullOrEmpty()
 
 private fun emailless_phone_keys(contact: Contact): List<String> {
     if (email_match_keys(contact).isNotEmpty()) return emptyList()

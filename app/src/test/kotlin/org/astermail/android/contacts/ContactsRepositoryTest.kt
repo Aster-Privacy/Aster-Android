@@ -43,6 +43,7 @@ import org.astermail.android.api.contacts.ListContactsResponse
 import org.astermail.android.api.contacts.SearchContactsResponse
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.ui.contacts.Contact
+import org.astermail.android.ui.contacts.ContactEntry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -509,6 +510,39 @@ class ContactsRepositoryTest {
             listOf("bob@example.org", "bob@example.net", "bob@corp.example"),
             List(emails.length()) { emails.getString(it) },
         )
+    }
+
+    private suspend fun tokens_for(vararg contacts: Contact): List<String> {
+        val requests = mutableListOf<org.astermail.android.api.contacts.CreateContactRequest>()
+        coEvery { contacts_api.create_contact(capture(requests)) } returns
+            CreateContactResponse(id = "c_new", success = true)
+        for (contact in contacts) assertTrue(repo.create_contact(contact).isSuccess)
+        return requests.map { it.contact_token }
+    }
+
+    @Test
+    fun `create_contact identifies a contact with only a work number by that number`() = runTest {
+        val tokens = tokens_for(
+            Contact(id = "", name = "", email = "", work_phone = "555 0101"),
+            Contact(id = "", name = "", email = "", work_phone = "555 0102"),
+            Contact(id = "", name = "", email = "", phone = "555 0101"),
+        )
+
+        assertEquals(2, tokens.distinct().size)
+        assertEquals(tokens[0], tokens[2])
+    }
+
+    @Test
+    fun `create_contact identifies a contact by every email address`() = runTest {
+        fun with_third(third: String) = Contact(id = "", name = "John Smith", email = "a@example.com").with_typed_fields(
+            emails = listOf("a@example.com", "b@example.com", third).map { ContactEntry(it, ContactEntry.TYPE_HOME) },
+            phones = emptyList(),
+            addresses = emptyList(),
+        )
+
+        val tokens = tokens_for(with_third("c@example.com"), with_third("d@example.com"))
+
+        assertEquals(2, tokens.distinct().size)
     }
 
     @Test

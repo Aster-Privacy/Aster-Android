@@ -1607,8 +1607,8 @@ class ContactsRepository @Inject constructor(
         val sub = derive_subkey(raw_key, HMAC_INFO)
         try {
             val (first, last) = split_name(contact.name)
-            val emails = listOf(contact.email, contact.work_email).filter { it.isNotBlank() }
-            val phone = contact.phone.trim().ifEmpty { contact.work_phone.trim() }
+            val emails = contact.email_entries().map { it.value }.filter { it.isNotBlank() }
+            val phone = contact.primary_phone()
             val searchable = if (contact.name.isBlank() && emails.isEmpty()) {
                 contact.unnamed_identity()
             } else {

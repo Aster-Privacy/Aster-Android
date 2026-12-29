@@ -82,6 +82,16 @@ class device_contact_upload_test {
         assertEquals(1, plan_contact_import(phone, stored).new_contacts.size)
     }
 
+    @Test
+    fun a_contact_with_only_a_website_or_city_is_imported_beside_its_phone_namesake() {
+        val phone_only = person("Sam").copy(phone = "+15550111")
+        val with_website = person("Sam").copy(website = "https://example.com")
+        val with_city = person("Sam").copy(city = "Lyon")
+
+        assertEquals(2, plan_contact_import(listOf(phone_only, with_website), emptyList()).new_contacts.size)
+        assertEquals(2, plan_contact_import(listOf(phone_only, with_city), emptyList()).new_contacts.size)
+    }
+
     private fun stored(id: String, name: String, email: String = "", phone: String = "") =
         Contact(id = id, name = name, email = email, phone = phone)
 

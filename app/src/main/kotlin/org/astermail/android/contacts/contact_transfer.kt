@@ -437,10 +437,16 @@ private class PendingPostal(val group: String, val postal: ContactPostal, val ty
 fun contacts_to_vcard(contacts: List<Contact>): String =
     contacts.joinToString("\r\n") { contact_to_vcard(it) } + "\r\n"
 
+internal fun Contact.primary_phone(): String =
+    phone.trim()
+        .ifEmpty { phone_entries().firstOrNull { it.value.isNotBlank() }?.value?.trim().orEmpty() }
+        .ifEmpty { work_phone.trim() }
+
 internal fun Contact.unnamed_identity(): String {
+    val number = primary_phone()
     val prefix = "\u0000contact-v1\u0000" + company.trim().lowercase(Locale.ROOT) +
-        "\u0000" + phone.trim().lowercase(Locale.ROOT)
-    if (company.isNotBlank() || phone.isNotBlank()) return prefix
+        "\u0000" + number.lowercase(Locale.ROOT)
+    if (company.isNotBlank() || number.isNotEmpty()) return prefix
     return prefix + "\u0000" + org.json.JSONArray(
         listOf(title, address, city, region, postal_code, country, website, twitter, linkedin,
             birthday, notes, raw_json, relations.orEmpty(), events.orEmpty(), social_networks.orEmpty()),
