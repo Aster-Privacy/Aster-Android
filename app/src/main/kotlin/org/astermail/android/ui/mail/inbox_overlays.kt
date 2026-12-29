@@ -44,7 +44,7 @@ internal fun scope_folder_total(
     supports_scope: Boolean,
 ): Int = when (folder) {
     "inbox" -> stats?.inbox ?: 0
-    "sent" -> stats?.sent ?: 0
+    "sent" -> stats?.let { it.sent_not_moved ?: it.sent } ?: 0
     "drafts" -> stats?.drafts ?: 0
     "starred" -> stats?.starred ?: 0
     "archive" -> stats?.archived ?: 0

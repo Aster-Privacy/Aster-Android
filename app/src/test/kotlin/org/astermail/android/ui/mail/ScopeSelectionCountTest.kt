@@ -50,4 +50,18 @@ class ScopeSelectionCountTest {
     fun `empty selection stays zero`() {
         assertEquals(0, scope_selection_count(false, 2000, 0))
     }
+
+    @Test
+    fun `sent total leaves out mail moved from sent`() {
+        val stats = org.astermail.android.api.mail.MailUserStatsResponse(sent = 10, sent_not_moved = 7)
+
+        assertEquals(7, scope_folder_total("sent", stats, listed_total = 0, supports_scope = true))
+    }
+
+    @Test
+    fun `sent total falls back to the sent count`() {
+        val stats = org.astermail.android.api.mail.MailUserStatsResponse(sent = 10, sent_not_moved = null)
+
+        assertEquals(10, scope_folder_total("sent", stats, listed_total = 0, supports_scope = true))
+    }
 }
