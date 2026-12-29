@@ -40,6 +40,30 @@ private val retained_key_fields = listOf(
 
 private fun JSONObject.text(name: String): String = optString(name, "").trim()
 
+private const val pq_secret_bytes = 2400
+private const val pq_public_offset = 1152
+private const val pq_public_bytes = 1184
+
+fun kept_pq_public(stored_public: String?, secret_b64: String?): String {
+    if (!stored_public.isNullOrBlank()) return stored_public
+    if (secret_b64.isNullOrBlank()) return ""
+    val secret = runCatching {
+        android.util.Base64.decode(secret_b64, android.util.Base64.NO_WRAP)
+    }.getOrNull() ?: return ""
+    return try {
+        if (secret.size != pq_secret_bytes) {
+            ""
+        } else {
+            android.util.Base64.encodeToString(
+                secret.copyOfRange(pq_public_offset, pq_public_offset + pq_public_bytes),
+                android.util.Base64.NO_WRAP,
+            )
+        }
+    } finally {
+        secret.fill(0)
+    }
+}
+
 private fun pq_secret_of(entry: JSONObject): String =
     entry.text("ratchet_pq_identity_key").ifBlank { entry.text("ratchet_pq_identity_seed") }
 
