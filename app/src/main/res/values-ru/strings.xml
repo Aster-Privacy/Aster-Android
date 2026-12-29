@@ -1991,6 +1991,8 @@
     <string name="network">Сеть</string>
     <string name="low_network_mode">Режим слабой сети</string>
     <string name="low_network_mode_subtitle">Меньше трафика на медленных соединениях</string>
+    <string name="mobile_preload_title">Загружать письма заранее по мобильной сети</string>
+    <string name="mobile_preload_subtitle">Письма открываются быстрее без Wi-Fi. Расходует больше трафика и заряда. Отключено в роуминге.</string>
     <string name="low_network_mode_info_title">Режим низкого трафика</string>
     <string name="section_reading_conversations">Чтение и переписки</string>
     <string name="conversation_grouping_subtitle">Группировать письма из одной переписки вместе</string>

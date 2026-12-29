@@ -1983,6 +1983,8 @@
     <string name="network">Rete</string>
     <string name="low_network_mode">Modalità rete lenta</string>
     <string name="low_network_mode_subtitle">Riduci il consumo di dati sulle connessioni lente</string>
+    <string name="mobile_preload_title">Precarica i messaggi con i dati mobili</string>
+    <string name="mobile_preload_subtitle">Apre i messaggi più velocemente senza Wi-Fi. Consuma più dati e batteria. Disattivato in roaming.</string>
     <string name="low_network_mode_info_title">Modalità rete ridotta</string>
     <string name="section_reading_conversations">Lettura e conversazioni</string>
     <string name="conversation_grouping_subtitle">Raggruppa le email della stessa conversazione insieme</string>

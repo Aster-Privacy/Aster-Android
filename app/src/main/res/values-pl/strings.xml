@@ -1991,6 +1991,8 @@
     <string name="network">Sieć</string>
     <string name="low_network_mode">Tryb słabej sieci</string>
     <string name="low_network_mode_subtitle">Ogranicz zużycie danych na wolnych łączach</string>
+    <string name="mobile_preload_title">Wczytuj wiadomości z wyprzedzeniem przez dane komórkowe</string>
+    <string name="mobile_preload_subtitle">Szybciej otwiera wiadomości poza Wi-Fi. Zużywa więcej danych i baterii. Wyłączone w roamingu.</string>
     <string name="low_network_mode_info_title">Tryb niskiej przepustowości</string>
     <string name="section_reading_conversations">Czytanie i rozmowy</string>
     <string name="conversation_grouping_subtitle">Grupuj e-maile z tej samej konwersacji razem</string>

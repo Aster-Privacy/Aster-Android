@@ -1979,6 +1979,8 @@
     <string name="network">Ağ</string>
     <string name="low_network_mode">Düşük bağlantı modu</string>
     <string name="low_network_mode_subtitle">Yavaş bağlantılarda veri kullanımını azaltır</string>
+    <string name="mobile_preload_title">Mobil veride iletileri önceden yükle</string>
+    <string name="mobile_preload_subtitle">Wi-Fi olmadığında iletileri daha hızlı açar. Daha fazla veri ve pil kullanır. Dolaşımda kapalıdır.</string>
     <string name="low_network_mode_info_title">Düşük ağ modu</string>
     <string name="section_reading_conversations">Okuma ve konuşmalar</string>
     <string name="conversation_grouping_subtitle">Aynı görüşmedeki e-postaları birlikte grupla</string>

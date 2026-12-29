@@ -1979,6 +1979,8 @@
     <string name="network">Netwerk</string>
     <string name="low_network_mode">Zuinige netwerkmodus</string>
     <string name="low_network_mode_subtitle">Minder dataverbruik op trage verbindingen</string>
+    <string name="mobile_preload_title">Berichten vooraf laden via mobiele data</string>
+    <string name="mobile_preload_subtitle">Opent berichten sneller zonder wifi. Verbruikt meer data en batterij. Uit tijdens roaming.</string>
     <string name="low_network_mode_info_title">Modus voor laag netwerkverbruik</string>
     <string name="section_reading_conversations">Lezen en gesprekken</string>
     <string name="conversation_grouping_subtitle">Groepeer e-mails in hetzelfde gesprek samen</string>

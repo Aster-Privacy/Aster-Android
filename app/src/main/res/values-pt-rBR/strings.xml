@@ -1982,6 +1982,8 @@
     <string name="network">Rede</string>
     <string name="low_network_mode">Modo de rede fraca</string>
     <string name="low_network_mode_subtitle">Reduz o uso de dados em conexões lentas</string>
+    <string name="mobile_preload_title">Carregar mensagens antecipadamente nos dados móveis</string>
+    <string name="mobile_preload_subtitle">Abre as mensagens mais rápido fora do Wi-Fi. Usa mais dados e bateria. Desativado em roaming.</string>
     <string name="low_network_mode_info_title">Modo de rede reduzida</string>
     <string name="section_reading_conversations">Leitura e conversas</string>
     <string name="conversation_grouping_subtitle">Agrupar e-mails da mesma conversa</string>

@@ -1973,6 +1973,8 @@
     <string name="network">网络</string>
     <string name="low_network_mode">弱网模式</string>
     <string name="low_network_mode_subtitle">在网速较慢时减少流量消耗</string>
+    <string name="mobile_preload_title">使用移动数据时预先加载邮件</string>
+    <string name="mobile_preload_subtitle">没有 Wi-Fi 时也能更快打开邮件。会消耗更多流量和电量。漫游时关闭。</string>
     <string name="low_network_mode_info_title">低网络模式</string>
     <string name="section_reading_conversations">阅读与会话</string>
     <string name="conversation_grouping_subtitle">将同一对话中的邮件归为一组</string>

@@ -75,7 +75,7 @@ import org.astermail.android.settings.shared_settings_view_model
 import org.astermail.android.ui.settings.join_launched
 
 @Composable
-private fun access_toggle_row(
+internal fun access_toggle_row(
     title: String,
     subtitle: String? = null,
     checked: Boolean,
@@ -103,6 +103,18 @@ private fun access_toggle_row(
             onCheckedChange = on_change,
         )
     }
+}
+
+@Composable
+internal fun mobile_preload_row() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember(context) { org.astermail.android.mail.mobile_preload_pref.ensure_loaded(context) }
+    val enabled by org.astermail.android.mail.mobile_preload_pref.enabled.collectAsStateWithLifecycle()
+    access_toggle_row(
+        title = stringResource(R.string.mobile_preload_title),
+        subtitle = stringResource(R.string.mobile_preload_subtitle),
+        checked = enabled,
+    ) { org.astermail.android.mail.mobile_preload_pref.set(context, it) }
 }
 
 @Composable
@@ -365,6 +377,10 @@ fun AccessibilityScreen(
                     info_title = stringResource(R.string.low_network_mode_info_title),
                     info_description = stringResource(R.string.low_network_mode_info_desc_v2),
                 ) { low_network = it; save_trigger++ }
+                if (!low_network) {
+                    settings_row_gap(modifier = Modifier)
+                    mobile_preload_row()
+                }
             }
         }
         v_gap(AsterSpacing.xxl)
