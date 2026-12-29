@@ -42,6 +42,7 @@ import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.mail.safety.SafetyNumberRecord
 import org.astermail.android.mail.safety.SafetyNumberRepository
 import org.astermail.android.mail.safety.SafetyNumberState
+import org.astermail.android.settings.own_addresses_to_remember
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
@@ -510,12 +511,48 @@ class RatchetIdentityContactHistoryTest {
         store.pin_if_absent(X3dh.derive_conversation_id(alias, peer_alias), peer_alias, unsigned.kem_identity_key)
         val numbers = verify(list_loaded = false)
         serve_at(peer_alias, signed)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns signed
 
         assertNull(confirm(numbers))
 
         load_own_addresses(alias)
 
         assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a source with a row waiting for keys is not saved as loaded`() = runTest {
+        val alias = "second.me@astermail.org"
+        val signed = sibling_entry(new_source(), peer_alias)
+        val unsigned = address_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, signed.kem_identity_key)
+        store.pin_if_absent(X3dh.derive_conversation_id(alias, peer_alias), peer_alias, unsigned.kem_identity_key)
+        val numbers = verify(list_loaded = false)
+        serve_at(peer_alias, signed)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns signed
+        store.remember_own_addresses("DOMAIN_ADDRESS", emptyList())
+        store.remember_own_addresses("GHOST", emptyList())
+        val pending_rows = listOf(alias to true)
+
+        own_addresses_to_remember(pending_rows, true, { it.second }, { it.first })
+            ?.let { store.remember_own_addresses("ALIAS", it) }
+
+        assertNull(confirm(numbers))
+
+        own_addresses_to_remember(listOf(alias to false), false, { it.second }, { it.first })
+            ?.let { store.remember_own_addresses("ALIAS", it) }
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a row that can never be opened does not hold back the other addresses`() {
+        val rows = listOf("second.me@astermail.org" to false, "" to true)
+
+        assertEquals(
+            listOf("second.me@astermail.org"),
+            own_addresses_to_remember(rows, false, { it.second }, { it.first }),
+        )
     }
 
     @Test

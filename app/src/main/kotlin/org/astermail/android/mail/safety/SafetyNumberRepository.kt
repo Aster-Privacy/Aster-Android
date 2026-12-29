@@ -144,6 +144,9 @@ class SafetyNumberRepository @Inject constructor(
             ?: return IdentityProofStatus.UNKNOWN
         if (served_owner != owner_fingerprint) return IdentityProofStatus.UNSIGNED
         val address = confirm_address_entry(username, email, owner_key, served_owner)
+        if (pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED) {
+            return IdentityProofStatus.CONFIRMED
+        }
         val account = confirm_account_bundle(username, email, owner_key, served_owner)
         val inconclusive = (address == null && account == null) ||
             address == PrekeyBindingResult.UNVERIFIABLE ||
