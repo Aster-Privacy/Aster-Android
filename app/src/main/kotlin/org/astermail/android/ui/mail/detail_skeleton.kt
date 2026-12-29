@@ -105,6 +105,7 @@ data class detail_skeleton_header(
     val sender_name: String? = null,
     val sender_email: String? = null,
     val plain: Boolean = false,
+    val dmarc_failed: Boolean = false,
 )
 
 @Composable
@@ -129,7 +130,7 @@ private fun detail_skeleton_sender_row(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (sender_name != null) {
-            SenderAvatar(email = sender_email, name = sender_name, size = avatar, plain = header?.plain == true)
+            SenderAvatar(email = sender_email, name = sender_name, size = avatar, plain = header?.plain == true, dmarc_failed = header?.dmarc_failed == true)
         } else {
             Box(modifier = Modifier.size(avatar).shimmer(state, CircleShape))
         }

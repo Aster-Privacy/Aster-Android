@@ -249,6 +249,7 @@ fun sender_profile_sheet(
                     size = 56.dp,
                     sender_authenticated = avatar_authenticated,
                     plain = marks_hidden,
+                    dmarc_failed = trust?.dmarc_failed == true,
                 )
                 Spacer(Modifier.width(AsterSpacing.md))
                 Column(modifier = Modifier.weight(1f)) {

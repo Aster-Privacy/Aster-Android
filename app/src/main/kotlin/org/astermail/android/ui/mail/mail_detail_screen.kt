@@ -1743,6 +1743,7 @@ fun MailDetailScreen(
                     sender_name = if (single) displayed_sender_name(seed.display_sender_name, seed.sender_name) else null,
                     sender_email = if (single) displayed_sender_email(seed.display_sender_email, seed.sender_email) else null,
                     plain = !trust_allows_sender_logo(seed_trust),
+                    dmarc_failed = seed_trust?.dmarc_failed == true,
                 )
             }
             if (search_controller != null) detail_search_effects(
@@ -4046,6 +4047,7 @@ internal fun expanded_message(
                     system_avatar_authenticated(msg),
                 profile_picture_url = if (is_own_message) my_profile_pic else null,
                 plain = marks_hidden,
+                dmarc_failed = trust?.dmarc_failed == true,
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable {
@@ -6665,6 +6667,7 @@ internal fun collapsed_message(
                         system_avatar_authenticated(msg),
                     profile_picture_url = if (is_own_message) my_profile_pic else null,
                     plain = marks_hidden,
+                    dmarc_failed = trust?.dmarc_failed == true,
                 )
             }
             Spacer(Modifier.width(AsterSpacing.md))

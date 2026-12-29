@@ -127,6 +127,7 @@ data class NotificationAvatarFacts(
     val auth_state: SenderAuthState?,
     val system_sender: Boolean,
     val trust_context_ready: Boolean,
+    val dmarc_failed: Boolean = false,
 )
 
 sealed interface NotificationAvatarPlan {
@@ -185,7 +186,8 @@ fun plan_notification_avatar(facts: NotificationAvatarFacts): NotificationAvatar
     if (!facts.trust_context_ready) return initials
     if (email.isEmpty() || !email.contains('@')) return initials
     if (domain.isNotBlank() && is_shared_tenant_sender_domain(domain)) return initials
-    val logo_domain = if (domain.isBlank() || aster_domain || is_personal_mail_domain(domain)) null else sender_logo_domain(domain)
+    val no_logo = domain.isBlank() || aster_domain || is_personal_mail_domain(domain) || facts.dmarc_failed
+    val logo_domain = if (no_logo) null else sender_logo_domain(domain)
     return NotificationAvatarPlan.Picture(
         email = email,
         root_domain = logo_domain,
@@ -220,6 +222,7 @@ fun notification_avatar_facts(
         auth_state = trust?.auth_state,
         system_sender = system_sender,
         trust_context_ready = trust_context_ready,
+        dmarc_failed = trust?.dmarc_failed == true,
     )
 }
 
