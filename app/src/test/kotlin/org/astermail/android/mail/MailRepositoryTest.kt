@@ -3240,7 +3240,8 @@ class MailRepositoryTest {
         await_real { repo.on_account_restored("user_a") }
 
         assertTrue(seen.none { it == 4 })
-        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        coVerify(exactly = 0) { mail_api.delete_draft(any()) }
         assertEquals(0, repo.held_draft_count("user_a"))
     }
 
@@ -3685,8 +3686,14 @@ class MailRepositoryTest {
     @Test
     fun `save_draft retries the update once after a version conflict`() = runTest {
         every { session_key_store.get_identity_key() } returns "test_identity_key"
-        coEvery { mail_api.create_draft(any()) } returns
+        var sent = ""
+        coEvery { mail_api.create_draft(any()) } answers {
+            sent = firstArg<org.astermail.android.api.mail.CreateDraftRequestBody>().encrypted_content
             org.astermail.android.api.mail.CreateDraftResponse(id = draft_uuid, version = 1)
+        }
+        coEvery { mail_api.get_draft(draft_uuid) } answers {
+            org.astermail.android.api.mail.DraftItem(id = draft_uuid, version = 7, encrypted_content = sent)
+        }
         val versions = mutableListOf<Int>()
         coEvery { mail_api.update_draft(draft_uuid, any()) } answers {
             val body = secondArg<org.astermail.android.api.mail.UpdateDraftRequestBody>()

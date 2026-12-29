@@ -3035,6 +3035,10 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    fun note_draft_opened(draft_id: String) = repository.note_draft_opened(draft_id)
+
+    fun take_draft_copy_notice(draft_id: String?): Boolean = repository.take_draft_copy_notice(draft_id)
+
     fun load_draft(draft_id: String) {
         _thread_state.value = ThreadUiState(is_loading = true)
         thread_load_job?.cancel()
@@ -8567,7 +8571,9 @@ class MailViewModel @Inject constructor(
             }
             if (result.isSuccess) {
                 if (repository.is_network_available()) runCatching { invalidate_caches(listOf("drafts")) }
-                if (attachment_problem == null) {
+                if (repository.take_draft_copy_notice(result.getOrNull())) {
+                    runCatching { emit_toast(context.getString(R.string.draft_saved_as_copy)) }
+                } else if (attachment_problem == null) {
                     runCatching {
                         emit_toast(context.getString(R.string.email_saved_as_draft))
                     }

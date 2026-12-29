@@ -312,6 +312,7 @@
     <string name="compose_total_size">Rozmiar całkowity</string>
     <string name="draft_discarded">Odrzucono wersję roboczą</string>
     <string name="draft_saved">Zapisano wersję roboczą</string>
+    <string name="draft_saved_as_copy">Ta wersja robocza została zmieniona gdzie indziej, więc Twoją wersję zapisano jako osobną</string>
     <string name="e2e_recipient_description">Wiadomości do tego odbiorcy są szyfrowane jego kluczem tożsamości. Tylko on może je przeczytać.</string>
     <string name="transit_recipient_description">Wiadomości do tego odbiorcy są szyfrowane w tranzycie za pomocą TLS. Serwer odbiorcy może je przeczytać.</string>
     <string name="transit_from_aster_description">Ta wiadomość pochodzi od firmy Aster, więc firma znała jej treść w chwili wysyłki. Jest chroniona w tranzycie, ale nie jest szyfrowana end-to-end.</string>

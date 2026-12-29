@@ -250,6 +250,8 @@ private const val LOCAL_DRAFT_MAP_LIMIT = 500
 private const val METADATA_PATCH_ATTEMPTS = 3
 private const val METADATA_PATCH_RETRY_DELAY_MS = 400L
 private const val DRAFT_UPDATE_CONFLICT_RETRIES = 2
+private const val DRAFT_SENT_HASH_LIMIT = 8
+private const val DRAFT_BASE_MAP_LIMIT = 200
 private const val HELD_DRAFT_LIMIT = 20
 const val HELD_DRAFTS_DIR_NAME = "held_drafts"
 private const val UNDO_DRAFT_VERSION_PREFS = "outbox_undo_draft_versions"
@@ -1470,6 +1472,9 @@ class MailRepository @Inject constructor(
     private val draft_save_mutex = kotlinx.coroutines.sync.Mutex()
     private val draft_session_ids = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val draft_versions = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val draft_bases = java.util.concurrent.ConcurrentHashMap<String, DraftBase>()
+    private val opened_drafts = java.util.concurrent.ConcurrentHashMap<String, DraftBase>()
+    private val copied_draft_ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val closed_draft_sessions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val retiring_draft_ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val _draft_changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 8)
@@ -3528,6 +3533,9 @@ class MailRepository @Inject constructor(
         runCatching { sent_folder_prefs.edit().remove(sent_folder_prefs_key()).apply() }
         draft_item_cache.clear()
         draft_versions.clear()
+        draft_bases.clear()
+        opened_drafts.clear()
+        copied_draft_ids.clear()
         draft_session_ids.clear()
         ratchet_undecryptable_at.clear()
         thread_snapshot_id_cache.clear()
@@ -4110,6 +4118,7 @@ class MailRepository @Inject constructor(
             pages++
         }
         val found = draft ?: throw IllegalStateException("draft not found")
+        opened_drafts[found.id] = DraftBase(found.version, listOfNotNull(server_content_hash(found)))
         val envelope = account_data_writer.retry_after_key_load {
             withContext(Dispatchers.IO) {
                 try_decrypt_envelope(
@@ -5560,6 +5569,9 @@ class MailRepository @Inject constructor(
         runCatching { draft_attachments_dir(context.cacheDir, draft_id).deleteRecursively() }
         draft_item_cache.remove(draft_id)
         draft_versions.remove(draft_id)
+        draft_bases.remove(draft_id)
+        opened_drafts.remove(draft_id)
+        runCatching { draft_base_prefs.edit().remove(draft_id).apply() }
         draft_session_ids.entries.removeAll { it.value == draft_id }
     }
 
@@ -10385,7 +10397,7 @@ class MailRepository @Inject constructor(
                 continue
             }
             val entry = pin_held_draft_version(owner, draft) ?: continue
-            val pinned_id = entry.existing_draft_id?.takeIf { is_uuid(it) && entry.held_version != null }
+            val pinned_id = entry.existing_draft_id?.takeIf { is_uuid(it) }
             entry.held_version?.let { version -> pinned_id?.let { draft_versions[it] = version } }
             val saved = save_draft(
                 subject = draft.subject,
@@ -10402,10 +10414,9 @@ class MailRepository @Inject constructor(
                 send_options = draft.send_options,
                 queue_offline = true,
                 send_owner = owner,
-                strict_version = pinned_id != null,
                 hold_if_refused = false,
             )
-            if (saved.isSuccess || saved.exceptionOrNull() is HeldUndoDraftChangedException) release_held_draft(owner, entry)
+            if (saved.isSuccess) release_held_draft(owner, entry)
         }
         if (held.isNotEmpty()) _draft_changes.tryEmit(Unit)
     }
@@ -10452,8 +10463,10 @@ class MailRepository @Inject constructor(
         send_owner: String? = null,
         strict_version: Boolean = false,
     ): String {
+        var replaced_id = target_id
+        var copying = false
         if (target_id != null && is_uuid(target_id)) {
-            val updated = update_existing_draft(
+            val outcome = update_existing_draft(
                 draft_id = target_id,
                 encrypted_content = encrypted_content,
                 content_nonce = content_nonce,
@@ -10462,9 +10475,13 @@ class MailRepository @Inject constructor(
                 send_owner = send_owner,
                 strict_version = strict_version,
             )
-            if (updated) {
+            if (outcome == DraftUpdateOutcome.updated) {
                 draft_item_cache.remove(target_id)
                 return target_id
+            }
+            if (outcome == DraftUpdateOutcome.changed) {
+                replaced_id = null
+                copying = true
             }
         }
         val normalized_draft_type = normalize_draft_type(draft_type)
@@ -10489,10 +10506,16 @@ class MailRepository @Inject constructor(
         )
         val new_id = response.id
         draft_versions[new_id] = response.version
-        if (target_id != null && target_id != new_id) {
-            runCatching { mail_api.delete_draft(target_id) }
-            draft_versions.remove(target_id)
+        store_draft_base(new_id, DraftBase(response.version, listOf(content_hash_of(encrypted_content))))
+        if (copying && target_id != null) {
+            draft_session_ids.entries.forEach { if (it.value == target_id) it.setValue(new_id) }
             draft_item_cache.remove(target_id)
+            copied_draft_ids.add(new_id)
+        }
+        if (replaced_id != null && replaced_id != new_id) {
+            runCatching { mail_api.delete_draft(replaced_id) }
+            draft_versions.remove(replaced_id)
+            draft_item_cache.remove(replaced_id)
         }
         draft_item_cache.remove(new_id)
         return new_id
@@ -10553,6 +10576,50 @@ class MailRepository @Inject constructor(
         runCatching { local_draft_prefs.edit().remove(key).apply() }
     }
 
+    private data class DraftBase(val version: Int, val content_hashes: List<String>)
+
+    private enum class DraftUpdateOutcome { updated, missing, changed }
+
+    private val draft_base_prefs by lazy {
+        context.getSharedPreferences("draft_bases", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun draft_base(draft_id: String): DraftBase? = draft_bases[draft_id] ?: runCatching {
+        val stored = draft_base_prefs.getString(draft_id, null) ?: return@runCatching null
+        val version = stored.substringBefore('|').toIntOrNull() ?: return@runCatching null
+        DraftBase(version, stored.substringAfter('|').split(',').filter { it.isNotEmpty() })
+    }.getOrNull()
+
+    private fun store_draft_base(draft_id: String, base: DraftBase) {
+        draft_bases[draft_id] = base
+        runCatching {
+            val editor = draft_base_prefs.edit()
+            if (draft_base_prefs.all.size >= DRAFT_BASE_MAP_LIMIT) editor.clear()
+            editor.putString(draft_id, "${base.version}|${base.content_hashes.joinToString(",")}").apply()
+        }
+    }
+
+    private fun server_content_hash(draft: org.astermail.android.api.mail.DraftItem): String? =
+        if (draft.encrypted_content.isNotEmpty()) content_hash_of(draft.encrypted_content)
+        else draft.content_hash.takeIf { it.isNotEmpty() }
+
+    fun note_draft_opened(draft_id: String) {
+        val opened = opened_drafts.remove(draft_id) ?: return
+        if (pending_action_queue?.has_queued_draft(draft_id) == true) return
+        draft_versions[draft_id] = opened.version
+        store_draft_base(draft_id, opened)
+    }
+
+    fun take_draft_copy_notice(draft_id: String?): Boolean =
+        draft_id != null && copied_draft_ids.remove(draft_id)
+
+    private suspend fun server_draft_or_null(draft_id: String): org.astermail.android.api.mail.DraftItem? =
+        try {
+            mail_api.get_draft(draft_id)
+        } catch (error: org.astermail.android.api.ApiError.NotFoundError) {
+            null
+        }
+
     private suspend fun update_existing_draft(
         draft_id: String,
         encrypted_content: String,
@@ -10561,16 +10628,29 @@ class MailRepository @Inject constructor(
         attachment_count: Int = 0,
         send_owner: String? = null,
         strict_version: Boolean = false,
-    ): Boolean {
-        var version = draft_versions[draft_id]
-            ?: draft_item_cache[draft_id]?.version
-            ?: runCatching { mail_api.get_draft(draft_id).version }.getOrElse { error ->
-                if (error is org.astermail.android.api.ApiError.NotFoundError) return false
-                throw error
-            }
+    ): DraftUpdateOutcome {
+        val known = draft_base(draft_id)
+        var sent_hashes = known?.content_hashes.orEmpty()
+        fun is_own(draft: org.astermail.android.api.mail.DraftItem): Boolean =
+            server_content_hash(draft)?.let { it in sent_hashes } == true
+
+        var version = draft_versions[draft_id] ?: known?.version
+        if (version == null && strict_version) {
+            version = draft_item_cache[draft_id]?.version
+                ?: server_draft_or_null(draft_id)?.version
+                ?: return DraftUpdateOutcome.missing
+        }
+        if (version == null) {
+            val server = server_draft_or_null(draft_id) ?: return DraftUpdateOutcome.missing
+            if (!is_own(server)) return DraftUpdateOutcome.changed
+            version = server.version
+        }
 
         repeat(DRAFT_UPDATE_CONFLICT_RETRIES) {
             if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
+            val base_version: Int = version!!
+            sent_hashes = (sent_hashes + content_hash_of(encrypted_content)).distinct().takeLast(DRAFT_SENT_HASH_LIMIT)
+            store_draft_base(draft_id, DraftBase(base_version, sent_hashes))
             val response = runCatching {
                 mail_api.update_draft(
                     draft_id,
@@ -10578,7 +10658,7 @@ class MailRepository @Inject constructor(
                         encrypted_content = encrypted_content,
                         content_nonce = content_nonce,
                         content_hash = content_hash,
-                        version = version,
+                        version = base_version,
                         size_bytes = encrypted_content.length,
                         has_attachments = attachment_count > 0,
                         attachment_count = attachment_count,
@@ -10588,19 +10668,21 @@ class MailRepository @Inject constructor(
                 if (error is org.astermail.android.api.ApiError.NotFoundError) {
                     draft_versions.remove(draft_id)
                     if (strict_version) throw HeldUndoDraftChangedException()
-                    return false
+                    return DraftUpdateOutcome.missing
                 }
                 throw error
             }
             if (response.success) {
                 draft_versions[draft_id] = response.version
-                return true
+                store_draft_base(draft_id, DraftBase(response.version, sent_hashes))
+                return DraftUpdateOutcome.updated
             }
             if (strict_version) throw HeldUndoDraftChangedException()
-            val current = response.current_version ?: return false
-            version = current
+            val server = server_draft_or_null(draft_id) ?: return DraftUpdateOutcome.missing
+            if (!is_own(server)) return DraftUpdateOutcome.changed
+            version = server.version
         }
-        return false
+        return DraftUpdateOutcome.changed
     }
 
     fun release_draft_session(session_id: String) {

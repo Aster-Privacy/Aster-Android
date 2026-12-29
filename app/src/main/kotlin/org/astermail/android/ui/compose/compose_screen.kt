@@ -1592,6 +1592,7 @@ private fun compose_screen_content(
                     pending_draft_from = msg.sender_email.trim()
                 }
                 draft_loaded = true
+                mail_vm.note_draft_opened(draft_id)
             }
         }
     }
@@ -2082,6 +2083,9 @@ private fun compose_screen_content(
             )
             if (result.isSuccess) {
                 current_draft_id = result.getOrNull().orEmpty()
+                if (mail_vm.take_draft_copy_notice(current_draft_id)) {
+                    app_toast.show(context.getString(R.string.draft_saved_as_copy))
+                }
                 val problem = attachment_problem
                 if (problem == null) {
                     draft_status = draft_save_status.saved
