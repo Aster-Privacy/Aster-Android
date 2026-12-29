@@ -5668,7 +5668,7 @@ class MailViewModel @Inject constructor(
         }
     }
 
-    fun star_bulk(item_ids: List<String>) {
+    fun star_bulk(item_ids: List<String>, selection_total: Int = 0) {
         val ids = item_ids.filter { it != DEMO_PHISH_ITEM_ID }
         if (ids.isEmpty()) return
         val id_set = ids.toSet()
@@ -5746,9 +5746,10 @@ class MailViewModel @Inject constructor(
                 }
                 emit_toast(context.getString(R.string.failed_to_update_selection))
             } else {
+                val count = scope_toast_count(ids.size, selection_total)
                 emit_toast(
-                    if (new_starred) context.resources.getQuantityString(R.plurals.starred_count, ids.size, ids.size)
-                    else context.resources.getQuantityString(R.plurals.unstarred_count, ids.size, ids.size),
+                    if (new_starred) context.resources.getQuantityString(R.plurals.starred_count, count, count)
+                    else context.resources.getQuantityString(R.plurals.unstarred_count, count, count),
                 )
             }
         }
@@ -7399,7 +7400,7 @@ class MailViewModel @Inject constructor(
         }
     }
 
-    fun star_scope(folder: String, is_starred: Boolean) {
+    fun star_scope(folder: String, is_starred: Boolean, selection_total: Int = 0) {
         val prior = _inbox_state.value
         val snapshot = prior.items
         val removes = folder == "starred" && !is_starred
@@ -7416,7 +7417,8 @@ class MailViewModel @Inject constructor(
                     invalidate_caches(listOf(folder, "starred"))
                     load_stats(force = true)
                     refresh()
-                    val count = if (response.batch_id == QUEUED_BATCH_ID) snapshot.size else response.affected_count
+                    val changed = if (response.batch_id == QUEUED_BATCH_ID) snapshot.size else response.affected_count
+                    val count = scope_toast_count(changed, selection_total)
                     emit_toast(
                         if (is_starred) context.resources.getQuantityString(R.plurals.starred_count, count, count)
                         else context.resources.getQuantityString(R.plurals.unstarred_count, count, count),
@@ -8843,6 +8845,9 @@ internal fun rebase_offset_cursor(cursor: String, loaded_count: Int): String {
     val offset = cursor.toIntOrNull() ?: return cursor
     return minOf(offset, maxOf(0, loaded_count)).toString()
 }
+
+internal fun scope_toast_count(changed_messages: Int, selection_total: Int): Int =
+    if (selection_total > 0) minOf(changed_messages, selection_total) else changed_messages
 
 internal fun merge_scope_read_ids(
     live: List<String>,

@@ -2066,7 +2066,8 @@ fun InboxScreen(
     fun star_selected() {
         val thread_ids = selected_ids.toSet()
         val new_starred = emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred }
-        with_selection_ids { ids -> mail_vm.star_bulk(ids) }
+        val selection_total = if (scope_selection) folder_total else 0
+        with_selection_ids { ids -> mail_vm.star_bulk(ids, selection_total = selection_total) }
         for (i in emails.indices) {
             if ((thread_row_covers(emails[i], thread_ids, grouping_enabled)) && emails[i].is_starred != new_starred) {
                 emails[i] = emails[i].copy(is_starred = new_starred)
@@ -2165,7 +2166,11 @@ fun InboxScreen(
         val server_scope = scope_selection && mail_vm.folder_uses_server_scope(current_folder)
         if (server_scope && action_id == "star") {
             val thread_ids = selected_ids.toSet()
-            mail_vm.star_scope(current_folder, emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred })
+            mail_vm.star_scope(
+                folder = current_folder,
+                is_starred = emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred },
+                selection_total = folder_total,
+            )
             exit_select_mode()
             return
         }
