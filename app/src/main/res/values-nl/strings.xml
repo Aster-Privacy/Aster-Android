@@ -1791,11 +1791,9 @@
     <string name="revoke_api_key_confirm_message">Apps die deze sleutel gebruiken werken meteen niet meer. Dit kun je niet terugdraaien.</string>
     <string name="signature_name">Naam</string>
     <string name="signature_apply_to">Toepassen op</string>
-    <string name="signature_apply_default">Standaard (alle aliassen)</string>
     <string name="signature_placement_above">Boven geciteerde tekst</string>
     <string name="signature_placement_below">Onder geciteerde tekst</string>
     <string name="signature_placement_inherit">Globale instelling volgen</string>
-    <string name="signature_alias_conflict">Deze alias heeft al een handtekening.</string>
     <string name="signature_edit_as_plain">Bewerken als platte tekst</string>
     <string name="signature_placement">Plaatsing</string>
     <string name="add_signature">Handtekening toevoegen</string>
@@ -3027,7 +3025,6 @@
     <string name="show_email_preview">Voorbeeldtekst</string>
     <string name="show_email_preview_subtitle">Toon een regel berichttekst in de berichtenlijst</string>
     <string name="signature_hint_content">Voer de handtekeningtekst in.</string>
-    <string name="signature_set_default">Gebruiken als standaardhandtekening</string>
     <string name="star_failed">Ster toevoegen mislukt</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="time_format">Tijdnotatie</string>
@@ -4046,4 +4043,15 @@
     <string name="reply_from_unknown_message">Aster kan niet bepalen op welk van je adressen dit bericht is ontvangen. Je antwoord gebruikt %1$s.</string>
     <string name="not_spam_shares">Hiermee laat je Aster met een hash van het adres en domein weten dat de afzender geen spam is.</string>
     <string name="report_phishing_shares">Hiermee wordt Aster over de afzender geïnformeerd, mogelijk met de domeinen van links in het bericht.</string>
+    <string name="signature_all_other_addresses">Alle andere adressen</string>
+    <string name="signature_used_for_other_addresses">Gebruikt voor alle andere adressen</string>
+    <string name="signature_used_by">Gebruikt door %1$s</string>
+    <string name="signature_not_used_automatically">Wordt niet automatisch gebruikt</string>
+    <string name="signature_default_locked_hint">Schakel dit in bij een andere handtekening om dit te wijzigen</string>
+    <string name="signature_turned_off">Uitgeschakeld</string>
+    <string name="signature_moves_from">Wordt bij het opslaan hierheen verplaatst vanaf %1$s</string>
+    <string name="signature_copy_name">%1$s (kopie)</string>
+    <string name="signature_stays_in_list">De bijbehorende handtekening blijft in je lijst staan.</string>
+    <string name="signatures_keep_addresses">Handtekeningen blijven bij dezelfde e-mailadressen.</string>
+    <string name="signature_set_as_default">Als standaard instellen</string>
 </resources>

@@ -1785,11 +1785,9 @@
     <string name="revoke_api_key_confirm_message">使用该密钥的应用会立即失效，且无法恢复。</string>
     <string name="signature_name">名称</string>
     <string name="signature_apply_to">应用于</string>
-    <string name="signature_apply_default">默认（所有别名）</string>
     <string name="signature_placement_above">引用文本上方</string>
     <string name="signature_placement_below">引用文本下方</string>
     <string name="signature_placement_inherit">跟随全局设置</string>
-    <string name="signature_alias_conflict">该别名已经有签名。</string>
     <string name="signature_edit_as_plain">以纯文本编辑</string>
     <string name="signature_placement">位置</string>
     <string name="add_signature">添加签名</string>
@@ -3007,7 +3005,6 @@
     <string name="show_email_preview">预览文本</string>
     <string name="show_email_preview_subtitle">在收件箱列表中显示一行邮件正文</string>
     <string name="signature_hint_content">输入签名文本。</string>
-    <string name="signature_set_default">用作默认签名</string>
     <string name="star_failed">无法添加星标</string>
     <string name="tab_label_with_count">%1$s（%2$d）</string>
     <string name="time_format">时间格式</string>
@@ -4014,4 +4011,15 @@
     <string name="reply_from_unknown_message">Aster 无法判断你的哪个地址收到了这封邮件。回复将使用 %1$s。</string>
     <string name="not_spam_shares">此操作使用发件人地址和域名的哈希值，告知 Aster 该发件人不是垃圾邮件发送者。</string>
     <string name="report_phishing_shares">此操作会向 Aster 提供发件人信息，可能包括邮件中链接的域名。</string>
+    <string name="signature_all_other_addresses">所有其他地址</string>
+    <string name="signature_used_for_other_addresses">用于所有其他地址</string>
+    <string name="signature_used_by">%1$s 正在使用</string>
+    <string name="signature_not_used_automatically">不会自动使用</string>
+    <string name="signature_default_locked_hint">如需更改，请在另一个签名中开启此项</string>
+    <string name="signature_turned_off">已停用</string>
+    <string name="signature_moves_from">保存后将从 %1$s 移到此处</string>
+    <string name="signature_copy_name">%1$s（副本）</string>
+    <string name="signature_stays_in_list">它的签名会保留在您的列表中。</string>
+    <string name="signatures_keep_addresses">签名仍对应相同的邮箱地址。</string>
+    <string name="signature_set_as_default">设为默认</string>
 </resources>

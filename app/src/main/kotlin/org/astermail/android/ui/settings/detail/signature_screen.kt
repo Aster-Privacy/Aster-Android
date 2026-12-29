@@ -27,6 +27,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,7 +83,18 @@ import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.settings.DecryptedSignature
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.settings.shared_settings_view_model
-import org.astermail.android.settings.signature_sender_id
+import org.astermail.android.settings.SignatureAddress
+import org.astermail.android.settings.SignatureDraft
+import org.astermail.android.settings.build_signature_addresses
+import org.astermail.android.settings.signature_address_groups
+import org.astermail.android.settings.signature_address_owner
+import org.astermail.android.settings.signature_address_selected
+import org.astermail.android.settings.signature_assignment
+import org.astermail.android.settings.signature_can_set_default
+import org.astermail.android.settings.signature_default_checked
+import org.astermail.android.settings.signature_used_by
+import org.astermail.android.settings.toggle_signature_address
+import org.astermail.android.settings.toggle_signature_domain
 import org.astermail.android.ui.settings.join_launched
 
 @Composable
@@ -94,7 +112,24 @@ fun SignatureScreen(
     var editing by remember { mutableStateOf<DecryptedSignature?>(null) }
     var editing_id by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
+    var duplicate_of by rememberSaveable { mutableStateOf<String?>(null) }
     var pending_delete by remember { mutableStateOf<DecryptedSignature?>(null) }
+    val multi by vm.signature_multi.collectAsStateWithLifecycle()
+    val addresses = remember(state.user?.email, state.aliases, state.custom_domain_addresses, state.domains, state.ghost_aliases) {
+        build_signature_addresses(
+            primary_email = state.user?.email,
+            aliases = state.aliases,
+            domain_addresses = state.custom_domain_addresses,
+            domains = state.domains,
+            ghosts = state.ghost_aliases,
+        )
+    }
+    fun close_editor() {
+        editing = null
+        editing_id = null
+        creating = false
+        duplicate_of = null
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val save_scope = androidx.compose.runtime.rememberCoroutineScope()
     var fitting_signature by remember { mutableStateOf(false) }
@@ -113,6 +148,10 @@ fun SignatureScreen(
     }
 
     LaunchedEffect(Unit) {
+        vm.load_profile()
+        vm.load_custom_domain_addresses()
+        vm.load_domains(prefetch_dns = false)
+        vm.load_ghost_aliases()
         vm.load_aliases()
         vm.load_signature()
         vm.load_preferences()
@@ -127,77 +166,75 @@ fun SignatureScreen(
     ) { editor_open ->
     if (editor_open) {
         val held_initial = remember { editing }
+        val duplicate_source = remember(duplicate_of, signatures.isEmpty()) {
+            signatures.firstOrNull { it.id == duplicate_of }
+        }
+        val copy_name = duplicate_source?.let { stringResource(R.string.signature_copy_name, it.name) }
         signature_edit_modal(
             initial = held_initial,
-            aliases = state.aliases,
+            seed = held_initial ?: duplicate_source,
+            seed_name = copy_name ?: held_initial?.name.orEmpty(),
+            addresses = addresses,
             all_signatures = signatures,
-            on_cancel = { editing = null; editing_id = null; creating = false },
-            on_save = save@{ name, raw_content, alias_id, placement, is_html, is_default ->
+            multi = multi,
+            on_cancel = { close_editor() },
+            on_save = save@{ draft, chosen_default ->
                 if (fitting_signature) return@save
+                val target = editing
+                if (editing_id != null && target == null) return@save
                 fitting_signature = true
                 save_scope.launch {
-                    val content = if (is_html) {
-                        vm.fit_signature_for_save(raw_content)
+                    val content = if (draft.is_html) {
+                        vm.fit_signature_for_save(draft.content)
                     } else {
-                        raw_content.takeIf { org.astermail.android.settings.signature_fits(it) }
+                        draft.content.takeIf { org.astermail.android.settings.signature_fits(it) }
                     }
-                    fitting_signature = false
                     if (content == null) {
+                        fitting_signature = false
                         org.astermail.android.ui.common.app_toast.show(org.astermail.android.ui.common.TopToastState(message = context.getString(R.string.signature_too_large).toString(), duration_ms = org.astermail.android.ui.common.toast_action_duration_ms))
                         return@launch
                     }
-                    val target = editing
+                    val assignment = signature_assignment(
+                        original = held_initial ?: target,
+                        all = signatures,
+                        selected = draft.address_ids,
+                        chosen = chosen_default,
+                        multi = multi,
+                        duplicate = duplicate_of != null,
+                    )
+                    val finish = { saved: Boolean ->
+                        fitting_signature = false
+                        if (saved) close_editor()
+                    }
                     if (target != null) {
                         vm.update_signature(
                             id = target.id,
-                            name = name,
+                            name = draft.name,
                             content = content,
-                            is_html = is_html,
-                            alias_id = alias_id,
-                            placement = placement,
-                            clear_alias = alias_id == null,
+                            is_html = draft.is_html,
+                            alias_id = assignment.alias_id.takeIf { assignment.send_alias },
+                            placement = draft.placement,
+                            clear_alias = assignment.send_alias && assignment.alias_id == null,
+                            address_ids = assignment.address_ids,
+                            make_default = assignment.make_default,
+                            on_result = finish,
                         )
-                        if (is_default && !target.is_default && alias_id == null) {
-                            vm.set_default_signature(target.id)
-                        }
                     } else {
                         vm.create_signature(
-                            name = name,
+                            name = draft.name,
                             content = content,
-                            is_default = is_default && alias_id == null,
-                            is_html = is_html,
-                            alias_id = alias_id,
-                            placement = placement,
+                            is_default = assignment.make_default,
+                            is_html = draft.is_html,
+                            alias_id = assignment.alias_id,
+                            placement = draft.placement,
+                            address_ids = assignment.address_ids,
+                            on_result = finish,
                         )
                     }
-                    editing = null
-                    editing_id = null
-                    creating = false
                 }
             },
             on_delete = { pending_delete = editing },
         )
-        val delete_target = pending_delete
-        if (delete_target != null) {
-            org.astermail.android.design.components.AsterAlertDialog(
-                on_dismiss = { pending_delete = null },
-                title = stringResource(R.string.delete_signature),
-                message = stringResource(
-                    R.string.delete_signature_message,
-                    delete_target.name.ifBlank { stringResource(R.string.signature) },
-                ),
-                confirm_label = stringResource(R.string.delete),
-                cancel_label = stringResource(R.string.cancel),
-                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
-                on_confirm = {
-                    pending_delete = null
-                    vm.delete_signature(delete_target.id)
-                    editing = null
-                    editing_id = null
-                    creating = false
-                },
-            )
-        }
     } else {
     detail_scaffold(
         title = stringResource(R.string.signature),
@@ -205,6 +242,8 @@ fun SignatureScreen(
         on_refresh = {
             vm.join_launched {
                 vm.load_aliases(force = true)
+                vm.load_custom_domain_addresses(force = true)
+                vm.load_ghost_aliases()
                 vm.load_signature()
                 vm.load_preferences(force = true)
             }
@@ -213,41 +252,35 @@ fun SignatureScreen(
     ) {
         preferences_save_error_banner()
         section_label(stringResource(R.string.your_signature))
-        AsterCard(modifier = Modifier.fillMaxWidth()) {
-            Column {
-                if (signatures.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(AsterSpacing.lg),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.signature_placeholder),
-                            color = colors.text_muted,
-                            fontSize = 14.sp,
-                        )
-                    }
-                } else {
-                    val sorted = signatures.sortedWith(
-                        compareByDescending<DecryptedSignature> { it.alias_id == null && it.is_default }
-                            .thenBy { it.alias_id ?: "" }
-                            .thenBy { it.name },
+        if (signatures.isEmpty()) {
+            AsterCard(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(AsterSpacing.lg),
+                ) {
+                    Text(
+                        text = stringResource(R.string.signature_placeholder),
+                        color = colors.text_muted,
+                        fontSize = 14.sp,
                     )
-                    sorted.forEach { sig ->
-                        val subtitle = if (sig.alias_id == null) {
-                            stringResource(R.string.signature_apply_default)
-                        } else {
-                            val sender_id = signature_sender_id(sig.alias_id)
-                            state.aliases.firstOrNull { it.id == sender_id }?.address
-                                ?: state.custom_domain_addresses.firstOrNull { it.id == sender_id }?.address.orEmpty()
-                        }
-                        detail_row(
-                            title = sig.name.ifBlank { stringResource(R.string.signature) },
-                            subtitle = subtitle,
-                            on_click = { editing = sig; editing_id = sig.id },
-                        )
-                    }
                 }
+            }
+        } else {
+            val sorted = signatures.sortedWith(
+                compareByDescending<DecryptedSignature> { it.is_default }.thenBy { it.name.lowercase() },
+            )
+            sorted.forEachIndexed { index, sig ->
+                if (index > 0) v_gap(AsterSpacing.sm)
+                signature_list_row(
+                    signature = sig,
+                    used_by = signature_used_by(sig, addresses),
+                    can_set_default = signature_can_set_default(sig, multi),
+                    on_set_default = { vm.set_default_signature(sig.id) },
+                    on_edit = { editing = sig; editing_id = sig.id },
+                    on_duplicate = { duplicate_of = sig.id; creating = true },
+                    on_delete = { pending_delete = sig },
+                )
             }
         }
         v_gap(AsterSpacing.md)
@@ -298,6 +331,233 @@ fun SignatureScreen(
     }
     }
     }
+    val delete_target = pending_delete
+    if (delete_target != null) {
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = { pending_delete = null },
+            title = stringResource(R.string.delete_signature),
+            message = stringResource(
+                R.string.delete_signature_message,
+                delete_target.name.ifBlank { stringResource(R.string.signature) },
+            ),
+            confirm_label = stringResource(R.string.delete),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = {
+                pending_delete = null
+                vm.delete_signature(delete_target.id)
+                close_editor()
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun signature_list_row(
+    signature: DecryptedSignature,
+    used_by: List<String>,
+    can_set_default: Boolean,
+    on_set_default: () -> Unit,
+    on_edit: () -> Unit,
+    on_duplicate: () -> Unit,
+    on_delete: () -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    val preview = remember(signature.content, signature.is_html) {
+        val text = if (signature.is_html) {
+            org.astermail.android.mail.strip_body_html(signature.content)
+        } else {
+            signature.content
+        }
+        text.trim()
+    }
+    AsterCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = on_edit)
+                .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = signature.name.ifBlank { stringResource(R.string.signature) },
+                    color = colors.text_primary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (signature.is_default) {
+                    Spacer(Modifier.width(AsterSpacing.sm))
+                    Text(
+                        text = stringResource(R.string.default_signature_name),
+                        color = colors.accent_blue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (preview.isNotEmpty()) {
+                Text(
+                    text = preview,
+                    color = colors.text_tertiary,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (signature.is_default) {
+                signature_usage_line(stringResource(R.string.signature_used_for_other_addresses))
+            }
+            if (used_by.isNotEmpty()) {
+                signature_usage_line(stringResource(R.string.signature_used_by, used_by.joinToString(", ")))
+            } else if (!signature.is_default) {
+                signature_usage_line(stringResource(R.string.signature_not_used_automatically))
+            }
+            FlowRow {
+                if (can_set_default) {
+                    TextButton(onClick = on_set_default) {
+                        Text(stringResource(R.string.signature_set_as_default), color = colors.accent_blue)
+                    }
+                }
+                TextButton(onClick = on_edit) {
+                    Text(stringResource(R.string.edit), color = colors.accent_blue)
+                }
+                TextButton(onClick = on_duplicate) {
+                    Text(stringResource(R.string.mail_rules_duplicate), color = colors.accent_blue)
+                }
+                TextButton(onClick = on_delete) {
+                    Text(stringResource(R.string.delete), color = colors.danger)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun signature_usage_line(text: String) {
+    Text(
+        text = text,
+        color = AsterMaterial.colors.text_secondary,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(top = AsterSpacing.xs),
+    )
+}
+
+@Composable
+private fun signature_check_row(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    notes: List<String>,
+    on_toggle: () -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { on_toggle() })
+            .heightIn(min = 48.dp)
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Spacer(Modifier.width(AsterSpacing.md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                color = if (enabled) colors.text_primary else colors.text_muted,
+                fontSize = 15.sp,
+            )
+            notes.forEach { note ->
+                Text(text = note, color = colors.text_secondary, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun signature_apply_to(
+    original: DecryptedSignature?,
+    addresses: List<SignatureAddress>,
+    all_signatures: List<DecryptedSignature>,
+    selected: List<String>,
+    chosen_default: Boolean?,
+    multi: Boolean,
+    on_change: (selected: List<String>, chosen_default: Boolean?) -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    val default_checked = signature_default_checked(original, all_signatures, selected, chosen_default, multi)
+    val default_locked = original?.is_default == true && default_checked
+    val groups = signature_address_groups(
+        addresses = addresses,
+        assigned = original?.address_ids.orEmpty() + selected,
+        include_primary = multi,
+    )
+    AsterCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            signature_check_row(
+                label = stringResource(R.string.signature_all_other_addresses),
+                checked = default_checked,
+                enabled = !default_locked,
+                notes = if (default_locked) listOf(stringResource(R.string.signature_default_locked_hint)) else emptyList(),
+                on_toggle = {
+                    if (multi) {
+                        on_change(selected, !default_checked)
+                    } else {
+                        on_change(emptyList(), true)
+                    }
+                },
+            )
+            groups.forEach { group ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AsterSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = group.domain,
+                        color = colors.text_tertiary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (multi) {
+                        TextButton(onClick = { on_change(toggle_signature_domain(selected, group), chosen_default) }) {
+                            Text(stringResource(R.string.select_all), color = colors.accent_blue)
+                        }
+                    }
+                }
+                group.addresses.forEach { address ->
+                    val checked = signature_address_selected(selected, address.id)
+                    val owner = signature_address_owner(all_signatures, original?.id, address.id)
+                    val notes = mutableListOf<String>()
+                    if (address.is_primary) notes.add(stringResource(R.string.primary_address))
+                    if (!address.enabled) notes.add(stringResource(R.string.signature_turned_off))
+                    if (owner != null) {
+                        val owner_name = owner.name.ifBlank { stringResource(R.string.signature) }
+                        notes.add(
+                            if (checked) {
+                                stringResource(R.string.signature_moves_from, owner_name)
+                            } else {
+                                stringResource(R.string.signature_used_by, owner_name)
+                            },
+                        )
+                    }
+                    signature_check_row(
+                        label = address.email,
+                        checked = checked,
+                        enabled = multi || checked || owner == null,
+                        notes = notes,
+                        on_toggle = {
+                            on_change(toggle_signature_address(selected, address.id, multi), chosen_default)
+                        },
+                    )
+                }
+            }
+        }
+    }
 }
 
 private val signature_content_saver = Saver<MutableState<String>, String>(
@@ -308,19 +568,22 @@ private val signature_content_saver = Saver<MutableState<String>, String>(
 @Composable
 private fun signature_edit_modal(
     initial: DecryptedSignature?,
-    aliases: List<org.astermail.android.api.settings.AliasInfo>,
+    seed: DecryptedSignature?,
+    seed_name: String,
+    addresses: List<SignatureAddress>,
     all_signatures: List<DecryptedSignature>,
+    multi: Boolean,
     on_cancel: () -> Unit,
-    on_save: (name: String, content: String, alias_id: String?, placement: Int?, is_html: Boolean, is_default: Boolean) -> Unit,
+    on_save: (draft: SignatureDraft, chosen_default: Boolean?) -> Unit,
     on_delete: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
-    var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
-    var content by rememberSaveable(saver = signature_content_saver) { mutableStateOf(initial?.content.orEmpty()) }
-    var alias_id by rememberSaveable { mutableStateOf(initial?.alias_id) }
-    var placement by rememberSaveable { mutableStateOf(initial?.placement) }
-    var is_default by rememberSaveable { mutableStateOf(initial?.is_default ?: (initial == null)) }
-    var is_html by rememberSaveable { mutableStateOf(initial?.is_html ?: false) }
+    var name by rememberSaveable { mutableStateOf(seed_name) }
+    var content by rememberSaveable(saver = signature_content_saver) { mutableStateOf(seed?.content.orEmpty()) }
+    var selected by rememberSaveable { mutableStateOf(initial?.address_ids.orEmpty()) }
+    var chosen_default by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var placement by rememberSaveable { mutableStateOf(seed?.placement) }
+    var is_html by rememberSaveable { mutableStateOf(seed?.is_html ?: false) }
     val editor_controller = remember { signature_editor_controller() }
 
     fun commit(latest_content: String) {
@@ -330,7 +593,10 @@ private fun signature_edit_modal(
             latest_content
         }
         if (prepared.isBlank()) return
-        on_save(name, prepared, alias_id, placement, is_html, is_default)
+        on_save(
+            SignatureDraft(name, prepared, is_html, placement, selected),
+            chosen_default,
+        )
     }
 
     detail_scaffold(
@@ -386,54 +652,18 @@ private fun signature_edit_modal(
         }
         v_gap(AsterSpacing.lg)
         section_label(stringResource(R.string.signature_apply_to))
-        AsterCard(modifier = Modifier.fillMaxWidth()) {
-            Column {
-                dropdown_row(
-                    label = stringResource(R.string.signature_apply_default),
-                    selected = alias_id == null,
-                    on_click = { alias_id = null },
-                )
-                aliases.filter { it.can_send && it.address.contains('@') }.forEach { a ->
-                    val in_use_by_other = all_signatures.any {
-                        it.alias_id == a.id && it.id != initial?.id
-                    }
-                    val label = if (in_use_by_other) {
-                        a.address + " (" + stringResource(R.string.signature_alias_conflict) + ")"
-                    } else {
-                        a.address
-                    }
-                    dropdown_row(
-                        label = label,
-                        selected = alias_id == a.id,
-                        on_click = { if (!in_use_by_other) alias_id = a.id },
-                    )
-                }
-            }
-        }
-        if (alias_id == null) {
-            v_gap(AsterSpacing.lg)
-            AsterCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.signature_set_default),
-                        color = colors.text_primary,
-                        fontSize = 15.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(AsterSpacing.md))
-                    AsterSwitch(
-                        checked = is_default,
-                        enabled = initial?.is_default != true,
-                        onCheckedChange = { is_default = it },
-                    )
-                }
-            }
-        }
+        signature_apply_to(
+            original = initial,
+            addresses = addresses,
+            all_signatures = all_signatures,
+            selected = selected,
+            chosen_default = chosen_default,
+            multi = multi,
+            on_change = { next, chosen ->
+                selected = next
+                chosen_default = chosen
+            },
+        )
         v_gap(AsterSpacing.lg)
         section_label(stringResource(R.string.signature_placement))
         AsterCard(modifier = Modifier.fillMaxWidth()) {

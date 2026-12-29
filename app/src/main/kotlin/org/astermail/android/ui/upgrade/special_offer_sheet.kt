@@ -285,6 +285,8 @@ internal fun domain_announcement(
         checked = true
     }
     if (changing && inbox) {
+        val signature_multi by settings.signature_multi.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { settings.load_signature() }
         org.astermail.android.ui.settings.detail.change_primary_address_dialog(
             current_address = profile.user?.email.orEmpty(),
             display_name = profile.user?.display_name.orEmpty(),
@@ -295,8 +297,10 @@ internal fun domain_announcement(
             on_changed = {
                 settings.load_profile(force = true)
                 settings.load_aliases(force = true)
+                settings.load_signature()
                 vm.load_eligibility()
             },
+            keeps_signatures = signature_multi,
             vm = vm,
         )
         return

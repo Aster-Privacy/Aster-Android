@@ -1791,11 +1791,9 @@
     <string name="revoke_api_key_confirm_message">Bu anahtarı kullanan uygulamalar hemen çalışmayı durdurur. Bu geri alınamaz.</string>
     <string name="signature_name">Ad</string>
     <string name="signature_apply_to">Şuna uygula</string>
-    <string name="signature_apply_default">Varsayılan (tüm takma adlar)</string>
     <string name="signature_placement_above">Alıntılanan metnin üstünde</string>
     <string name="signature_placement_below">Alıntılanan metnin altında</string>
     <string name="signature_placement_inherit">Genel ayarı kullan</string>
-    <string name="signature_alias_conflict">Bu takma adın zaten bir imzası var.</string>
     <string name="signature_edit_as_plain">Düz metin olarak düzenle</string>
     <string name="signature_placement">Konum</string>
     <string name="add_signature">İmza ekle</string>
@@ -3027,7 +3025,6 @@
     <string name="show_email_preview">Önizleme metni</string>
     <string name="show_email_preview_subtitle">Gelen kutusu listesinde iletinin bir satırını göster</string>
     <string name="signature_hint_content">İmza metnini girin.</string>
-    <string name="signature_set_default">Varsayılan imza olarak kullan</string>
     <string name="star_failed">Yıldız eklenemedi</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="time_format">Saat formatı</string>
@@ -4046,4 +4043,15 @@
     <string name="reply_from_unknown_message">Aster bu iletinin hangi adresinize geldiğini belirleyemiyor. Yanıtınız %1$s adresini kullanır.</string>
     <string name="not_spam_shares">Bu işlem, gönderenin adres ve alan adının karmasını kullanarak Aster’a gönderenin spam olmadığını bildirir.</string>
     <string name="report_phishing_shares">Bu işlem Aster’a gönderen hakkında bilgi verir; iletideki bağlantıların alan adları da dahil olabilir.</string>
+    <string name="signature_all_other_addresses">Diğer tüm adresler</string>
+    <string name="signature_used_for_other_addresses">Diğer tüm adresler için kullanılır</string>
+    <string name="signature_used_by">Kullanan: %1$s</string>
+    <string name="signature_not_used_automatically">Otomatik olarak kullanılmaz</string>
+    <string name="signature_default_locked_hint">Bunu değiştirmek için başka bir imzada açın</string>
+    <string name="signature_turned_off">Kapalı</string>
+    <string name="signature_moves_from">Kaydettiğinizde %1$s imzasından buraya taşınır</string>
+    <string name="signature_copy_name">%1$s (kopya)</string>
+    <string name="signature_stays_in_list">İmzası listenizde kalır.</string>
+    <string name="signatures_keep_addresses">İmzalar aynı e-posta adreslerinde kalır.</string>
+    <string name="signature_set_as_default">Varsayılan olarak ayarla</string>
 </resources>

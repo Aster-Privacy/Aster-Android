@@ -33,9 +33,9 @@ class pick_signature_test {
     fun a_ghost_address_only_carries_a_signature_bound_to_it() {
         val main = signature(null, default = true)
         val ghost = signature("ghost-g1")
-        assertSame(main, pick_signature(listOf(main, ghost), "a1", bound_only = false))
-        assertSame(ghost, pick_signature(listOf(main, ghost), "g1", bound_only = true))
-        assertNull(pick_signature(listOf(main), "g1", bound_only = true))
-        assertNull(pick_signature(listOf(main), null, bound_only = true))
+        assertSame(main, pick_signature(listOf(main, ghost), "a1", ghost = false))
+        assertSame(ghost, pick_signature(listOf(main, ghost), "g1", ghost = true))
+        assertNull(pick_signature(listOf(main), "g1", ghost = true))
+        assertNull(pick_signature(listOf(main), null, ghost = true))
     }
 }

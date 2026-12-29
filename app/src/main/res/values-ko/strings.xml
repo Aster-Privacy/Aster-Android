@@ -1785,11 +1785,9 @@
     <string name="revoke_api_key_confirm_message">이 키를 쓰는 앱은 즉시 작동을 멈춥니다. 되돌릴 수 없습니다.</string>
     <string name="signature_name">이름</string>
     <string name="signature_apply_to">적용 대상</string>
-    <string name="signature_apply_default">기본 (모든 별칭)</string>
     <string name="signature_placement_above">인용문 위</string>
     <string name="signature_placement_below">인용문 아래</string>
     <string name="signature_placement_inherit">전체 설정 따르기</string>
-    <string name="signature_alias_conflict">이 별칭에는 이미 서명이 있습니다.</string>
     <string name="signature_edit_as_plain">일반 텍스트로 편집</string>
     <string name="signature_placement">위치</string>
     <string name="add_signature">서명 추가</string>
@@ -3007,7 +3005,6 @@
     <string name="show_email_preview">미리보기 텍스트</string>
     <string name="show_email_preview_subtitle">받은편지함 목록에 메시지 본문을 한 줄 표시합니다</string>
     <string name="signature_hint_content">서명 텍스트를 입력하세요.</string>
-    <string name="signature_set_default">기본 서명으로 사용</string>
     <string name="star_failed">별표를 추가하지 못했습니다</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="time_format">시간 형식</string>
@@ -4014,4 +4011,15 @@
     <string name="reply_from_unknown_message">Aster는 어느 주소로 이 메시지를 받았는지 알 수 없습니다. 답장은 %1$s에서 보냅니다.</string>
     <string name="not_spam_shares">발신자 주소와 도메인의 해시를 사용해 이 발신자가 스팸이 아니라고 Aster에 알립니다.</string>
     <string name="report_phishing_shares">발신자 정보를 Aster에 알리며, 메시지 속 링크의 도메인이 포함될 수 있습니다.</string>
+    <string name="signature_all_other_addresses">다른 모든 주소</string>
+    <string name="signature_used_for_other_addresses">다른 모든 주소에 사용</string>
+    <string name="signature_used_by">%1$s에서 사용 중</string>
+    <string name="signature_not_used_automatically">자동으로 사용되지 않음</string>
+    <string name="signature_default_locked_hint">변경하려면 다른 서명에서 이 항목을 켜세요</string>
+    <string name="signature_turned_off">꺼짐</string>
+    <string name="signature_moves_from">저장하면 %1$s에서 여기로 이동합니다</string>
+    <string name="signature_copy_name">%1$s (사본)</string>
+    <string name="signature_stays_in_list">해당 서명은 목록에 남아 있습니다.</string>
+    <string name="signatures_keep_addresses">서명은 동일한 이메일 주소에 그대로 유지됩니다.</string>
+    <string name="signature_set_as_default">기본값으로 설정</string>
 </resources>

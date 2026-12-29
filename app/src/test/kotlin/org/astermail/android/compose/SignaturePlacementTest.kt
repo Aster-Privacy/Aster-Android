@@ -25,7 +25,7 @@ import org.astermail.android.settings.DecryptedSignature
 import org.astermail.android.ui.compose.html_signature_with_separator
 import org.astermail.android.ui.compose.plain_signature_with_separator
 import org.astermail.android.ui.compose.signature_below_quote
-import org.astermail.android.ui.compose.signatures_for_alias
+import org.astermail.android.ui.compose.signatures_for_sender
 import org.astermail.android.ui.compose.split_trailing_signature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,11 +109,22 @@ class SignaturePlacementTest {
 
     @Test
     fun picker_shows_alias_signatures_and_unassigned_ones() {
-        assertEquals(listOf("global", "a"), signatures_for_alias(all, "alias-a").map { it.id })
+        assertEquals(listOf("global", "a"), signatures_for_sender(all, "alias-a", false).map { it.id })
     }
 
     @Test
     fun picker_hides_alias_signatures_for_primary_address() {
-        assertEquals(listOf("global"), signatures_for_alias(all, null).map { it.id })
+        assertEquals(listOf("global"), signatures_for_sender(all, null, false).map { it.id })
+    }
+
+    @Test
+    fun picker_shows_the_default_even_when_it_has_addresses() {
+        val bound_default = DecryptedSignature("d", "d", "d", true, false, "alias-b", null)
+        assertEquals(listOf("d"), signatures_for_sender(listOf(bound_default, sig("a", "alias-a")), "primary", false).map { it.id })
+    }
+
+    @Test
+    fun picker_offers_only_assigned_signatures_to_a_ghost() {
+        assertEquals(listOf("a"), signatures_for_sender(all, "alias-a", true).map { it.id })
     }
 }

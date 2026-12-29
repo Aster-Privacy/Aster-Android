@@ -1346,11 +1346,9 @@
     <string name="preview">Preview</string>
     <string name="signature_name">Name</string>
     <string name="signature_apply_to">Apply to</string>
-    <string name="signature_apply_default">Default (all aliases)</string>
     <string name="signature_placement_above">Above quoted text</string>
     <string name="signature_placement_below">Below quoted text</string>
     <string name="signature_placement_inherit">Inherit global setting</string>
-    <string name="signature_alias_conflict">This alias already has a signature.</string>
     <string name="signature_edit_as_plain">Edit as plain text</string>
     <string name="signature_placement">Placement</string>
     <string name="add_signature">Add signature</string>
@@ -3295,7 +3293,6 @@
     <string name="show_email_preview">Preview text</string>
     <string name="show_email_preview_subtitle">Show a line of message text in the inbox list</string>
     <string name="signature_hint_content">Enter the signature text.</string>
-    <string name="signature_set_default">Use as default signature</string>
     <string name="star_failed">Couldn\'t star the message</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="time_format">Time format</string>
@@ -4099,4 +4096,15 @@
     <string name="reply_from_unknown_message">Aster can’t tell which of your addresses received this message. Your reply uses %1$s.</string>
     <string name="not_spam_shares">This tells Aster the sender isn’t spam, using a hash of the sender’s address and domain.</string>
     <string name="report_phishing_shares">This tells Aster about the sender and can include the domains of links in the message.</string>
+    <string name="signature_all_other_addresses">All other addresses</string>
+    <string name="signature_used_for_other_addresses">Used for all other addresses</string>
+    <string name="signature_used_by">Used by %1$s</string>
+    <string name="signature_not_used_automatically">Not used automatically</string>
+    <string name="signature_default_locked_hint">To change this, turn it on for another signature</string>
+    <string name="signature_turned_off">Turned off</string>
+    <string name="signature_moves_from">Moves here from %1$s when you save</string>
+    <string name="signature_copy_name">%1$s (copy)</string>
+    <string name="signature_stays_in_list">Its signature stays in your list.</string>
+    <string name="signatures_keep_addresses">Signatures stay with the same email addresses.</string>
+    <string name="signature_set_as_default">Set as default</string>
 </resources>

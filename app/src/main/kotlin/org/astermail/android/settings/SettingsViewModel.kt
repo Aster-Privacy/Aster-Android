@@ -389,6 +389,13 @@ data class DecryptedSignature(
     val is_html: Boolean,
     val alias_id: String?,
     val placement: Int?,
+    val address_ids: List<String> = listOfNotNull(alias_id),
+)
+
+@kotlinx.serialization.Serializable
+data class CachedSignatures(
+    val multi: Boolean = false,
+    val signatures: List<DecryptedSignature> = emptyList(),
 )
 
 data class OwnAddressRow(
@@ -399,19 +406,6 @@ data class OwnAddressRow(
 
 fun own_address_entry_targets(rows: List<OwnAddressRow>): List<String> =
     rows.filter { it.is_enabled }.map { it.address }
-
-fun signature_sender_id(alias_id: String?): String? =
-    alias_id?.removePrefix("domain-")?.removePrefix("ghost-")
-
-fun pick_signature(all: List<DecryptedSignature>, alias_id: String?, bound_only: Boolean): DecryptedSignature? {
-    if (alias_id != null) {
-        val bound = all.firstOrNull { signature_sender_id(it.alias_id) == alias_id }
-        if (bound != null) return bound
-    }
-    if (bound_only) return null
-    return all.firstOrNull { it.alias_id == null && it.is_default }
-        ?: all.firstOrNull { it.alias_id == null }
-}
 
 private val cached_preferences_json = kotlinx.serialization.json.Json {
     ignoreUnknownKeys = true
@@ -519,6 +513,9 @@ class SettingsViewModel @Inject constructor(
 
     private val _signatures = MutableStateFlow<List<DecryptedSignature>>(emptyList())
     val signatures: StateFlow<List<DecryptedSignature>> = _signatures.asStateFlow()
+
+    private val _signature_multi = MutableStateFlow(false)
+    val signature_multi: StateFlow<Boolean> = _signature_multi.asStateFlow()
 
     @Volatile private var default_signature_id: String? = null
     @Volatile private var default_signature_is_html: Boolean = false
@@ -1323,6 +1320,7 @@ class SettingsViewModel @Inject constructor(
         last_labels_load_ms.clear()
         _state.value = SettingsUiState()
         _signatures.value = emptyList()
+        _signature_multi.value = false
         _signature_text.value = ""
         _signature_loaded.value = false
         default_signature_id = null
@@ -7437,8 +7435,7 @@ class SettingsViewModel @Inject constructor(
 
     private fun apply_signature_defaults(decrypted: List<DecryptedSignature>) {
         _signatures.value = decrypted
-        val global_default = decrypted.firstOrNull { it.alias_id == null && it.is_default }
-            ?: decrypted.firstOrNull { it.alias_id == null }
+        val global_default = decrypted.firstOrNull { it.is_default }
         if (global_default == null) {
             default_signature_id = null
             default_signature_is_html = false
@@ -7453,12 +7450,17 @@ class SettingsViewModel @Inject constructor(
     private fun hydrate_cached_signatures(): Boolean {
         val raw = preferences_cache.read_signatures(cache_account_key()) ?: return false
         val cached = runCatching {
-            cached_preferences_json.decodeFromString(
-                kotlinx.serialization.builtins.ListSerializer(DecryptedSignature.serializer()),
-                raw,
+            cached_preferences_json.decodeFromString(CachedSignatures.serializer(), raw)
+        }.getOrNull() ?: runCatching {
+            CachedSignatures(
+                signatures = cached_preferences_json.decodeFromString(
+                    kotlinx.serialization.builtins.ListSerializer(DecryptedSignature.serializer()),
+                    raw,
+                ),
             )
         }.getOrNull() ?: return false
-        apply_signature_defaults(cached)
+        _signature_multi.value = cached.multi
+        apply_signature_defaults(cached.signatures)
         _signature_loaded.value = true
         return true
     }
@@ -7491,8 +7493,8 @@ class SettingsViewModel @Inject constructor(
         val key = cache_account_key() ?: return
         val raw = runCatching {
             cached_preferences_json.encodeToString(
-                kotlinx.serialization.builtins.ListSerializer(DecryptedSignature.serializer()),
-                decrypted,
+                CachedSignatures.serializer(),
+                CachedSignatures(_signature_multi.value, decrypted),
             )
         }.getOrNull() ?: return
         preferences_cache.write_signatures(key, raw)
@@ -7543,8 +7545,10 @@ class SettingsViewModel @Inject constructor(
                         is_html = sig.is_html,
                         alias_id = sig.alias_id,
                         placement = sig.placement,
+                        address_ids = sig.address_ids ?: listOfNotNull(sig.alias_id),
                     )
                 }
+                _signature_multi.value = list.supports_address_lists
                 apply_signature_defaults(decrypted)
                 persist_cached_signatures(decrypted)
                 _signature_loaded.value = true
@@ -7555,8 +7559,11 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun signature_for(alias_id: String?, bound_only: Boolean = false): DecryptedSignature? =
-        pick_signature(_signatures.value, alias_id, bound_only)
+    fun signature_for(key: String?, ghost: Boolean): DecryptedSignature? =
+        pick_signature(_signatures.value, key, ghost)
+
+    fun address_has_signature(address_id: String): Boolean =
+        _signature_multi.value && _signatures.value.any { it.has_address(address_id) }
 
     suspend fun fit_signature_for_save(content: String): String? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -7577,12 +7584,15 @@ class SettingsViewModel @Inject constructor(
         is_html: Boolean,
         alias_id: String?,
         placement: Int?,
+        address_ids: List<String>? = null,
+        on_result: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
             _state.value = _state.value.copy(save_status = SaveStatus.SAVING)
             try {
                 if (!signature_fits(content)) {
                     report_signature_too_large()
+                    on_result(false)
                     return@launch
                 }
                 val name_enc = encrypt_signature_field(name)
@@ -7597,16 +7607,19 @@ class SettingsViewModel @Inject constructor(
                         is_html = is_html,
                         alias_id = alias_id,
                         placement = placement,
+                        address_ids = address_ids,
                     ),
                 )
                 _state.value = _state.value.copy(save_status = SaveStatus.SAVED)
                 load_signature()
+                on_result(true)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.value = _state.value.copy(
                     save_status = SaveStatus.ERROR,
                     error = user_facing_error(t),
                 )
+                on_result(false)
             }
         }
     }
@@ -7619,16 +7632,21 @@ class SettingsViewModel @Inject constructor(
         alias_id: String?,
         placement: Int?,
         clear_alias: Boolean = false,
+        address_ids: List<String>? = null,
+        make_default: Boolean = false,
+        on_result: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
             _state.value = _state.value.copy(save_status = SaveStatus.SAVING)
             try {
                 if (content != null && !signature_fits(content)) {
                     report_signature_too_large()
+                    on_result(false)
                     return@launch
                 }
                 if (!release_signature_overwrite(id, name, content)) {
                     report_signature_locked()
+                    on_result(false)
                     return@launch
                 }
                 val name_enc = name?.let { encrypt_signature_field(it) }
@@ -7643,16 +7661,24 @@ class SettingsViewModel @Inject constructor(
                         is_html = is_html,
                         alias_id = org.astermail.android.api.signatures.signature_alias_field(alias_id, clear_alias),
                         placement = org.astermail.android.api.signatures.signature_placement_field(placement, placement == null),
+                        address_ids = address_ids,
+                        is_default = true.takeIf { make_default && _signature_multi.value },
                     ),
                 )
+                if (make_default && !_signature_multi.value) {
+                    signatures_api.set_default_signature(id)
+                }
                 _state.value = _state.value.copy(save_status = SaveStatus.SAVED)
                 load_signature()
+                on_result(true)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.value = _state.value.copy(
                     save_status = SaveStatus.ERROR,
                     error = user_facing_error(t),
                 )
+                load_signature()
+                on_result(false)
             }
         }
     }

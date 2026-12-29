@@ -605,6 +605,8 @@ fun ProfileScreen(
             is_loading = is_name_saving,
         )
         if (show_address_dialog) {
+            val signature_multi by vm.signature_multi.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) { vm.load_signature() }
             change_primary_address_dialog(
                 current_address = email,
                 display_name = live_account?.display_name ?: user?.display_name ?: "",
@@ -618,9 +620,11 @@ fun ProfileScreen(
                 on_changed = {
                     vm.load_profile(force = true)
                     vm.load_aliases(force = true)
+                    vm.load_signature()
                     address_vm.load_eligibility()
                 },
                 on_open_inbox = on_open_inbox,
+                keeps_signatures = signature_multi,
                 vm = address_vm,
             )
         }
