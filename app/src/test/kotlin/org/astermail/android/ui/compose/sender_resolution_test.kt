@@ -53,6 +53,26 @@ class sender_resolution_test {
     ) = sender_resolution_state(is_thread, is_draft, manual, from, thread_settled, identities_settled, draft_settled, has_change)
 
     @Test
+    fun the_routing_token_beats_visible_recipients() {
+        val options = listOf(primary, "shop@d.com", "other@d.com")
+        val tokens = mapOf("t1" to "shop@d.com")
+        val bcc = inbound(primary, "other@d.com").copy(routing_token = "t1")
+        assertEquals("shop@d.com", expected_sender_address(bcc, options, primary, tokens))
+        val delivered = inbound("other@d.com", delivered_to = primary)
+        assertEquals(primary, expected_sender_address(delivered, options, primary))
+        val unsendable = inbound(primary).copy(routing_token = "t1")
+        assertNull(expected_sender_address(unsendable, listOf(primary), primary, tokens))
+    }
+
+    @Test
+    fun an_unknown_receiving_address_is_confirmed_before_a_reply() {
+        assertTrue(sender_mismatch(true, true, null, primary, "reply", 2, false))
+        assertFalse(sender_mismatch(true, true, null, primary, "reply", 2, true))
+        assertFalse(sender_mismatch(true, true, null, primary, "reply", 1, false))
+        assertFalse(sender_mismatch(true, true, null, primary, "forward", 2, false))
+    }
+
+    @Test
     fun reply_expects_the_alias_the_mail_was_sent_to() {
         val options = listOf(primary, "shop@astermail.org")
         assertEquals("shop@astermail.org", expected_sender_address(inbound("shop@astermail.org"), options, primary))

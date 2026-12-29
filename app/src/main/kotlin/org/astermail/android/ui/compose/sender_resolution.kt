@@ -115,7 +115,13 @@ fun expected_sender_address(
     message: compose_thread_message?,
     alias_options: List<String>,
     user_email: String,
+    routing_tokens: Map<String, String> = emptyMap(),
 ): String? {
+    if (message != null && !message.is_sent) {
+        val routed = message.routing_token?.trim()?.let { routing_tokens[it] }
+        if (routed != null) return match_sender_option(routed, alias_options)
+        message.delivered_to?.let { match_sender_option(it, alias_options) }?.let { return it }
+    }
     val matches = expected_sender_candidates(message).mapNotNull { match_sender_option(it, alias_options) }
     return matches.firstOrNull { !same_sender_address(it, user_email) } ?: matches.firstOrNull()
 }
@@ -181,10 +187,16 @@ fun sender_mismatch(
     resolved: Boolean,
     expected_address: String?,
     from_address: String,
+    mode: String? = null,
+    selectable_sender_count: Int = 0,
+    sender_chosen: Boolean = false,
 ): Boolean {
-    if (!is_thread_compose || !resolved) return false
+    if (!is_thread_compose || !resolved || from_address.isBlank()) return false
     val expected = expected_address?.trim().orEmpty()
-    if (expected.isEmpty() || from_address.isBlank()) return false
+    if (expected.isEmpty()) {
+        val is_reply = mode == "reply" || mode == "reply_all"
+        return is_reply && !sender_chosen && selectable_sender_count > 1
+    }
     return !same_sender_address(expected, from_address)
 }
 

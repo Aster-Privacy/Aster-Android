@@ -679,6 +679,7 @@ private fun compose_screen_content(
             alias_display_names = alias_display_name_map,
             ghost_addresses = settings_state.ghost_aliases.map { it.address },
             alias_ids = alias_id_map(settings_state),
+            routing_tokens = own_routing_tokens(settings_state),
             default_sender_set = default_sender_set,
             display_sender_email = display_sender.orEmpty(),
         )
@@ -694,13 +695,22 @@ private fun compose_screen_content(
         }
     }
 
-    val received_on_alias = remember(reply_to, thread_state.messages, thread_state.item, alias_options, mode, user_email) {
+    val routing_tokens = remember(
+        settings_state.aliases,
+        settings_state.custom_domain_addresses,
+        settings_state.ghost_aliases,
+        seed_identity,
+    ) {
+        seed_identity.routing_tokens + own_routing_tokens(settings_state)
+    }
+    val received_on_alias = remember(reply_to, thread_state.messages, thread_state.item, alias_options, mode, user_email, routing_tokens) {
         resolve_live_received_on_alias(
             reply_to = reply_to,
             mode = mode,
             thread = thread_snapshot_from(thread_state),
             alias_options = alias_options,
             user_email = user_email,
+            routing_tokens = routing_tokens,
         )
     }
 
@@ -715,6 +725,7 @@ private fun compose_screen_content(
                 primary_sender_email = primary_sender_email,
                 alias_display_names = alias_display_name_map,
                 ghost_addresses = settings_state.ghost_aliases.map { it.address },
+                routing_tokens = own_routing_tokens(settings_state),
                 default_sender_set = default_sender_set,
                 display_sender_email = display_sender.orEmpty(),
             )
@@ -1786,8 +1797,18 @@ private fun compose_screen_content(
             has_pending_change = sender_has_pending_change,
         ),
     )
-    val show_sender_mismatch = !mismatch_acknowledged &&
-        sender_mismatch(thread_compose, !sender_pending, received_on_alias, from_alias)
+    val sender_chosen = from_manually_selected ||
+        (thread_ghost_match != null && from_alias.equals(thread_ghost_match, ignoreCase = true))
+    val sender_uncertain = sender_mismatch(
+        thread_compose,
+        !sender_pending,
+        received_on_alias,
+        from_alias,
+        mode,
+        alias_options.count { !is_sending_disabled_sender(it, sending_disabled_keys) },
+        sender_chosen,
+    )
+    val show_sender_mismatch = !mismatch_acknowledged && sender_uncertain
 
     val draft_save_thread_token = if (mode == "draft") {
         thread_state.item?.raw_item?.thread_token?.takeIf { it.isNotBlank() }
@@ -2509,8 +2530,7 @@ private fun compose_screen_content(
                 sender_pending = sender_pending,
                 skip_from_guard = skip_from_guard,
                 from_blocked = is_sending_disabled_sender(from_alias, sending_disabled_keys),
-                mismatch_unacknowledged = !mismatch_acknowledged &&
-                    sender_mismatch(thread_compose, !sender_pending, received_on_alias, from_alias),
+                mismatch_unacknowledged = !mismatch_acknowledged && sender_uncertain,
             )
         ) {
             send_gate_action.queue -> {
@@ -5448,8 +5468,14 @@ internal fun sender_mismatch_confirm_dialog(
 ) {
     org.astermail.android.design.components.AsterDialog(
         on_dismiss = on_cancel,
-        title = stringResource(R.string.reply_from_mismatch_title),
-        message = stringResource(R.string.reply_from_mismatch_message, received, from),
+        title = stringResource(
+            if (received.isBlank()) R.string.reply_from_unknown_title else R.string.reply_from_mismatch_title,
+        ),
+        message = if (received.isBlank()) {
+            stringResource(R.string.reply_from_unknown_message, from)
+        } else {
+            stringResource(R.string.reply_from_mismatch_message, received, from)
+        },
         footer = {
             if (can_use_received) {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
@@ -5553,7 +5579,11 @@ internal fun sender_mismatch_banner(
             )
             Spacer(Modifier.width(AsterSpacing.sm))
             Text(
-                text = stringResource(R.string.reply_from_mismatch_banner, received, from),
+                text = if (received.isBlank()) {
+                    stringResource(R.string.reply_from_unknown_message, from)
+                } else {
+                    stringResource(R.string.reply_from_mismatch_banner, received, from)
+                },
                 color = colors.text_primary,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),

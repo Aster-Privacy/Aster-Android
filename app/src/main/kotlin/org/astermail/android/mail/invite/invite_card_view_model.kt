@@ -69,6 +69,8 @@ data class invite_card_input(
     val timestamp: Long,
     val sender_identity_mismatch: Boolean,
     val e2e_verified: Boolean,
+    val routing_token: String? = null,
+    val recipients: List<String> = emptyList(),
 ) {
     val key: String
         get() = listOf(
@@ -89,6 +91,7 @@ data class invite_identity_context(
     val options: List<invite_sender_option>,
     val own: invite_own_addresses,
     val catch_all_enabled: Boolean,
+    val routing_tokens: Map<String, String> = emptyMap(),
 )
 
 data class invite_card_state(
@@ -108,7 +111,25 @@ data class invite_card_state(
     val is_busy: Boolean = false,
     @StringRes val reply_note: Int? = null,
     val pending_response: String? = null,
+    val routing_token: String? = null,
+    val recipients: List<String> = emptyList(),
+    val chosen_sender: String? = null,
 )
+
+fun invite_card_state.reply_identity_for(context: invite_identity_context): invite_reply_identity? {
+    val current = message ?: return null
+    return reply_identity(
+        context.options,
+        invite_reply_addresses(current, event),
+        context.self_email,
+        context.self_name,
+        context.own,
+        context.catch_all_enabled,
+        routed_address = routing_token?.let { context.routing_tokens[it.trim()] },
+        recipients = recipients,
+        chosen = chosen_sender,
+    )
+}
 
 fun invite_card_state.view(context: invite_identity_context): invite_view? {
     val message = message ?: return null
@@ -247,6 +268,8 @@ class invite_card_view_model @Inject constructor(
             load = if (candidate) invite_load_state.loading else invite_load_state.idle,
             email_id = input.email_id,
             sender_email = input.sender_email,
+            routing_token = input.routing_token,
+            recipients = input.recipients,
         )
         if (!candidate) return
         load_job = viewModelScope.launch {
@@ -356,16 +379,9 @@ class invite_card_view_model @Inject constructor(
         if (busy || ctx.self_email.isEmpty() || !invite_should_auto_add(mode, current, ctx)) return
         val message = current.message ?: return
         val view = current.view(ctx) ?: return
+        val reply_identity = current.reply_identity_for(ctx) ?: return
         busy = true
         val token = generation
-        val reply_identity = reply_identity(
-            ctx.options,
-            invite_reply_addresses(message, null),
-            ctx.self_email,
-            ctx.self_name,
-            ctx.own,
-            ctx.catch_all_enabled,
-        )
         val request = invite_respond_request(
             next = null,
             message = message,
@@ -404,6 +420,10 @@ class invite_card_view_model @Inject constructor(
         }
     }
 
+    fun choose_sender(email: String) {
+        _state.update { it.copy(chosen_sender = email) }
+    }
+
     fun cancel_pending() {
         _state.update { it.copy(pending_response = null) }
     }
@@ -420,16 +440,9 @@ class invite_card_view_model @Inject constructor(
             _state.update { it.copy(pending_response = next) }
             return
         }
+        val reply_identity = current.reply_identity_for(ctx) ?: return
         busy = true
         val token = generation
-        val reply_identity = reply_identity(
-            ctx.options,
-            invite_reply_addresses(message, current.event),
-            self_email,
-            ctx.self_name,
-            ctx.own,
-            ctx.catch_all_enabled,
-        )
         _state.update {
             if (next != null) {
                 it.copy(pending_response = null, is_busy = true, optimistic = next, calendar_note = false)

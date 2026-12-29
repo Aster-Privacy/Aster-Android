@@ -140,8 +140,48 @@ class invite_trust_rules_test {
         assertFalse(catch_all_on.blocked)
         assertEquals("any@mydomain.org", catch_all_on.reply_email)
         val stranger = reply_identity(options, listOf("someone@else.test"), self, "Me", own, false)
-        assertEquals(self, stranger.reply_email)
-        assertFalse(stranger.blocked)
+        assertTrue(stranger.blocked)
+        assertNull(stranger.sender)
+        val delivered = reply_identity(options, listOf("someone@else.test"), self, "Me", own, false, recipients = listOf(self))
+        assertEquals(self, delivered.reply_email)
+    }
+
+    @Test
+    fun an_invite_answer_never_falls_back_to_the_main_address() {
+        val options = listOf(
+            invite_sender_option(self, invite_sender_type.primary),
+            invite_sender_option("shopk7@astermail.org", invite_sender_type.alias, address_hash = "h1"),
+        )
+        val dotted = reply_identity(options, listOf("shop.k7@astermail.org"), self, "Me", own, false)
+        assertEquals("shopk7@astermail.org", dotted.reply_email)
+        assertEquals("shop.k7@astermail.org", dotted.attendee_email)
+        assertNull(dotted.display_name)
+        val routed = reply_identity(
+            options,
+            listOf(self),
+            self,
+            "Me",
+            own,
+            false,
+            routed_address = "shopk7@astermail.org",
+            recipients = listOf(self),
+        )
+        assertEquals("shopk7@astermail.org", routed.reply_email)
+        val linked = reply_identity(options, listOf("shopk7@astermail.org"), self, "Me", own, false, recipients = listOf(self))
+        assertTrue(linked.blocked)
+        val chosen = reply_identity(options, listOf("shopk7@astermail.org"), self, "Me", own, false, recipients = listOf(self), chosen = self)
+        assertEquals(self, chosen.reply_email)
+        assertFalse(chosen.blocked)
+        val disabled = reply_identity(
+            listOf(options[0], options[1].copy(is_enabled = false)),
+            listOf(self),
+            self,
+            "Me",
+            own,
+            false,
+            routed_address = "shopk7@astermail.org",
+        )
+        assertTrue(disabled.blocked)
     }
 
     @Test

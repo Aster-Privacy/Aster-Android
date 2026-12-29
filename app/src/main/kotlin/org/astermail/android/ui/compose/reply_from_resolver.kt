@@ -116,18 +116,19 @@ fun reaction_routing_token_map(
     aliases: List<AliasInfo>,
     custom_domain_addresses: List<CustomDomainAddressInfo>,
     ghost_aliases: List<GhostAlias>,
+    include_unsendable: Boolean = false,
 ): Map<String, String> {
     val tokens = mutableMapOf<String, String>()
     aliases
-        .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
+        .filter { (include_unsendable || it.can_send) && !it.decryption_failed && it.address.contains('@') }
         .filter { it.alias_address_hash.isNotBlank() }
         .forEach { tokens[it.alias_address_hash] = it.address }
     ghost_aliases
-        .filter { it.can_send && !it.decryption_failed && it.decrypted_address.contains('@') }
+        .filter { (include_unsendable || it.can_send) && !it.decryption_failed && it.decrypted_address.contains('@') }
         .filter { it.alias_address_hash.isNotBlank() }
         .forEach { tokens[it.alias_address_hash] = it.decrypted_address }
     custom_domain_addresses
-        .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
+        .filter { (include_unsendable || it.can_send) && !it.decryption_failed && it.address.contains('@') }
         .forEach {
             val local_part = it.address.substringBeforeLast('@')
             val domain = it.address.substringAfterLast('@')
