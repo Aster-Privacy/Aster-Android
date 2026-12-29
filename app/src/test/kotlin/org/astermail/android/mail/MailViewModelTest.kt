@@ -1131,6 +1131,23 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `unsnooze_bulk after select all reports the conversation count`() = runTest {
+        val page = fake_inbox_page(5)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
+        coEvery { repository.unsnooze_bulk(any()) } returns Result.success(emptySet())
+        val resources = mockk<android.content.res.Resources>(relaxed = true)
+        every { context.resources } returns resources
+
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.unsnooze_bulk(listOf("id_1", "id_2", "id_3"), selection_total = 2)
+        advanceUntilIdle()
+
+        verify { resources.getQuantityString(org.astermail.android.R.plurals.unsnoozed_count, 2, 2) }
+    }
+
+    @Test
     fun `delete_permanent_bulk sends a small selection in one bulk request`() = runTest {
         val page = fake_inbox_page(5)
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)

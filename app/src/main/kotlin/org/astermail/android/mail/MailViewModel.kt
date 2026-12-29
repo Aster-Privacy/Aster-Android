@@ -5507,7 +5507,7 @@ class MailViewModel @Inject constructor(
         }
     }
 
-    fun unsnooze_bulk(item_ids: List<String>) {
+    fun unsnooze_bulk(item_ids: List<String>, selection_total: Int = 0) {
         val ids = item_ids.filter { it != DEMO_PHISH_ITEM_ID }
         if (ids.isEmpty()) return
         viewModelScope.launch {
@@ -5524,7 +5524,8 @@ class MailViewModel @Inject constructor(
                 refresh()
                 emit_toast(context.getString(R.string.couldnt_unsnooze))
             } else {
-                emit_toast(context.resources.getQuantityString(R.plurals.unsnoozed_count, ok_ids.size, ok_ids.size))
+                val count = scope_toast_count(ok_ids.size, selection_total)
+                emit_toast(context.resources.getQuantityString(R.plurals.unsnoozed_count, count, count))
             }
         }
     }

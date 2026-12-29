@@ -1487,6 +1487,13 @@ fun InboxScreen(
         scope_selection_confirmed &&
         mail_vm.folder_supports_scope_selection(current_folder)
     val selection_count = scope_selection_count(scope_selection, folder_total, selected_ids.size)
+    val conversation_total = scope_conversation_total(
+        folder = current_folder,
+        listed_folder = inbox_state.current_folder,
+        listed_total = inbox_state.total,
+        inbox_count = inbox_state.stats?.inbox ?: 0,
+    )
+    val toast_total = if (scope_selection) conversation_total else 0
     val selection_flags by remember {
         derivedStateOf {
             if (selected_ids.isEmpty()) {
@@ -1902,7 +1909,7 @@ fun InboxScreen(
         val to_remove = selected_ids.toSet()
         val removes_row = archive_removes_row(current_folder)
         with_selection_ids { ids ->
-            mail_vm.archive(ids, maxOf(thread_count, ids.size))
+            mail_vm.archive(ids, maxOf(thread_count, org.astermail.android.mail.scope_toast_count(ids.size, toast_total)))
             if (removes_row) {
                 emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
             }
@@ -1930,7 +1937,8 @@ fun InboxScreen(
             }
             if (live_ids.isNotEmpty()) {
                 val all_live = live_ids.size == scope_ids.size
-                mail_vm.trash(live_ids, if (all_live) maxOf(thread_count, scope_ids.size) else live_ids.size)
+                val live_count = org.astermail.android.mail.scope_toast_count(live_ids.size, toast_total)
+                mail_vm.trash(live_ids, if (all_live) maxOf(thread_count, live_count) else live_count)
                 if (all_live) {
                     emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
                 } else {
@@ -2066,8 +2074,7 @@ fun InboxScreen(
     fun star_selected() {
         val thread_ids = selected_ids.toSet()
         val new_starred = emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred }
-        val selection_total = if (scope_selection) folder_total else 0
-        with_selection_ids { ids -> mail_vm.star_bulk(ids, selection_total = selection_total) }
+        with_selection_ids { ids -> mail_vm.star_bulk(ids, selection_total = toast_total) }
         for (i in emails.indices) {
             if ((thread_row_covers(emails[i], thread_ids, grouping_enabled)) && emails[i].is_starred != new_starred) {
                 emails[i] = emails[i].copy(is_starred = new_starred)
@@ -2117,7 +2124,7 @@ fun InboxScreen(
     }
 
     fun unsnooze_selected() {
-        with_selection_ids { ids -> mail_vm.unsnooze_bulk(ids) }
+        with_selection_ids { ids -> mail_vm.unsnooze_bulk(ids, selection_total = toast_total) }
         exit_select_mode()
     }
 
@@ -2169,7 +2176,7 @@ fun InboxScreen(
             mail_vm.star_scope(
                 folder = current_folder,
                 is_starred = emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred },
-                selection_total = folder_total,
+                selection_total = conversation_total,
             )
             exit_select_mode()
             return
@@ -4313,6 +4320,17 @@ internal fun inbox_top_bar(
             }
         }
     }
+}
+
+internal fun scope_conversation_total(
+    folder: String,
+    listed_folder: String,
+    listed_total: Int,
+    inbox_count: Int,
+): Int = when {
+    listed_folder == folder && listed_total > 0 -> listed_total
+    folder == "inbox" -> inbox_count
+    else -> 0
 }
 
 internal fun scope_selection_count(
