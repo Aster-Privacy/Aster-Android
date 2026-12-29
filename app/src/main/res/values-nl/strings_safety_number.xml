@@ -14,4 +14,5 @@
     <string name="safety_number_clear">Verificatie verwijderen</string>
     <string name="safety_number_save_failed">De verificatie is niet opgeslagen. Probeer het opnieuw.</string>
     <string name="safety_number_compare">Veiligheidsnummers vergelijken</string>
+    <string name="safety_number_key_unconfirmed">De verificatie is niet opgeslagen omdat de sleutel van dit contact niet kon worden bevestigd. Probeer het later opnieuw.</string>
 </resources>

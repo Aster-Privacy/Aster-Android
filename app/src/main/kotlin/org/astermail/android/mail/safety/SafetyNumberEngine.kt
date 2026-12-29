@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail.safety
 
+import org.astermail.android.mail.ratchet.IdentityProofStatus
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import org.astermail.android.mail.ratchet.trim_lookup_address
@@ -73,7 +74,7 @@ interface SafetyNumberSource {
     fun cached_own_fingerprint(): String?
     suspend fun published_key(email: String): SafetyNumberPublishedKey?
     fun fingerprint_of(armored_public_key: String): String?
-    fun identity_confirmed(email: String, owner_fingerprint: String): Boolean
+    fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus
     suspend fun confirm_identity(email: String, owner_fingerprint: String)
     fun now(): Long
 }
@@ -123,13 +124,14 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
                 SafetyNumberRecordRead.Unreadable -> return@guarded null
                 is SafetyNumberRecordRead.Found -> read.record
             }
-            if (record != null && !source.identity_confirmed(email, contact)) {
+            if (record != null && source.identity_status(email, contact) != IdentityProofStatus.CONFIRMED) {
                 guarded { source.confirm_identity(email, contact) }
             }
+            val state = state_of(email, record, own, contact) ?: return@guarded null
             SafetyNumberView(
                 email = email,
                 groups = SafetyNumber.compute(own_bytes, contact_bytes),
-                state = state_of(email, record, own, contact),
+                state = state,
                 own_fingerprint = own,
                 contact_fingerprint = contact,
                 unpinned_key = if (pinned == null) published.armored_public_key else null,
@@ -150,9 +152,9 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
         if (own == null || own != view.own_fingerprint) return@guarded false
-        if (!source.identity_confirmed(view.email, pinned)) {
+        if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED) {
             source.confirm_identity(view.email, pinned)
-            if (!source.identity_confirmed(view.email, pinned)) return@guarded false
+            if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED) return@guarded false
         }
         source.write_record(
             view.email,
@@ -174,14 +176,15 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         record: SafetyNumberRecord?,
         own: String,
         contact: String,
-    ): SafetyNumberState {
+    ): SafetyNumberState? {
         if (record == null) return SafetyNumberState.UNVERIFIED
         val same = normalize_fingerprint(record.own_fingerprint) == own &&
             normalize_fingerprint(record.contact_fingerprint) == contact
-        return if (same && source.identity_confirmed(email, contact)) {
-            SafetyNumberState.VERIFIED
-        } else {
-            SafetyNumberState.CHANGED
+        if (!same) return SafetyNumberState.CHANGED
+        return when (source.identity_status(email, contact)) {
+            IdentityProofStatus.CONFIRMED -> SafetyNumberState.VERIFIED
+            IdentityProofStatus.UNSIGNED -> SafetyNumberState.CHANGED
+            IdentityProofStatus.UNKNOWN -> null
         }
     }
 

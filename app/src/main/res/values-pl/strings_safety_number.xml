@@ -14,4 +14,5 @@
     <string name="safety_number_clear">Usuń weryfikację</string>
     <string name="safety_number_save_failed">Weryfikacja nie została zapisana. Spróbuj ponownie.</string>
     <string name="safety_number_compare">Porównaj numery bezpieczeństwa</string>
+    <string name="safety_number_key_unconfirmed">Weryfikacja nie została zapisana, ponieważ nie udało się potwierdzić klucza tego kontaktu. Spróbuj ponownie później.</string>
 </resources>

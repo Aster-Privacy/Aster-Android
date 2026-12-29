@@ -14,4 +14,5 @@
     <string name="safety_number_clear">Снять подтверждение</string>
     <string name="safety_number_save_failed">Подтверждение не сохранено. Повторите попытку.</string>
     <string name="safety_number_compare">Сравнить коды безопасности</string>
+    <string name="safety_number_key_unconfirmed">Проверка не сохранена, так как не удалось подтвердить ключ этого контакта. Повторите попытку позже.</string>
 </resources>

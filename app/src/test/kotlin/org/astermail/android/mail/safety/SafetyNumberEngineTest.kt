@@ -22,6 +22,7 @@
 package org.astermail.android.mail.safety
 
 import kotlinx.coroutines.runBlocking
+import org.astermail.android.mail.ratchet.IdentityProofStatus
 import org.astermail.android.mail.HostedRecipientDirectory
 import org.astermail.android.ui.safety.safety_number_notice_target
 import org.astermail.android.ui.safety.safety_number_row_visible
@@ -49,7 +50,7 @@ class SafetyNumberEngineTest {
         var published: SafetyNumberPublishedKey? = null
         val fingerprints = mutableMapOf<String, String>()
         var pin_calls = 0
-        var confirmed = true
+        var status = IdentityProofStatus.CONFIRMED
 
         override fun contact_pin(email: String): SafetyNumberContactPin = pin
 
@@ -78,7 +79,7 @@ class SafetyNumberEngineTest {
         override fun cached_own_fingerprint(): String? = cached_own
         override suspend fun published_key(email: String): SafetyNumberPublishedKey? = published
         override fun fingerprint_of(armored_public_key: String): String? = fingerprints[armored_public_key]
-        override fun identity_confirmed(email: String, owner_fingerprint: String): Boolean = confirmed
+        override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus = status
         override suspend fun confirm_identity(email: String, owner_fingerprint: String) = Unit
         override fun now(): Long = 1000L
     }

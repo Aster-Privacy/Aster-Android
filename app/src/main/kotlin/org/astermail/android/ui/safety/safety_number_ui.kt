@@ -163,13 +163,15 @@ private fun remember_section_targets(emails: List<String>): List<String> {
 fun remember_safety_number_state(email: String?): SafetyNumberState? {
     val repository = remember_safety_number_repository()
     val revision by repository.revision.collectAsStateWithLifecycle()
+    val identity_changes by repository.identity_changes.collectAsStateWithLifecycle()
     var state by remember(email) { mutableStateOf<SafetyNumberState?>(null) }
-    LaunchedEffect(email, revision) {
+    LaunchedEffect(email, revision, identity_changes) {
         val target = email?.let { trim_lookup_address(it).lowercase() }?.takeIf { it.isNotEmpty() }
         state = if (target == null) {
             null
         } else {
             withContext(Dispatchers.IO) { repository.read_state(target) }
+                ?: repository.load(target)?.state
         }
     }
     return state
@@ -193,6 +195,7 @@ fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
     val label = name.trim().ifEmpty { email }
     val copied_message = stringResource(R.string.copied)
     val save_failed_message = stringResource(R.string.safety_number_save_failed)
+    val unconfirmed_message = stringResource(R.string.safety_number_key_unconfirmed)
     val number_label = stringResource(R.string.safety_number)
 
     LaunchedEffect(email) {
@@ -329,10 +332,16 @@ fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
                             if (done) {
                                 on_dismiss()
                             } else {
-                                Toast.makeText(context, save_failed_message, Toast.LENGTH_SHORT).show()
                                 loaded = SafetyNumberLoad.Loading
-                                loaded = repository.load(email)?.let { SafetyNumberLoad.Ready(it) }
+                                val reloaded = repository.load(email)
+                                loaded = reloaded?.let { SafetyNumberLoad.Ready(it) }
                                     ?: SafetyNumberLoad.Unavailable
+                                val unconfirmed = reloaded == null || reloaded.state == SafetyNumberState.CHANGED
+                                Toast.makeText(
+                                    context,
+                                    if (unconfirmed) unconfirmed_message else save_failed_message,
+                                    Toast.LENGTH_LONG,
+                                ).show()
                             }
                         }
                     },
