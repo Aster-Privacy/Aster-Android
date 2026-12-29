@@ -972,6 +972,9 @@ fun MailDetailScreen(
     val trust_dismissed_ids by mail_vm.trust_dismissed_ids.collectAsStateWithLifecycle()
     val inbox_state_for_folder by mail_vm.inbox_state.collectAsStateWithLifecycle()
     val is_in_spam_folder = inbox_state_for_folder.current_folder == "spam"
+    val opened_from_sent = rememberSaveable(email_id) {
+        inbox_state_for_folder.current_folder == "sent" && inbox_state_for_folder.items.any { it.id == email_id }
+    }
     val is_spam = is_spam_override ?: ((api_item?.is_spam == true) || is_in_spam_folder)
     val trusted_image_domains = remember(settings_state.preferences, lockdown, traffic_blocks_external, is_spam) {
         usable_trusted_image_domains(settings_state.preferences, lockdown, traffic_blocks_external, is_spam)
@@ -3610,8 +3613,7 @@ private fun detail_overlays(
                     listOf(email_id),
                     picked.label_token,
                     display,
-                    from_sent_view = source_folder == "sent" &&
-                        inbox_state_for_folder.items.any { it.id == email_id },
+                    from_sent_view = source_folder == "sent" && opened_from_sent,
                 )
                 show_folder_sheet = false
                 on_back()
