@@ -220,6 +220,9 @@ internal fun build_forward_editor_document(
         "color:#222222;word-wrap:break-word;overflow-wrap:anywhere;}" +
         "#aster_forward_editor img{max-width:100%;height:auto;}" +
         "#aster_forward_editor table{max-width:100%;}" +
+        "#aster_forward_editor,#aster_forward_editor div:not([dir]),#aster_forward_editor p:not([dir])," +
+        "#aster_forward_editor li:not([dir]),#aster_forward_editor blockquote:not([dir])" +
+        "{unicode-bidi:plaintext;text-align:start;}" +
         dark_link_hex?.let { forward_editor_dark_css(it) }.orEmpty() +
         "</style>" +
         "</head><body>" +
