@@ -1104,6 +1104,67 @@ class MailRepositoryTest {
         coVerify(atLeast = 1) { mail_api.batch_messages(listOf("i1")) }
     }
 
+    private val sent_moves_store = mockk<android.content.SharedPreferences>(relaxed = true)
+
+    private fun support_sent_moves(supported: Boolean) {
+        every { context.getSharedPreferences("aster_sent_moves", any()) } returns sent_moves_store
+        every { sent_moves_store.getBoolean("user_1", false) } returns supported
+    }
+
+    private fun answer_lists(items: List<MailItem>) {
+        coEvery { mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = items, has_more = false, next_cursor = null, total = items.size)
+    }
+
+    @Test
+    fun `the sent listing excludes moved mail only when the server supports it`() = runTest {
+        answer_lists(emptyList())
+
+        support_sent_moves(false)
+        repo.fetch_sent().getOrThrow()
+        assertNull(repo.folder_to_bulk_scope("sent").exclude_moved_sent)
+        coVerify(exactly = 0) { mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), exclude_moved_sent = true) }
+
+        support_sent_moves(true)
+        repo.fetch_sent().getOrThrow()
+        assertEquals(true, repo.folder_to_bulk_scope("sent").exclude_moved_sent)
+        coVerify(exactly = 1) { mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), exclude_moved_sent = true) }
+    }
+
+    @Test
+    fun `a refreshed sent page drops moved mail and keeps older foldered mail`() = runTest {
+        support_sent_moves(true)
+        val folder = listOf(org.astermail.android.api.mail.MailItemLabel(folder_token = "work"))
+        answer_lists(
+            listOf(
+                MailItem(id = "moved", item_type = "sent", labels = folder, moved_from_sent = true),
+                MailItem(id = "older", item_type = "sent", labels = folder),
+                MailItem(id = "removed", item_type = "sent", moved_from_sent = true),
+            ),
+        )
+
+        val page = repo.fetch_sent().getOrThrow()
+
+        assertEquals(listOf("older", "removed"), page.items.map { it.id })
+    }
+
+    @Test
+    fun `the stats response sets and clears the sent move support flag`() = runTest {
+        val prefs = mockk<android.content.SharedPreferences>(relaxed = true)
+        val editor = mockk<android.content.SharedPreferences.Editor>(relaxed = true)
+        every { context.getSharedPreferences("aster_sent_moves", any()) } returns prefs
+        every { prefs.edit() } returns editor
+        every { editor.putBoolean(any(), any()) } returns editor
+
+        coEvery { mail_api.get_stats() } returns MailUserStatsResponse(sent_not_moved = 0)
+        repo.get_stats().getOrThrow()
+        verify { editor.putBoolean("user_1", true) }
+
+        coEvery { mail_api.get_stats() } returns MailUserStatsResponse()
+        repo.get_stats().getOrThrow()
+        verify { editor.putBoolean("user_1", false) }
+    }
+
     @Test
     fun `fetch_inbox plain inbox excludes archived trashed spam server-side`() = runTest {
         coEvery { mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns

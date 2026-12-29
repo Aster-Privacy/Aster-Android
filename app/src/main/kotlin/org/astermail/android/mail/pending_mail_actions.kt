@@ -80,6 +80,7 @@ data class PendingActionPayload(
     val from_token: String? = null,
     val folder: String? = null,
     val value: String? = null,
+    val moved_from_sent: Boolean? = null,
     val key: String? = null,
     val content: String? = null,
     val nonce: String? = null,
@@ -237,9 +238,9 @@ private fun InboxItem.with_tag(token: String, applied: Boolean): InboxItem {
     return copy(tag_tokens = next, raw_item = raw_item.copy(tag_tokens = next))
 }
 
-private fun InboxItem.with_label(token: String, applied: Boolean): InboxItem = when {
-    applied && !labels.contains(token) -> copy(labels = labels + token)
-    !applied && labels.contains(token) -> copy(labels = labels - token)
+private fun InboxItem.with_label(token: String, applied: Boolean, moved_from_sent: Boolean? = null): InboxItem = when {
+    applied -> with_folder_membership(if (token in labels) labels else labels + token, moved_from_sent)
+    labels.contains(token) -> copy(labels = labels - token)
     else -> this
 }
 
@@ -299,13 +300,13 @@ private fun apply_action(state: OverlayState, action: PendingMailAction) {
         PendingActionKind.unpin -> state.item = item.with_pin(false)
         PendingActionKind.snooze -> state.snoozed = true
         PendingActionKind.unsnooze -> state.snoozed = false
-        PendingActionKind.add_label -> payload.token?.let { state.item = item.with_label(it, true) }
+        PendingActionKind.add_label -> payload.token?.let { state.item = item.with_label(it, true, payload.moved_from_sent) }
         PendingActionKind.remove_label -> payload.token?.let { state.item = item.with_label(it, false) }
         PendingActionKind.add_tag -> payload.token?.let { state.item = item.with_tag(it, true) }
         PendingActionKind.remove_tag -> payload.token?.let { state.item = item.with_tag(it, false) }
         PendingActionKind.move_to_folder -> {
             var next = item
-            payload.token?.let { next = next.with_label(it, true) }
+            payload.token?.let { next = next.with_label(it, true, payload.moved_from_sent) }
             payload.from_token?.takeIf { it != payload.token }?.let { next = next.with_label(it, false) }
             state.item = next
         }

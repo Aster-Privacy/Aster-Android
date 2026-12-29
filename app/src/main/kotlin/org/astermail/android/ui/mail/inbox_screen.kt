@@ -1391,7 +1391,7 @@ fun InboxScreen(
     }
     val folder_total = when (current_folder) {
         "inbox" -> inbox_state.stats?.inbox ?: 0
-        "sent" -> inbox_state.stats?.sent ?: 0
+        "sent" -> inbox_state.stats?.let { it.sent_not_moved ?: it.sent } ?: 0
         "drafts" -> inbox_state.stats?.drafts ?: 0
         "starred" -> inbox_state.stats?.starred ?: 0
         "archive" -> inbox_state.stats?.archived ?: 0

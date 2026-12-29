@@ -3152,6 +3152,9 @@ private fun detail_overlays(
     var profile_sender by flags.profile_sender
     var profile_sender_trust by flags.profile_sender_trust
     var pending_block_sender by flags.pending_block_sender
+    val opened_from_sent = rememberSaveable(email_id) {
+        inbox_state_for_folder.current_folder == "sent" && inbox_state_for_folder.items.any { it.id == email_id }
+    }
     run {
         val target = action_target_id ?: messages.lastOrNull()?.id.orEmpty()
         val item_target = action_target_id ?: email_id
@@ -3606,7 +3609,12 @@ private fun detail_overlays(
             on_pick = { picked ->
                 val display = picked.encrypted_name?.takeIf { it.isNotBlank() }
                     ?: unnamed_folder_label
-                mail_vm.move_to_folder_bulk(listOf(email_id), picked.label_token, display)
+                mail_vm.move_to_folder_bulk(
+                    listOf(email_id),
+                    picked.label_token,
+                    display,
+                    from_sent_view = source_folder == "sent" && opened_from_sent,
+                )
                 show_folder_sheet = false
                 on_back()
             },

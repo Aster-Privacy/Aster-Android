@@ -1408,7 +1408,12 @@ fun SearchScreen(
             on_pick = { picked ->
                 val display = picked.encrypted_name?.takeIf { it.isNotBlank() } ?: unnamed_folder_label
                 show_folder_sheet = false
-                mail_vm.move_to_folder_bulk(expand_selection(selected_ids.toList()), picked.label_token, display)
+                mail_vm.move_to_folder_bulk(
+                    expand_selection(selected_ids.toList()),
+                    picked.label_token,
+                    display,
+                    from_sent_view = false,
+                )
                 exit_select_mode()
             },
         )

@@ -895,8 +895,8 @@ class MailRepository @Inject constructor(
             PendingActionKind.unsnooze -> unsnooze_bulk_now(ids).map { }
             PendingActionKind.add_label -> when {
                 token == null -> Result.success(Unit)
-                patch -> replay_each(ids) { add_label_to_item_now(it, token) }
-                else -> replay_membership { add_label_bulk_now(ids, token) }
+                patch -> replay_each(ids) { add_label_to_item_now(it, token, payload.moved_from_sent) }
+                else -> replay_membership { add_label_bulk_now(ids, token, payload.moved_from_sent) }
             }
             PendingActionKind.remove_label -> when {
                 token == null -> Result.success(Unit)
@@ -915,7 +915,7 @@ class MailRepository @Inject constructor(
             }
             PendingActionKind.move_to_folder ->
                 if (token == null) Result.success(Unit)
-                else replay_membership { move_to_folder_bulk_now(ids, token, payload.from_token) }
+                else replay_membership { move_to_folder_bulk_now(ids, token, payload.from_token, payload.moved_from_sent) }
             PendingActionKind.scope_action -> {
                 val folder = payload.folder
                 val scope_action = payload.value
@@ -3560,6 +3560,7 @@ class MailRepository @Inject constructor(
             pinned_first = true,
             is_read = is_read,
             include_envelope = include_envelope,
+            exclude_moved_sent = exclude_moved_sent_for(item_type),
         )
         val filtered_raw = if (is_received) {
             val now_ms = System.currentTimeMillis()
@@ -3578,12 +3579,17 @@ class MailRepository @Inject constructor(
         } else {
             response.next_cursor
         }
+        val moved_out = if (item_type == "sent") {
+            batch.visible.filter { it.is_moved_out_of_sent }.mapTo(HashSet()) { it.id }
+        } else {
+            emptySet<String>()
+        }
         InboxPage(
-            items = batch.visible,
+            items = if (moved_out.isEmpty()) batch.visible else batch.visible.filterNot { it.id in moved_out },
             has_more = response.has_more,
             next_cursor = next_cursor,
             total = response.total.takeIf { it >= 0 },
-            raw_ids = batch.server_ids,
+            raw_ids = if (moved_out.isEmpty()) batch.server_ids else batch.server_ids - moved_out,
         )
     }
 
@@ -4344,8 +4350,25 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private val sent_moves_prefs by lazy {
+        context.getSharedPreferences("aster_sent_moves", android.content.Context.MODE_PRIVATE)
+    }
+
+    val supports_sent_moves: Boolean
+        get() = session_key_store.get_user_id()?.let { account_id ->
+            runCatching { sent_moves_prefs.getBoolean(account_id, false) }.getOrDefault(false)
+        } ?: false
+
+    private fun exclude_moved_sent_for(item_type: String?): Boolean? =
+        if (item_type == "sent" && supports_sent_moves) true else null
+
     suspend fun get_stats(): Result<MailUserStatsResponse> = runCatching {
-        mail_api.get_stats()
+        val account_id = session_key_store.get_user_id()
+        val stats = mail_api.get_stats()
+        if (account_id != null && account_id == session_key_store.get_user_id()) {
+            runCatching { sent_moves_prefs.edit().putBoolean(account_id, stats.sent_not_moved != null).apply() }
+        }
+        stats
     }
 
     suspend fun mark_read(item_id: String, is_read: Boolean, raw_item: MailItem? = null): Result<Unit> =
@@ -4612,36 +4635,38 @@ class MailRepository @Inject constructor(
             }
     }
 
-    suspend fun add_label_to_item(item_id: String, label_token: String): Result<Unit> =
+    suspend fun add_label_to_item(item_id: String, label_token: String, moved_from_sent: Boolean? = null): Result<Unit> =
         run_or_queue(
             PendingActionKind.add_label,
-            PendingActionPayload(ids = listOf(item_id), token = label_token, value = PENDING_PATCH_MODE),
+            PendingActionPayload(ids = listOf(item_id), token = label_token, value = PENDING_PATCH_MODE, moved_from_sent = moved_from_sent),
             Unit,
-        ) { add_label_to_item_now(item_id, label_token) }
+        ) { add_label_to_item_now(item_id, label_token, moved_from_sent) }
 
-    private suspend fun add_label_to_item_now(item_id: String, label_token: String): Result<Unit> = runCatching {
-        mail_api.add_label_to_item(item_id, label_token)
+    private suspend fun add_label_to_item_now(item_id: String, label_token: String, moved_from_sent: Boolean? = null): Result<Unit> = runCatching {
+        mail_api.add_label_to_item(item_id, label_token, moved_from_sent)
     }
 
     suspend fun move_to_folder_bulk(
         item_ids: List<String>,
         folder_token: String,
         from_label_token: String? = null,
+        moved_from_sent: Boolean? = null,
     ): Set<String> {
         if (item_ids.isEmpty()) return emptySet()
         return run_or_queue_set(
             PendingActionKind.move_to_folder,
-            PendingActionPayload(ids = item_ids, token = folder_token, from_token = from_label_token),
-        ) { move_to_folder_bulk_now(item_ids, folder_token, from_label_token) }
+            PendingActionPayload(ids = item_ids, token = folder_token, from_token = from_label_token, moved_from_sent = moved_from_sent),
+        ) { move_to_folder_bulk_now(item_ids, folder_token, from_label_token, moved_from_sent) }
     }
 
     private suspend fun move_to_folder_bulk_now(
         item_ids: List<String>,
         folder_token: String,
         from_label_token: String? = null,
+        moved_from_sent: Boolean? = null,
     ): Set<String> {
         if (item_ids.isEmpty()) return emptySet()
-        val failed = add_label_bulk_now(item_ids, folder_token).toMutableSet()
+        val failed = add_label_bulk_now(item_ids, folder_token, moved_from_sent).toMutableSet()
         val moved = item_ids.filter { it !in failed }
         if (moved.isEmpty()) return failed
         if (from_label_token != null && from_label_token != folder_token) {
@@ -4701,19 +4726,28 @@ class MailRepository @Inject constructor(
         return failed
     }
 
-    suspend fun add_label_bulk(item_ids: List<String>, label_token: String): Set<String> {
+    suspend fun add_label_bulk(item_ids: List<String>, label_token: String, moved_from_sent: Boolean? = null): Set<String> {
         if (item_ids.isEmpty()) return emptySet()
         return run_or_queue_set(
             PendingActionKind.add_label,
-            PendingActionPayload(ids = item_ids, token = label_token),
-        ) { add_label_bulk_now(item_ids, label_token) }
+            PendingActionPayload(ids = item_ids, token = label_token, moved_from_sent = moved_from_sent),
+        ) { add_label_bulk_now(item_ids, label_token, moved_from_sent) }
     }
 
-    private suspend fun add_label_bulk_now(item_ids: List<String>, label_token: String): Set<String> =
+    private suspend fun add_label_bulk_now(item_ids: List<String>, label_token: String, moved_from_sent: Boolean? = null): Set<String> =
         bulk_membership(
             item_ids,
-            per_item = { mail_api.add_label_to_item(it, label_token) },
-            per_chunk = { mail_api.bulk_add_label(BulkLabelRequest(ids = it, label_token = label_token, include_thread = conversation_grouping)) },
+            per_item = { mail_api.add_label_to_item(it, label_token, moved_from_sent) },
+            per_chunk = {
+                mail_api.bulk_add_label(
+                    BulkLabelRequest(
+                        ids = it,
+                        label_token = label_token,
+                        include_thread = conversation_grouping,
+                        moved_from_sent = moved_from_sent,
+                    ),
+                )
+            },
         )
 
     suspend fun remove_label_bulk(item_ids: List<String>, label_token: String): Set<String> {
@@ -5372,6 +5406,7 @@ class MailRepository @Inject constructor(
                 order = "desc",
                 skip_total = true,
                 include_envelope = false,
+                exclude_moved_sent = exclude_moved_sent_for(folder),
             )
             if (response.items.isEmpty()) break
             offset += response.items.size
@@ -5422,7 +5457,12 @@ class MailRepository @Inject constructor(
                 is_spam = false,
                 is_snoozed = false,
             )
-            "sent" -> BulkScopeFilter(item_type = "sent", is_trashed = false, is_spam = false)
+            "sent" -> BulkScopeFilter(
+                item_type = "sent",
+                is_trashed = false,
+                is_spam = false,
+                exclude_moved_sent = exclude_moved_sent_for(folder),
+            )
             "starred" -> BulkScopeFilter(is_starred = true, is_trashed = false, is_spam = false)
             "trash" -> BulkScopeFilter(is_trashed = true)
             "spam" -> BulkScopeFilter(is_spam = true)
