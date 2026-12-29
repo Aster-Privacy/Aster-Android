@@ -972,9 +972,6 @@ fun MailDetailScreen(
     val trust_dismissed_ids by mail_vm.trust_dismissed_ids.collectAsStateWithLifecycle()
     val inbox_state_for_folder by mail_vm.inbox_state.collectAsStateWithLifecycle()
     val is_in_spam_folder = inbox_state_for_folder.current_folder == "spam"
-    val opened_from_sent = rememberSaveable(email_id) {
-        inbox_state_for_folder.current_folder == "sent" && inbox_state_for_folder.items.any { it.id == email_id }
-    }
     val is_spam = is_spam_override ?: ((api_item?.is_spam == true) || is_in_spam_folder)
     val trusted_image_domains = remember(settings_state.preferences, lockdown, traffic_blocks_external, is_spam) {
         usable_trusted_image_domains(settings_state.preferences, lockdown, traffic_blocks_external, is_spam)
@@ -3155,6 +3152,9 @@ private fun detail_overlays(
     var profile_sender by flags.profile_sender
     var profile_sender_trust by flags.profile_sender_trust
     var pending_block_sender by flags.pending_block_sender
+    val opened_from_sent = rememberSaveable(email_id) {
+        inbox_state_for_folder.current_folder == "sent" && inbox_state_for_folder.items.any { it.id == email_id }
+    }
     run {
         val target = action_target_id ?: messages.lastOrNull()?.id.orEmpty()
         val item_target = action_target_id ?: email_id
