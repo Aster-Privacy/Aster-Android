@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Genel anahtarı ekle</string>
+    <string name="no_public_key_for_address">Bu adres için genel anahtar yok</string>
+    <string name="public_key_not_attached">Genel anahtarınız bu adres için kullanılamadığından eklenmedi</string>
+    <string name="scheduled_no_public_key">Zamanlanmış e-postalar genel anahtarınızı içermez</string>
+    <string name="attach_public_key_title">Genel anahtarı her e-postaya ekle</string>
+    <string name="attach_public_key_description">Gönderen adresi için bir anahtarınız olduğunda genel PGP anahtarınızı .asc dosyası olarak ekler. Zamanlanmış e-postalar bunu içermez.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">إرفاق المفتاح العام</string>
+    <string name="no_public_key_for_address">لا يوجد مفتاح عام لهذا العنوان</string>
+    <string name="public_key_not_attached">مفتاحك العام غير متاح لهذا العنوان، لذلك لم يتم إرفاقه</string>
+    <string name="scheduled_no_public_key">رسائل البريد المجدولة لا تتضمن مفتاحك العام</string>
+    <string name="attach_public_key_title">إرفاق المفتاح العام بكل رسالة</string>
+    <string name="attach_public_key_description">يضيف مفتاح PGP العام كملف .asc عندما يكون لديك مفتاح لعنوان الإرسال. لا تتضمنه رسائل البريد المجدولة.</string>
+</resources>

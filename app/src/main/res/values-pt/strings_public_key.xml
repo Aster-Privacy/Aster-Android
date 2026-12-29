@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Anexar chave pública</string>
+    <string name="no_public_key_for_address">Não existe uma chave pública para este endereço</string>
+    <string name="public_key_not_attached">A sua chave pública não está disponível para este endereço, pelo que não foi anexada</string>
+    <string name="scheduled_no_public_key">Os e-mails agendados não incluem a sua chave pública</string>
+    <string name="attach_public_key_title">Anexar a chave pública a todos os e-mails</string>
+    <string name="attach_public_key_description">Adiciona a sua chave pública PGP como ficheiro .asc quando tem uma chave para o endereço de envio. Os e-mails agendados não a incluem.</string>
+</resources>

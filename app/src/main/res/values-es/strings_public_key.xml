@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Adjuntar clave pública</string>
+    <string name="no_public_key_for_address">No hay ninguna clave pública para esta dirección</string>
+    <string name="public_key_not_attached">Tu clave pública no está disponible para esta dirección, así que no se adjuntó</string>
+    <string name="scheduled_no_public_key">Los correos programados no incluyen tu clave pública</string>
+    <string name="attach_public_key_title">Adjuntar la clave pública a todos los correos</string>
+    <string name="attach_public_key_description">Añade tu clave pública PGP como archivo .asc cuando tienes una clave para la dirección de envío. Los correos programados no la incluyen.</string>
+</resources>

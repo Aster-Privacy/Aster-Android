@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">सार्वजनिक कुंजी अटैच करें</string>
+    <string name="no_public_key_for_address">इस पते के लिए कोई सार्वजनिक कुंजी नहीं है</string>
+    <string name="public_key_not_attached">इस पते के लिए आपकी सार्वजनिक कुंजी उपलब्ध नहीं है, इसलिए इसे संलग्न नहीं किया गया</string>
+    <string name="scheduled_no_public_key">शेड्यूल किए गए ईमेल में आपकी सार्वजनिक कुंजी शामिल नहीं होती</string>
+    <string name="attach_public_key_title">हर ईमेल में सार्वजनिक कुंजी अटैच करें</string>
+    <string name="attach_public_key_description">भेजने वाले पते की कुंजी होने पर आपकी सार्वजनिक PGP कुंजी .asc फ़ाइल के रूप में जोड़ी जाती है। शेड्यूल किए गए ईमेल में यह शामिल नहीं होती।</string>
+</resources>

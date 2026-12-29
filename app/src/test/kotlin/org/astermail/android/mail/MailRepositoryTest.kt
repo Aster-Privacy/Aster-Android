@@ -2394,6 +2394,120 @@ class MailRepositoryTest {
         assertEquals("low", request.captured.priority)
     }
 
+    private fun load_own_pgp_key() {
+        val pair = org.astermail.android.crypto.PgpKeyGenerator.generate(
+            "me",
+            "me@astermail.org",
+            "correct horse battery".toCharArray(),
+        )
+        every { session_key_store.get_identity_key() } returns pair.armored_private_key
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
+        coEvery { send_api.send_simple(any()) } returns
+            SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_key")
+        val friend = org.astermail.android.crypto.PgpKeyGenerator.generate(
+            "friend",
+            "friend@astermail.org",
+            "friend".toCharArray(),
+        )
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(
+                username = "friend",
+                public_key = friend.armored_public_key,
+                internal = true,
+            )
+    }
+
+    private fun queued_json(vararg addresses: String): String =
+        org.json.JSONArray(addresses.toList()).toString()
+
+    @Test
+    fun `queued send to a hosted domain classified only at send time carries the public key`() = runTest {
+        load_own_pgp_key()
+        HostedRecipientDirectory.clear()
+        pending_send_dao.upsert(
+            pending_row("pend_hosted").copy(
+                to_json = queued_json("friend@hosted-key.example"),
+                attach_public_key = true,
+            ),
+        )
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_hosted"))
+
+        val request = slot<org.astermail.android.api.send.SimpleSendRequest>()
+        coVerify(exactly = 1) { send_api.send_simple(capture(request)) }
+        assertEquals(listOf("friend@hosted-key.example"), request.captured.hosted_recipients)
+        assertTrue(request.captured.is_e2e_encrypted)
+        assertEquals(1, request.captured.attachments.size)
+    }
+
+    @Test
+    fun `queued send to hosted and outside recipients carries the public key in every copy`() = runTest {
+        load_own_pgp_key()
+        HostedRecipientDirectory.clear()
+        coEvery { keys_api.get_recipient_public_key("outsider", any()) } throws
+            org.astermail.android.api.ApiError.NotFoundError
+        coEvery { send_api.queue_email(any()) } returns
+            org.astermail.android.api.send.QueueEmailResponse(queue_id = "q_key", delay_seconds = 1)
+        coEvery { send_api.queue_status("q_key") } returns
+            org.astermail.android.api.send.QueueStatusResponse(queue_id = "q_key", status = "sent")
+        pending_send_dao.upsert(
+            pending_row("pend_mixed").copy(
+                to_json = queued_json("friend@hosted-key.example", "outsider@outside-key.example"),
+                attach_public_key = true,
+            ),
+        )
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_mixed"))
+
+        val request = slot<org.astermail.android.api.send.QueueEmailRequest>()
+        coVerify(exactly = 1) { send_api.queue_email(capture(request)) }
+        assertEquals(listOf("friend@hosted-key.example"), request.captured.hosted_recipients)
+        assertEquals(1, request.captured.attachments.size)
+    }
+
+    @Test
+    fun `run_pending_send attaches the public key when the queued row asks for it`() = runTest {
+        load_own_pgp_key()
+        pending_send_dao.upsert(pending_row("pend_key").copy(attach_public_key = true))
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_key"))
+
+        val request = slot<org.astermail.android.api.send.SimpleSendRequest>()
+        coVerify(exactly = 1) { send_api.send_simple(capture(request)) }
+        assertEquals(1, request.captured.attachments.size)
+    }
+
+    @Test
+    fun `run_pending_send sends no public key when the queued row does not ask for it`() = runTest {
+        load_own_pgp_key()
+        pending_send_dao.upsert(pending_row("pend_no_key").copy(attach_public_key = false))
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_no_key"))
+
+        val request = slot<org.astermail.android.api.send.SimpleSendRequest>()
+        coVerify(exactly = 1) { send_api.send_simple(capture(request)) }
+        assertTrue(request.captured.attachments.isEmpty())
+    }
+
+    @Test
+    fun `the public key stays off alias mail when PGP with aliases is off`() = runTest {
+        val pair = org.astermail.android.crypto.PgpKeyGenerator.generate(
+            "work",
+            "work@astermail.org",
+            "correct horse battery".toCharArray(),
+        )
+        every { session_key_store.get_identity_key() } returns pair.armored_private_key
+
+        coEvery { encryption_api.get_encryption_settings() } returns
+            org.astermail.android.api.encryption.EncryptionSettings(alias_pgp_enabled = false)
+        assertNull(repo.public_key_export_for("work@astermail.org"))
+
+        coEvery { encryption_api.get_encryption_settings() } returns
+            org.astermail.android.api.encryption.EncryptionSettings(alias_pgp_enabled = true)
+        assertNotNull(repo.public_key_export_for("work@astermail.org"))
+    }
+
     @Test
     fun `send_email passes the client send id to an external send`() = runTest {
         coEvery { labels_api.list_labels(include_counts = false) } returns

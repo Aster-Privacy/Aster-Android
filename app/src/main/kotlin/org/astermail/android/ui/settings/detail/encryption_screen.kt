@@ -416,6 +416,11 @@ fun EncryptionScreen(
                 on_change = { on_enc_toggle { vm.toggle_encrypt_by_default() } },
             )
             settings_row_gap()
+            attach_public_key_setting(
+                checked = prefs?.attach_public_key,
+                on_change = { toggle { it.copy(attach_public_key = !it.attach_public_key) } },
+            )
+            settings_row_gap()
             encryption_toggle_row(
                 title = stringResource(R.string.require_encryption),
                 subtitle = stringResource(R.string.require_encryption_sub),
@@ -1012,6 +1017,18 @@ private fun encryption_action_row(
             }
         }
     }
+}
+
+@Composable
+internal fun attach_public_key_setting(checked: Boolean?, on_change: () -> Unit) {
+    settings_toggle_row(
+        title = stringResource(R.string.attach_public_key_title),
+        subtitle = stringResource(R.string.attach_public_key_description),
+        checked = checked == true,
+        enabled = checked != null,
+        test_tag = "attach_public_key_setting",
+        on_change = { on_change() },
+    )
 }
 
 @Composable

@@ -1366,6 +1366,32 @@ class MailRepository @Inject constructor(
 
     private val last_known_encrypt_by_default = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
+    private val last_known_alias_pgp = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    private suspend fun alias_pgp_allowed(): Boolean {
+        val account = current_account_id()?.takeIf { it.isNotBlank() }
+        val fresh = try {
+            encryption_api_provider?.get()?.get_encryption_settings()?.alias_pgp_enabled
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        if (fresh == null) return account?.let { last_known_alias_pgp[it] } == true
+        if (account != null && current_account_id() == account) last_known_alias_pgp[account] = fresh
+        return fresh
+    }
+
+    suspend fun public_key_export_for(sender_email: String?): org.astermail.android.crypto.PublicKeyExport? {
+        val primary = session_key_store.get_user_email()
+        val sender = sender_email?.takeIf { it.isNotBlank() } ?: primary ?: return null
+        val export = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            org.astermail.android.crypto.build_public_key_export(session_key_store.get_identity_key(), sender)
+        } ?: return null
+        if (sends_as_primary_for_alias_policy(sender, primary)) return export
+        return export.takeIf { alias_pgp_allowed() }
+    }
+
     suspend fun encrypt_by_default_setting(): Boolean? {
         val account = current_account_id()?.takeIf { it.isNotBlank() }
         val api = encryption_api_provider?.get()
@@ -2056,6 +2082,7 @@ class MailRepository @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
         forward_source_id: String? = null,
+        attach_public_key: Boolean? = null,
     ): Result<String> {
         if (!send_owner_holds(send_owner)) {
             return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
@@ -2108,6 +2135,7 @@ class MailRepository @Inject constructor(
                     post_quantum_consent = post_quantum_consent,
                     send_owner = owner_id,
                     forward_source_id = forward_source_id,
+                    attach_public_key = attach_public_key,
                 )
             }
         }
@@ -2170,6 +2198,7 @@ class MailRepository @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
         forward_source_id: String? = null,
+        attach_public_key: Boolean? = null,
     ): String {
         if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
         val owner_id = send_owner?.trim() ?: session_key_store.get_user_id()
@@ -2213,6 +2242,7 @@ class MailRepository @Inject constructor(
             pgp_recipients_json = pgp_recipients.takeIf { it.isNotEmpty() }?.let { outbox_json.encodeToString(it) },
             priority = MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
             reply_to_id = reply_to_id?.takeIf { it.isNotBlank() },
+            attach_public_key = attach_public_key,
         )
         pending_send_dao().upsert(row)
         if (clear_undo_canceled(pending_id)) {
@@ -2239,7 +2269,8 @@ class MailRepository @Inject constructor(
                     reply_to_id = (forward_source_id ?: reply_to_id)?.takeIf { it.isNotBlank() },
                     thread_token = thread_token?.takeIf { it.isNotBlank() },
                     attachments = without_inline_images(attachments),
-                    send_options = DraftSendOptions().resolved_with(expires_at, expiry_password, force_pgp == true),
+                    send_options = DraftSendOptions().resolved_with(expires_at, expiry_password, force_pgp == true)
+                        .with_public_key_choice(attach_public_key),
                     on_id_assigned = { assigned ->
                         if (timed_out.get()) app_scope.launch { adopt_late_safety_draft(pending_id, assigned) }
                     },
@@ -2407,7 +2438,8 @@ class MailRepository @Inject constructor(
             draft_type = if (row.thread_token.isNullOrBlank()) "new" else "reply",
             thread_token = row.thread_token?.takeIf { it.isNotBlank() },
             attachments = without_inline_images(attachments),
-            send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true),
+            send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true)
+                .with_public_key_choice(row.attach_public_key),
             send_owner = owner,
             strict_version = strict_version && existing_draft_id != null,
             hold_if_refused = false,
@@ -2822,6 +2854,7 @@ class MailRepository @Inject constructor(
                     pgp_recipients = row_pgp_recipients,
                     ack_scope = pending_ack_scope(pending_id),
                     priority = row.priority,
+                    attach_public_key = row.attach_public_key == true,
                 )
             }
         }
@@ -2899,7 +2932,8 @@ class MailRepository @Inject constructor(
                 bcc = recipients.third,
                 existing_draft_id = current_draft_id,
                 attachments = attachments,
-                send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true),
+                send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true)
+                    .with_public_key_choice(row.attach_public_key),
                 send_owner = row.account_id,
             ).getOrNull()
         }.getOrNull()
@@ -8981,6 +9015,7 @@ class MailRepository @Inject constructor(
         ack_scope: String? = null,
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        attach_public_key: Boolean = false,
     ): Result<SimpleSendResponse> {
         suspend fun attempt(): Result<SimpleSendResponse> {
             val used_acknowledgments = java.util.Collections.synchronizedList(mutableListOf<ExternalKeyAcknowledgmentUse>())
@@ -8990,6 +9025,7 @@ class MailRepository @Inject constructor(
                     expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
                     client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
                     MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
+                    attach_public_key,
                 )
             }.also { result ->
                 if (result.getOrNull()?.success == true) {
@@ -9022,7 +9058,7 @@ class MailRepository @Inject constructor(
         thread_token: String?,
         expires_at: String?,
         expiry_password: String?,
-        attachments: List<ExternalAttachmentPayload>,
+        base_attachments: List<ExternalAttachmentPayload>,
         sender_alias_hash: String?,
         suppress_branding: Boolean?,
         allow_non_post_quantum: Boolean,
@@ -9032,8 +9068,14 @@ class MailRepository @Inject constructor(
         ack_scope: String?,
         used_acknowledgments: MutableList<ExternalKeyAcknowledgmentUse>,
         priority: String?,
+        attach_public_key: Boolean,
     ): Result<SimpleSendResponse> = runCatching {
         await_sending_keys()
+        val attachments = if (attach_public_key) {
+            with_public_key_attachment(base_attachments, public_key_export_for(sender_email))
+        } else {
+            base_attachments
+        }
         require_classified_recipients(to + cc + bcc)
         val is_mixed = has_mixed_recipients(to + cc + bcc)
         if (is_mixed && !expiry_password.isNullOrEmpty()) throw MixedRecipientsPasswordException()

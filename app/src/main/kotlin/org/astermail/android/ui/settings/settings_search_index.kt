@@ -354,6 +354,8 @@ private val all_settings_search_index: List<settings_index_entry> = listOf(
     settings_index_entry("identity_key", R.string.encryption_title, R.string.encrypt_by_default, false),
     settings_index_entry("identity_key", R.string.encryption_title, R.string.encrypt_by_default_sub, false),
     settings_index_entry("identity_key", R.string.encryption_title, R.string.info_encrypt_default_title, false),
+    settings_index_entry("identity_key", R.string.encryption_title, R.string.attach_public_key_title, false),
+    settings_index_entry("identity_key", R.string.encryption_title, R.string.attach_public_key_description, false),
     settings_index_entry("identity_key", R.string.encryption_title, R.string.require_encryption, false),
     settings_index_entry("identity_key", R.string.encryption_title, R.string.require_encryption_sub, false),
     settings_index_entry("identity_key", R.string.encryption_title, R.string.info_require_encryption_title, false),

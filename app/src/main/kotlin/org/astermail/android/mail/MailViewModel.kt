@@ -8148,6 +8148,7 @@ class MailViewModel @Inject constructor(
         reply_to_id: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        attach_public_key: Boolean = false,
     ): Result<org.astermail.android.api.send.SimpleSendResponse> = repository.durable_async {
         if (send_owner != null && !direct_send_owner_holds(send_owner)) {
             return@durable_async Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
@@ -8172,7 +8173,7 @@ class MailViewModel @Inject constructor(
                 send_email_direct(
                     to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
                     expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
-                    force_pgp, pgp_recipients, ack_scope, priority, post_quantum_consent,
+                    force_pgp, pgp_recipients, ack_scope, priority, post_quantum_consent, attach_public_key,
                 )
             }
             val response = result.getOrNull()
@@ -8204,6 +8205,7 @@ class MailViewModel @Inject constructor(
         ack_scope: String?,
         priority: String?,
         post_quantum_consent: Map<String, String>,
+        attach_public_key: Boolean,
     ): Result<org.astermail.android.api.send.SimpleSendResponse> {
         if (org.astermail.android.api.SendingLimitBus.block_send()) {
             return Result.failure(org.astermail.android.sending_limited_error())
@@ -8228,6 +8230,7 @@ class MailViewModel @Inject constructor(
             ack_scope = ack_scope,
             priority = priority,
             post_quantum_consent = post_quantum_consent,
+            attach_public_key = attach_public_key,
         )
         if (result.isSuccess && result.getOrNull()?.success == true) {
             invalidate_caches(listOf("sent", "drafts"))
@@ -8423,6 +8426,7 @@ class MailViewModel @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
         forward_source_id: String? = null,
+        attach_public_key: Boolean? = null,
     ): Result<String> {
         if (org.astermail.android.api.SendingLimitBus.block_send()) {
             return Result.failure(org.astermail.android.sending_limited_error())
@@ -8455,8 +8459,12 @@ class MailViewModel @Inject constructor(
             post_quantum_consent = post_quantum_consent,
             send_owner = send_owner,
             forward_source_id = forward_source_id,
+            attach_public_key = attach_public_key,
         )
     }
+
+    suspend fun public_key_export_for(sender_email: String?): org.astermail.android.crypto.PublicKeyExport? =
+        repository.public_key_export_for(sender_email)
 
     suspend fun save_draft(
         subject: String,

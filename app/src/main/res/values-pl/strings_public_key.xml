@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Dołącz klucz publiczny</string>
+    <string name="no_public_key_for_address">Brak klucza publicznego dla tego adresu</string>
+    <string name="public_key_not_attached">Klucz publiczny nie jest dostępny dla tego adresu, więc nie został dołączony</string>
+    <string name="scheduled_no_public_key">Zaplanowane wiadomości nie zawierają Twojego klucza publicznego</string>
+    <string name="attach_public_key_title">Dołączaj klucz publiczny do każdej wiadomości</string>
+    <string name="attach_public_key_description">Dodaje Twój klucz publiczny PGP jako plik .asc, gdy masz klucz dla adresu nadawcy. Zaplanowane wiadomości go nie zawierają.</string>
+</resources>

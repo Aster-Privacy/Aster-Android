@@ -36,7 +36,7 @@ import org.astermail.android.storage.outbox.PendingSendEntity
 import org.astermail.android.storage.subscriptions.UnsubscribeInfoDao
 import org.astermail.android.storage.subscriptions.UnsubscribeInfoEntity
 
-const val aster_database_version = 29
+const val aster_database_version = 30
 
 data class schema_column(val table: String, val name: String, val definition: String)
 
@@ -245,6 +245,7 @@ val migration_columns: Map<Int, List<schema_column>> = mapOf(
     26 to listOf(schema_column(pending_send_table, "reply_to_id", "TEXT")),
     27 to listOf(schema_column(pending_send_table, "non_post_quantum_consent_json", "TEXT")),
     29 to listOf(schema_column(folder_row_table, "moved_from_sent", "INTEGER NOT NULL DEFAULT 0")),
+    30 to listOf(schema_column(pending_send_table, "attach_public_key", "INTEGER")),
 )
 
 val migration_statements: Map<Int, List<String>> = mapOf(
@@ -358,6 +359,7 @@ abstract class AsterDatabase : RoomDatabase() {
         val migration_26_27 = step_migration(27)
         val migration_27_28 = step_migration(28)
         val migration_28_29 = step_migration(29)
+        val migration_29_30 = step_migration(30)
 
         val all_migrations: Array<Migration> = arrayOf(
             migration_1_2,
@@ -388,6 +390,7 @@ abstract class AsterDatabase : RoomDatabase() {
             migration_26_27,
             migration_27_28,
             migration_28_29,
+            migration_29_30,
         )
     }
 }

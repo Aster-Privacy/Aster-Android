@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Openbare sleutel bijvoegen</string>
+    <string name="no_public_key_for_address">Geen openbare sleutel voor dit adres</string>
+    <string name="public_key_not_attached">Je openbare sleutel is niet beschikbaar voor dit adres en is daarom niet bijgevoegd</string>
+    <string name="scheduled_no_public_key">Geplande e-mails bevatten je openbare sleutel niet</string>
+    <string name="attach_public_key_title">Openbare sleutel bij elke e-mail voegen</string>
+    <string name="attach_public_key_description">Voegt je openbare PGP-sleutel toe als .asc-bestand wanneer je een sleutel hebt voor het afzenderadres. Geplande e-mails bevatten de sleutel niet.</string>
+</resources>

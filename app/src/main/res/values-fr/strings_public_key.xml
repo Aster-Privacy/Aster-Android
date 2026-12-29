@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Joindre la clé publique</string>
+    <string name="no_public_key_for_address">Aucune clé publique pour cette adresse</string>
+    <string name="public_key_not_attached">Votre clé publique n\'est pas disponible pour cette adresse et n\'a donc pas été jointe</string>
+    <string name="scheduled_no_public_key">Les e-mails programmés n’incluent pas votre clé publique</string>
+    <string name="attach_public_key_title">Joindre la clé publique à chaque e-mail</string>
+    <string name="attach_public_key_description">Ajoute votre clé publique PGP sous forme de fichier .asc quand vous avez une clé pour l’adresse d’envoi. Les e-mails programmés ne l’incluent pas.</string>
+</resources>
