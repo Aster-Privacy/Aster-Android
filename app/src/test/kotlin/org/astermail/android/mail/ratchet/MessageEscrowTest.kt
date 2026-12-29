@@ -908,7 +908,7 @@ class MessageEscrowTest {
         io.mockk.coEvery { api.list_plaintext_escrows("next") } returns
             org.astermail.android.api.ratchet.PlaintextEscrowPage(listOf(row("v3:aa:dh:1")), null)
 
-        MessageEscrow(api, io.mockk.mockk(relaxed = true)).forget(listOf("aa"))
+        MessageEscrow(io.mockk.mockk(relaxed = true), api).forget(listOf("aa"))
 
         io.mockk.coVerify(exactly = 1) { api.delete_plaintext_escrows(listOf("aa:dh:1", "v3:aa:dh:1")) }
     }
