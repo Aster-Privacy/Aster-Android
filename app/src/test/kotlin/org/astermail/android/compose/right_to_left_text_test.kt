@@ -27,6 +27,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.ui.compose.RichBodyEditText
 import org.astermail.android.ui.compose.assemble_body_with_signature
 import org.astermail.android.ui.compose.build_forward_editor_document
+import org.astermail.android.ui.compose.clean_forward_editor_html
 import org.astermail.android.ui.compose.draft_html_with_signature
 import org.astermail.android.ui.compose.editable_draft_text
 import org.astermail.android.ui.compose.sanitize_quoted_original
@@ -102,6 +103,16 @@ class right_to_left_text_test {
         assertTrue(quoted, quoted.contains("dir=\"rtl\""))
         assertTrue(quoted, quoted.contains("dir=\"auto\""))
         assertTrue(quoted, quoted.contains("unicode-bidi"))
+    }
+
+    @Test
+    fun edited_quoted_text_is_sent_with_a_direction_on_each_paragraph() {
+        val edited = "<div class=\"q\">$arabic</div><p dir=\"rtl\">$hebrew</p><ul><li>$mixed</li></ul>"
+
+        assertEquals(
+            "<div dir=\"auto\" class=\"q\">$arabic</div><p dir=\"rtl\">$hebrew</p><ul><li dir=\"auto\">$mixed</li></ul>",
+            clean_forward_editor_html(edited),
+        )
     }
 
     @Test
