@@ -77,6 +77,7 @@ class LegacyKeySweepTest {
         gate: (suspend () -> RekeyGateDecision)? = null,
         api: ResealApi = QuietApi(),
     ): ResealRunResult = run_legacy_key_sweep(
+        set_aside = { true },
         view = view,
         api = api,
         store = MemoryProgressStore(),
@@ -122,6 +123,7 @@ class LegacyKeySweepTest {
             }
         }
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = done_view(),
             api = QuietApi(),
             store = MemoryProgressStore(),

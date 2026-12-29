@@ -828,6 +828,7 @@ class StorageRekeyService @Inject constructor(
             } else {
                 StorageWriteKey.sweep_keys(session_key_store)
             }
+            val key_set = legacy_keys?.map(StorageWriteKey::retired_key_hash)?.sorted()?.joinToString(",").orEmpty()
             val legacy = if (legacy_keys == null) {
                 ResealRunResult(ResealRunStatus.INTERRUPTED, StepCounts(), LEGACY_KEY_RETIRE_PENDING)
             } else {
@@ -867,9 +868,16 @@ class StorageRekeyService @Inject constructor(
                     sweep_held_old.forEach { it.fill(0) }
                 }
             }
-            if (!retired_before) StorageKeyPendingNotice.observe_sweep(legacy, user_id)
-            if (legacy.reason == LEGACY_KEY_ROWS_UNSETTLED) StorageRekeyWorker.enqueue_recheck(context)
-            if (legacy.status !in INCOMPLETE_SWEEP_STATUSES || legacy.reason == LEGACY_KEY_ROWS_UNSETTLED) {
+            if (!retired_before) {
+                StorageKeyPendingNotice.observe_sweep(
+                    legacy,
+                    user_id,
+                    key_set,
+                    PrefsProgressStore(prefs, SAVED_CHATS_NOTICE_STEP + "_" + user_id),
+                )
+            }
+            if (legacy.reason in KEY_KEPT_RECHECK_REASONS) StorageRekeyWorker.enqueue_recheck(context)
+            if (legacy.status !in INCOMPLETE_SWEEP_STATUSES) {
                 StorageRekeyWorker.record_first_run(context, user_id)
             }
             if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal

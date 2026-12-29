@@ -70,7 +70,7 @@ data class ResealRunResult(
 const val LEGACY_KEY_SWEEP_STEP = "legacy_key_sweep"
 const val LEGACY_KEY_HELD_STALE = "held_stale"
 const val LEGACY_KEY_ROWS_UNSETTLED = "legacy_key_rows_unsettled"
-const val BLOCKED_SWEEP_WAIT_MS = 7L * 24 * 60 * 60 * 1000
+const val LEGACY_KEY_ROWS_UNREADABLE = "legacy_key_rows_unreadable"
 const val BLOCKED_SWEEP_RETRY_MS = 24L * 60 * 60 * 1000
 const val LEGACY_KEY_SWEEP_BLOCKED = "legacy_key_sweep_blocked"
 const val HELD_MOVES_ID = "held_moves"
@@ -81,6 +81,8 @@ const val PUBLIC_CONSTANT_VERIFY_STEP = "public_constant_verify"
 const val PUBLIC_CONSTANT_VERIFY_BLOCKED = "public_constant_verify_blocked"
 const val PUBLIC_CONSTANT_RETIRE_REFUSED = "public_constant_retire_refused"
 const val PUBLIC_CONSTANT_PASS_SEQ = "public_constant_pass_seq"
+
+val KEY_KEPT_RECHECK_REASONS = setOf(LEGACY_KEY_ROWS_UNSETTLED, LEGACY_KEY_ROWS_UNREADABLE)
 
 val INCOMPLETE_SWEEP_STATUSES = setOf(
     ResealRunStatus.INTERRUPTED,
@@ -121,11 +123,10 @@ suspend fun run_legacy_key_sweep(
     if (runCatching { settled_sweep?.load()?.key_id }.getOrNull() == sweep_id) {
         return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts())
     }
-    val timer_id = legacy_sweep_id(view, legacy_keys)
     val now = now_ms()
-    val blocked = load_blocked_sweep(blocked_sweep, timer_id, now)
+    val blocked = load_blocked_sweep(blocked_sweep, now)
     if (blocked != null && blocked.sweep_id == sweep_id && now - blocked.last_try < BLOCKED_SWEEP_RETRY_MS) {
-        return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts(), LEGACY_KEY_ROWS_UNSETTLED)
+        return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts(), blocked.reason)
     }
     val result = run_storage_reseal(
         view = view,
@@ -150,21 +151,25 @@ suspend fun run_legacy_key_sweep(
     )
     if (result.status != ResealRunStatus.DONE) return result
     if (result.held_stale > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_HELD_STALE)
-    if (result.blocked_total > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_SWEEP_BLOCKED)
+    if (result.blocked_total > 0) {
+        if (!only_unreadable_rows(result)) {
+            return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_SWEEP_BLOCKED)
+        }
+        val reason = if (result.unsettled_ratchet > 0) LEGACY_KEY_ROWS_UNSETTLED else LEGACY_KEY_ROWS_UNREADABLE
+        save_blocked_sweep(blocked_sweep, BlockedSweep(sweep_id, now, reason))
+        return result.copy(reason = reason)
+    }
     if (result.unsettled_ratchet > 0) {
         if (!key_in_use && result.openable_ratchet == 0) {
             settled_sweep?.save(ResealProgress(sweep_id, blocked = result.unsettled_ratchet))
             blocked_sweep?.clear()
             return result.copy(reason = LEGACY_KEY_ROWS_UNSETTLED)
         }
-        val since = if (result.openable_ratchet > 0) now else blocked?.since ?: now
-        if (result.openable_ratchet > 0 || now - since < BLOCKED_SWEEP_WAIT_MS) {
-            save_blocked_sweep(blocked_sweep, timer_id, BlockedSweep(sweep_id, since, now))
-            return result.copy(reason = LEGACY_KEY_ROWS_UNSETTLED)
-        }
-        if (!runCatching { set_aside(legacy_keys) }.getOrDefault(false)) {
-            return ResealRunResult(ResealRunStatus.INTERRUPTED, result.counts, LEGACY_KEY_RETIRE_PENDING)
-        }
+        save_blocked_sweep(blocked_sweep, BlockedSweep(sweep_id, now, LEGACY_KEY_ROWS_UNSETTLED))
+        return result.copy(reason = LEGACY_KEY_ROWS_UNSETTLED)
+    }
+    if (key_in_use && !runCatching { set_aside(legacy_keys) }.getOrDefault(false)) {
+        return ResealRunResult(ResealRunStatus.INTERRUPTED, result.counts, LEGACY_KEY_RETIRE_PENDING)
     }
     if (runCatching { retire() }.getOrDefault(false)) {
         settled_sweep?.save(ResealProgress(sweep_id))
@@ -174,31 +179,25 @@ suspend fun run_legacy_key_sweep(
     return ResealRunResult(ResealRunStatus.INTERRUPTED, result.counts, LEGACY_KEY_RETIRE_PENDING)
 }
 
-private class BlockedSweep(val sweep_id: String, val since: Long, val last_try: Long)
+private fun only_unreadable_rows(result: ResealRunResult): Boolean =
+    result.full_pass && result.blocked_total == result.counts.unreadable - result.counts.unreadable_ratchet
 
-private const val BLOCKED_SWEEP_SINCE = "since"
+private class BlockedSweep(val sweep_id: String, val last_try: Long, val reason: String)
+
 private const val BLOCKED_SWEEP_LAST_TRY = "last_try"
-private const val BLOCKED_SWEEP_MARKER = "marker"
+private const val BLOCKED_SWEEP_UNREADABLE = "unreadable"
 
-private fun load_blocked_sweep(store: ProgressStore?, timer_id: String, now: Long): BlockedSweep? {
-    val saved = runCatching { store?.load() }.getOrNull()?.takeIf { it.key_id == timer_id } ?: return null
-    val since = saved.steps[BLOCKED_SWEEP_SINCE]?.cursor?.toLongOrNull() ?: return null
+private fun load_blocked_sweep(store: ProgressStore?, now: Long): BlockedSweep? {
+    val saved = runCatching { store?.load() }.getOrNull() ?: return null
     val last_try = saved.steps[BLOCKED_SWEEP_LAST_TRY]?.cursor?.toLongOrNull() ?: return null
-    val sweep_id = saved.steps[BLOCKED_SWEEP_MARKER]?.cursor ?: return null
-    return BlockedSweep(sweep_id, minOf(since, now), minOf(last_try, now))
+    val reason = if (BLOCKED_SWEEP_UNREADABLE in saved.steps) LEGACY_KEY_ROWS_UNREADABLE else LEGACY_KEY_ROWS_UNSETTLED
+    return BlockedSweep(saved.key_id, minOf(last_try, now), reason)
 }
 
-private fun save_blocked_sweep(store: ProgressStore?, timer_id: String, blocked: BlockedSweep) {
-    store?.save(
-        ResealProgress(
-            timer_id,
-            steps = mutableMapOf(
-                BLOCKED_SWEEP_SINCE to StepProgress(cursor = blocked.since.toString()),
-                BLOCKED_SWEEP_LAST_TRY to StepProgress(cursor = blocked.last_try.toString()),
-                BLOCKED_SWEEP_MARKER to StepProgress(cursor = blocked.sweep_id),
-            ),
-        ),
-    )
+private fun save_blocked_sweep(store: ProgressStore?, blocked: BlockedSweep) {
+    val steps = mutableMapOf(BLOCKED_SWEEP_LAST_TRY to StepProgress(cursor = blocked.last_try.toString()))
+    if (blocked.reason == LEGACY_KEY_ROWS_UNREADABLE) steps[BLOCKED_SWEEP_UNREADABLE] = StepProgress()
+    store?.save(ResealProgress(blocked.sweep_id, steps = steps))
 }
 
 suspend fun run_storage_reseal(
@@ -356,7 +355,10 @@ private fun save_held_moves(store: ProgressStore, moves: List<HashMove>) {
 }
 
 fun sweep_blocked_rows(counts: StepCounts): Int =
-    saturating_add(counts.skipped, saturating_add(counts.conflicts, counts.rejected - counts.rejected_ratchet))
+    saturating_add(
+        counts.unreadable - counts.unreadable_ratchet,
+        saturating_add(counts.skipped, saturating_add(counts.conflicts, counts.rejected - counts.rejected_ratchet)),
+    )
 
 internal fun saturating_add(a: Int, b: Int): Int {
     val sum = a.toLong() + b.toLong()

@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+const val SAVED_CHATS_NOTICE_STEP = "saved_chats_notice"
+
 val STORAGE_KEY_PENDING_RETRY_DELAYS_SECS = longArrayOf(60, 300, 900, 1800)
 
 fun is_storage_key_pending(outcome: StorageVaultOutcome): Boolean =
@@ -50,10 +52,19 @@ object StorageKeyPendingNotice {
         }
     }
 
-    fun observe_sweep(result: ResealRunResult, user_id: String = "") {
+    fun observe_sweep(
+        result: ResealRunResult,
+        user_id: String = "",
+        key_set: String = "",
+        shown: ProgressStore? = null,
+    ) {
         synchronized(this) {
             if (result.reason == LEGACY_KEY_ROWS_UNSETTLED) {
-                if (saved_chats_announced.add(user_id)) _saved_chats_pending.value = true
+                val seen = runCatching { shown?.load()?.key_id }.getOrNull() == key_set
+                if (saved_chats_announced.add(user_id) && !seen) {
+                    runCatching { shown?.save(ResealProgress(key_set)) }
+                    _saved_chats_pending.value = true
+                }
             } else if (result.status == ResealRunStatus.DONE) {
                 saved_chats_announced.remove(user_id)
                 _saved_chats_pending.value = false

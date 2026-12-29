@@ -194,12 +194,17 @@ private fun unsettled_row_count(counts: StepCounts): Int =
 private fun openable_row_count(counts: StepCounts): Int =
     counts.rejected + counts.conflicts + counts.skipped
 
+private fun count_unreadable_state(counts: StepCounts) {
+    counts.unreadable += 1
+    counts.unreadable_ratchet += 1
+}
+
 private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject? {
     val conversation_id = conversation_text(row.str("conversation_id"))
     val ciphertext = decode_b64(row.str("encrypted_state"))
     val nonce = decode_b64(row.str("state_nonce"))
     if (conversation_id.isNullOrEmpty() || ciphertext == null || nonce == null) {
-        ctx.counts.unreadable += 1
+        count_unreadable_state(ctx.counts)
         return null
     }
     val sync_state = reseal_ratchet_sync_state(ctx.keys, ctx.owner_id, conversation_id, ciphertext, nonce)
@@ -223,7 +228,7 @@ private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject?
         val held = opens_under_any(ctx.keys.readable_ratchet, ciphertext, nonce, listOf(bound_aad, null)) ||
             opens_under_any(ctx.keys.readable_aes, ciphertext, nonce) ||
             ratchet_state_under_probe(ctx.keys, ctx.owner_id, conversation_id, ciphertext, nonce, bound_aad)
-        if (held) ctx.counts.current += 1 else ctx.counts.unreadable += 1
+        if (held) ctx.counts.current += 1 else count_unreadable_state(ctx.counts)
         if (ratchet_state_under_listed(ctx.keys, ctx.owner_id, conversation_id, ciphertext, nonce, bound_aad)) {
             ctx.counts.under_listed += 1
         }
@@ -231,7 +236,7 @@ private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject?
     }
     try {
         if (!ratchet_state_accepted(opened, conversation_id)) {
-            ctx.counts.unreadable += 1
+            count_unreadable_state(ctx.counts)
             return null
         }
         val sealed = seal_under_new(

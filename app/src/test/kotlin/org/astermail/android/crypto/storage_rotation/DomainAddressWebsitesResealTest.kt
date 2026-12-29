@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.astermail.android.auth.STORAGE_REKEY_PENDING
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -235,7 +236,7 @@ class DomainAddressWebsitesResealTest {
     }
 
     @Test
-    fun a_current_row_with_a_display_name_without_a_nonce_lets_the_key_retire() = runBlocking {
+    fun a_row_with_a_display_name_that_cannot_be_read_keeps_the_key() = runBlocking {
         val legacy_key = key(50)
         val address = JsonObject(
             current_address(null) + mapOf("encrypted_display_name" to JsonPrimitive(encode_b64(ByteArray(24) { 3 }))),
@@ -243,6 +244,7 @@ class DomainAddressWebsitesResealTest {
         val server = DomainServer(address)
         var retired = false
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),
@@ -258,8 +260,8 @@ class DomainAddressWebsitesResealTest {
             held_old_keys = listOf(account_key),
         )
 
-        assertTrue(retired)
-        assertEquals(ResealRunStatus.DONE, result.status)
+        assertFalse(retired)
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, result.reason)
         assertEquals(1, result.counts.unreadable)
         assertTrue(rekey_entries(server).isEmpty())
     }
@@ -270,6 +272,7 @@ class DomainAddressWebsitesResealTest {
         val server = DomainServer(with_local(current_address(account_key), legacy_key))
         var written_at_retire = -1
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),

@@ -449,6 +449,7 @@ class PublicConstantVerifyTest {
         val original = server.rows["variant"]
 
         val result = run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),
@@ -461,7 +462,7 @@ class PublicConstantVerifyTest {
             constant_materials = { listOf(" Undefined ") },
         )
 
-        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(LEGACY_KEY_ROWS_UNREADABLE, result.reason)
         assertTrue(server.deleted.isEmpty())
         assertEquals(original, server.rows["variant"])
         assertEquals("legacy copy", opens_under_new_escrow(server, "legacy"))

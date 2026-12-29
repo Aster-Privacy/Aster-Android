@@ -752,6 +752,7 @@ class EscrowHoldLedgerTest {
 
     private suspend fun sweep_with(server: EscrowServer, materials: () -> List<String?>, extra: List<ByteArray> = emptyList()): ResealRunResult =
         run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),
@@ -832,6 +833,7 @@ class EscrowHoldLedgerTest {
         val before = server.rows["account"]
 
         run_legacy_key_sweep(
+            set_aside = { true },
             view = view(),
             api = server,
             store = MemoryProgressStore(),
