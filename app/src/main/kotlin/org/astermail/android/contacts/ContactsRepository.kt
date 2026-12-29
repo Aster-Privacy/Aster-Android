@@ -30,6 +30,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -179,9 +180,10 @@ class ContactsRepository @Inject constructor(
         return true
     }
 
-    fun key_changes(): Flow<Unit> = merge(
+    fun names_wanted(): Flow<Unit> = merge(
         session_key_store.account_keys_ready_events(),
         session_key_store.key_material_events(),
+        SenderTrustStore.contacts_loaded.filter { loaded -> !loaded },
     ).map { }
 
     suspend fun fetch_contacts(group_id: String? = null): Result<List<Contact>> {
@@ -190,7 +192,8 @@ class ContactsRepository @Inject constructor(
         return runCatching {
             load_settled_contacts(group_id)
         }.onSuccess { contacts ->
-            if (group_id == null && (was_readable || contacts.isNotEmpty())) {
+            val same_session = SenderTrustStore.current_generation() == trust_generation
+            if (group_id == null && same_session && (was_readable || contacts.isNotEmpty())) {
                 val photo_entries = withContext(default_dispatcher) {
                     contacts.mapNotNull { contact_photo_entry(it) }
                 }
@@ -244,6 +247,7 @@ class ContactsRepository @Inject constructor(
             else -> return false
         }
         if (current_account() != account) return false
+        if (contacts.isEmpty() && dao.get_for_account(account).isNotEmpty()) return false
         val photo_entries = withContext(default_dispatcher) {
             contacts.mapNotNull { contact_photo_entry(it) }
         }

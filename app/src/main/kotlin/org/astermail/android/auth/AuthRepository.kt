@@ -1877,6 +1877,7 @@ class AuthRepository @Inject constructor(
                 api_client.set_csrf(snapshot.csrf_token)
                 api_client.invalidate_bearer_cache()
                 session_key_store.clear()
+                org.astermail.android.security.SenderTrustStore.clear_contacts()
                 snapshot.session_key?.let { session_key_store.put(it) }
                 snapshot.passphrase?.let { session_key_store.put_passphrase(it) }
                 snapshot.identity_key?.let { session_key_store.put_identity_key(it) }
@@ -1918,7 +1919,6 @@ class AuthRepository @Inject constructor(
         org.astermail.android.billing.PlanLimitsCache.reset()
         org.astermail.android.contacts.ContactPhotoDirectory.clear()
         org.astermail.android.notifications.NotificationAvatars.clear()
-        org.astermail.android.security.SenderTrustStore.clear_contacts()
         _active_account_id.value = account_id
         _is_signed_in.value = true
         _session_expired.value = false

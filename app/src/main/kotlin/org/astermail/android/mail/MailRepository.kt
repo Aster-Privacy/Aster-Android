@@ -3465,6 +3465,8 @@ class MailRepository @Inject constructor(
         learned_own_by_account.clear()
         registered_own_addresses = emptySet()
         address_directory_provider?.get()?.clear()
+        org.astermail.android.security.SenderTrustStore.clear_contacts()
+        org.astermail.android.contacts.ContactPhotoDirectory.clear()
     }
 
     suspend fun fetch_inbox(

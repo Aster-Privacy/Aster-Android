@@ -315,6 +315,18 @@ class OfflineContactsRepositoryTest {
     }
 
     @Test
+    fun `names wait until the contacts can be read`() = runBlocking {
+        SenderTrustStore.clear()
+        serve(item("c_1", "Alice", "Smith", "alice@astermail.org"))
+
+        without_readable_keys { assertEquals(false, repo.warm_sender_trust()) }
+
+        assertEquals(true, repo.warm_sender_trust())
+        assertEquals("Alice Smith", saved_contact_name("alice@astermail.org"))
+        SenderTrustStore.clear()
+    }
+
+    @Test
     fun `a contact deleted during a refresh does not come back`() = runBlocking {
         val alice = item("c_1", "Alice", "Smith", "alice@astermail.org")
         seed_online(alice)
