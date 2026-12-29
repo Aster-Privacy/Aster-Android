@@ -21,25 +21,17 @@
 
 package org.astermail.android.ui.settings.detail
 
-import android.app.Application
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import org.astermail.android.R
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
 class LinkDeviceWarningTest {
 
     @Test
     fun `the warning names the keys and a code from someone else`() {
-        val warning = ApplicationProvider.getApplicationContext<Context>()
-            .getString(R.string.link_device_confirm_warning)
+        val warning = File("src/main/res/values/strings.xml").readLines()
+            .single { "\"link_device_confirm_warning\"" in it }
 
         assertTrue(warning, "encryption keys" in warning)
         assertTrue(warning, "someone else gave you this code" in warning)
