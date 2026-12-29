@@ -19,7 +19,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-package org.astermail.android.ui.mail
+package org.astermail.android.mail
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

@@ -5568,6 +5568,12 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    fun selection_toast_total(scope_selection: Boolean, folder: String): Int {
+        if (!scope_selection) return 0
+        val state = _inbox_state.value
+        return scope_conversation_total(folder, state.current_folder, state.total, state.stats?.inbox ?: 0)
+    }
+
     fun unsnooze_bulk(item_ids: List<String>, selection_total: Int = 0) {
         val ids = item_ids.filter { it != DEMO_PHISH_ITEM_ID }
         if (ids.isEmpty()) return
@@ -8932,6 +8938,17 @@ internal fun rebase_offset_cursor(cursor: String, loaded_count: Int): String {
 
 internal fun scope_toast_count(changed_messages: Int, selection_total: Int): Int =
     if (selection_total > 0) minOf(changed_messages, selection_total) else changed_messages
+
+internal fun scope_conversation_total(
+    folder: String,
+    listed_folder: String,
+    listed_total: Int,
+    inbox_count: Int,
+): Int = when {
+    listed_folder == folder && listed_total > 0 -> listed_total
+    folder == "inbox" -> inbox_count
+    else -> 0
+}
 
 internal fun merge_scope_read_ids(
     live: List<String>,
