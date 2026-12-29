@@ -8209,4 +8209,14 @@ class MailRepositoryTest {
 
         coVerify(timeout = 5_000) { ratchet_decryptor.forget_server_copies(listOf("item_1"), any()) }
     }
+
+    @Test
+    fun `no key lookup happens while typing when discovery is off`() = runTest {
+        coEvery { encryption_api.get_encryption_settings() } returns
+            org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = false)
+
+        repo.recipient_lock_statuses(listOf("friend@outside.example"))
+
+        coVerify(exactly = 0) { keys_api.discover_external_keys_batch(any()) }
+    }
 }

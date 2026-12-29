@@ -249,4 +249,20 @@ class invite_trust_rules_test {
         assertTrue(relayed.show_organizer_mismatch)
         assertTrue(relayed.confirm_before_reply)
     }
+
+    @Test
+    fun `an unmatched invite is not answered while the address list is incomplete`() {
+        val options = listOf(invite_sender_option(email = "me@astermail.org", type = invite_sender_type.primary))
+        val identity = reply_identity(
+            options,
+            listOf("shown@alias.example"),
+            "me@astermail.org",
+            null,
+            invite_own_addresses(),
+            false,
+            identities_incomplete = true,
+        )
+
+        assertTrue(identity.blocked)
+    }
 }

@@ -416,4 +416,22 @@ class sender_resolution_test {
         assertEquals("Saved Account", name_for(primary, account_name = null, account_loaded = false))
         assertNull(name_for(primary, account_name = "", account_loaded = true))
     }
+
+    @Test
+    fun `a reply to an address that cannot be matched asks before using the only sender`() {
+        val message = compose_thread_message(id = "m1", delivered_to = "old@alias.example")
+        val unmatched = received_address_unmatched(message, listOf("me@astermail.org"), "me@astermail.org")
+
+        assertTrue(unmatched)
+        assertTrue(
+            sender_mismatch(true, true, null, "me@astermail.org", "reply", 1, false, unmatched),
+        )
+    }
+
+    @Test
+    fun `a reply to the main address is not reported as unmatched`() {
+        val message = compose_thread_message(id = "m1", delivered_to = "me@astermail.org")
+
+        assertFalse(received_address_unmatched(message, listOf("me@astermail.org"), "me@astermail.org"))
+    }
 }
