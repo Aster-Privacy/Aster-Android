@@ -167,6 +167,8 @@ data class RepublishPgpKeyRequest(
     val algorithm: String = "ecc_curve25519",
     val key_size: Int = 256,
     val password_hash: String? = null,
+    val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable
