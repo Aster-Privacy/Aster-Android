@@ -50,11 +50,18 @@ fun kept_pq_public(stored_public: String?, secret_b64: String?): String {
     val secret = runCatching {
         android.util.Base64.decode(secret_b64, android.util.Base64.NO_WRAP)
     }.getOrNull() ?: return ""
-    if (secret.size != pq_secret_bytes) return ""
-    return android.util.Base64.encodeToString(
-        secret.copyOfRange(pq_public_offset, pq_public_offset + pq_public_bytes),
-        android.util.Base64.NO_WRAP,
-    )
+    return try {
+        if (secret.size != pq_secret_bytes) {
+            ""
+        } else {
+            android.util.Base64.encodeToString(
+                secret.copyOfRange(pq_public_offset, pq_public_offset + pq_public_bytes),
+                android.util.Base64.NO_WRAP,
+            )
+        }
+    } finally {
+        secret.fill(0)
+    }
 }
 
 private fun pq_secret_of(entry: JSONObject): String =
