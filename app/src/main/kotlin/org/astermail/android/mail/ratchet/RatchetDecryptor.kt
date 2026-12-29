@@ -1896,7 +1896,10 @@ class RatchetDecryptor @Inject constructor(
                         identity_public = identity_public,
                         pq_identity_secret = session_key_store.get_ratchet_pq_identity_secret(),
                     ),
-                    pq_identity_public = session_key_store.get_ratchet_pq_identity_public().orEmpty(),
+                    pq_identity_public = kept_pq_public(
+                        session_key_store.get_ratchet_pq_identity_public(),
+                        session_key_store.get_ratchet_pq_identity_secret(),
+                    ),
                 ),
             )
         }
@@ -1910,22 +1913,26 @@ class RatchetDecryptor @Inject constructor(
                     val previous_jwk = entry.optString("ratchet_identity_key", "")
                     val previous_public = entry.optString("ratchet_identity_public", "")
                     if (previous_jwk.isBlank() || previous_public.isBlank()) continue
+                    val previous_pq_secret = entry
+                        .optString("ratchet_pq_identity_key", "")
+                        .ifBlank {
+                            entry.optString("ratchet_pq_identity_seed", "")
+                                .takeIf { it.isNotBlank() }
+                                ?.let { expand_pq_identity_secret(it) }
+                                .orEmpty()
+                        }
+                        .ifBlank { null }
                     candidates.add(
                         RecoveryLaneCandidate(
                             own_keys = RecoveryLane.OwnKeys(
                                 identity_jwk = previous_jwk,
                                 identity_public = previous_public,
-                                pq_identity_secret = entry
-                                    .optString("ratchet_pq_identity_key", "")
-                                    .ifBlank {
-                                        entry.optString("ratchet_pq_identity_seed", "")
-                                            .takeIf { it.isNotBlank() }
-                                            ?.let { expand_pq_identity_secret(it) }
-                                            .orEmpty()
-                                    }
-                                    .ifBlank { null },
+                                pq_identity_secret = previous_pq_secret,
                             ),
-                            pq_identity_public = entry.optString("ratchet_pq_identity_public", ""),
+                            pq_identity_public = kept_pq_public(
+                                entry.optString("ratchet_pq_identity_public", ""),
+                                previous_pq_secret,
+                            ),
                         ),
                     )
                 }

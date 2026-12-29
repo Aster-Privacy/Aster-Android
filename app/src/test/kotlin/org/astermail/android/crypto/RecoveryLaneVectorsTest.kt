@@ -25,6 +25,7 @@ import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import org.astermail.android.crypto.ratchet.RecoveryLane
+import org.astermail.android.mail.ratchet.kept_pq_public
 import org.astermail.android.mail.ratchet.merge_retained_ratchet_keys
 import org.json.JSONObject
 import org.junit.After
@@ -349,6 +350,24 @@ class RecoveryLaneVectorsTest {
                 pq_identity_secret = kept.getString("ratchet_pq_identity_key"),
             ),
             kept.getString("ratchet_pq_identity_public"),
+        )
+        assertEquals(case.getString("plaintext"), opened)
+    }
+
+    @Test
+    fun opens_the_shared_vector_with_a_kept_set_that_has_no_public_key() {
+        val case = vectors.getJSONArray("cases").getJSONObject(0)
+        val secret = case.getString("recipient_pq_identity_secret")
+
+        val public_key = kept_pq_public("", secret)
+
+        assertEquals(case.getString("recipient_pq_identity_public"), public_key)
+        val opened = RecoveryLane.open_unauthenticated(
+            lane_data(case),
+            case.getString("conversation_id"),
+            case.getString("sender_identity_public"),
+            own_keys(case),
+            public_key,
         )
         assertEquals(case.getString("plaintext"), opened)
     }
