@@ -236,4 +236,20 @@ class InactiveKeyRestoreTest {
 
         assertEquals(2, merged.length())
     }
+
+    @Test
+    fun restored_keys_count_as_stored_only_when_the_server_holds_all_of_them() {
+        fun vault(previous: List<String>, ratchet: List<String>) = org.json.JSONObject()
+            .put("previous_keys", org.json.JSONArray(previous))
+            .put(
+                "ratchet_previous_keys",
+                org.json.JSONArray(ratchet.map { org.json.JSONObject().put("ratchet_identity_public", it) }),
+            )
+        val written = vault(listOf("a", "b"), listOf("r1", "r2"))
+
+        org.junit.Assert.assertTrue(holds_recovered_keys(vault(listOf("b", "a", "c"), listOf("r2", "r1", "r3")), written))
+        org.junit.Assert.assertFalse(holds_recovered_keys(vault(listOf("a"), listOf("r1", "r2")), written))
+        org.junit.Assert.assertFalse(holds_recovered_keys(vault(listOf("a", "b"), listOf("r1")), written))
+        org.junit.Assert.assertFalse(holds_recovered_keys(null, written))
+    }
 }

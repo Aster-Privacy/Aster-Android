@@ -158,6 +158,19 @@ private fun ratchet_entry_identity(entry: JSONObject): String? {
     return listOf(identity, text("ratchet_signed_prekey_public"), pq).joinToString("|")
 }
 
+fun holds_recovered_keys(stored: JSONObject?, written: JSONObject): Boolean {
+    if (stored == null) return false
+    fun texts(vault: JSONObject): Set<String> {
+        val array = vault.optJSONArray("previous_keys") ?: return emptySet()
+        return (0 until array.length()).map { array.optString(it) }.toSet()
+    }
+    fun ratchets(vault: JSONObject): Set<String> {
+        val array = vault.optJSONArray("ratchet_previous_keys") ?: return emptySet()
+        return (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let(::ratchet_entry_identity) }.toSet()
+    }
+    return texts(stored).containsAll(texts(written)) && ratchets(stored).containsAll(ratchets(written))
+}
+
 fun merge_previous_ratchet_keys_reporting(
     existing: JSONArray?,
     recovered: List<JSONObject>,
