@@ -8063,6 +8063,9 @@ class MailRepository @Inject constructor(
     private fun outside_sender_verification_key(sender_email: String?): String? {
         val normalized = normalized_sender(sender_email) ?: return null
         if (is_internal_recipient(normalized)) return null
+        if (org.astermail.android.security.LockdownStore.is_enabled(context)) {
+            return sender_pgp_key_cache.fresh_key(normalized)
+        }
         return cached_sender_key(normalized) {
             keys_api.discover_external_key(normalized)
                 .takeIf { RecipientEncryptionRules.normalize(it.email) == normalized }
@@ -8666,7 +8669,20 @@ class MailRepository @Inject constructor(
     fun prefetch_external_key_trust(recipients: List<String>) {
         val external = external_key_trust_candidates(recipients)
         if (external.isEmpty() || key_trust_cache.fresh_changes(external) != null) return
-        key_trust_lookup(external)
+        app_scope.launch {
+            if (auto_discover_keys_enabled()) key_trust_lookup(external)
+        }
+    }
+
+    private suspend fun auto_discover_keys_enabled(): Boolean {
+        val api = encryption_api_provider?.get() ?: return false
+        return try {
+            api.get_encryption_settings().auto_discover_keys
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     suspend fun verified_external_key_fingerprint_changes(

@@ -7246,6 +7246,32 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `typing a recipient looks nothing up while key discovery is off`() = runTest {
+        val quiet = require_encryption_repo { org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = false) }
+
+        quiet.prefetch_external_key_trust(listOf("kontakt@distrust.pl"))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { keys_api.discover_external_keys_batch(any()) }
+    }
+
+    @Test
+    fun `lockdown opens a signed outside mail without looking up the sender key`() {
+        use_inline_owner_keys()
+        coEvery { keys_api.discover_external_key(any()) } returns discovered_sender_key()
+        io.mockk.mockkObject(org.astermail.android.security.LockdownStore)
+        try {
+            every { org.astermail.android.security.LockdownStore.is_enabled(any()) } returns true
+
+            open_inline(repo, "sender@example.test", inline_ciphertext("signed by sender", inline_sender_keys, "sender"))
+
+            coVerify(exactly = 0) { keys_api.discover_external_key(any()) }
+        } finally {
+            io.mockk.unmockkObject(org.astermail.android.security.LockdownStore)
+        }
+    }
+
+    @Test
     fun `a slow cold key lookup is reused instead of repeated at send`() = runTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         coEvery { keys_api.discover_external_keys_batch(any()) } coAnswers {
