@@ -1055,6 +1055,7 @@ class MailViewModel @Inject constructor(
         viewModelScope.launch {
             org.astermail.android.folders.folder_lock_store.revision.drop(1).collect {
                 hide_locked_folder_content()
+                repository.clear_cached_message_bodies()
             }
         }
     }
@@ -3054,7 +3055,7 @@ class MailViewModel @Inject constructor(
                         send_options = envelope?.send_options ?: DraftSendOptions(),
                         draft_attachments = runCatching {
                             materialize_draft_attachments(
-                                java.io.File(context.cacheDir, "draft_attachments/${safe_draft_file_name(0, item.id)}"),
+                                draft_attachments_dir(context.cacheDir, item.id),
                                 envelope?.draft_attachments.orEmpty(),
                             )
                         }.getOrDefault(emptyList()),

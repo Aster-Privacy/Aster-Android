@@ -1105,6 +1105,20 @@ class MailRepository @Inject constructor(
         runCatching { thread_snapshot_dao().clear_all() }
     }
 
+    private suspend fun forget_deleted_messages(ids: List<String>) {
+        thread_snapshot_id_cache.clear()
+        offline_prefetch_settled.clear()
+        runCatching { thread_snapshot_dao().clear_all() }
+        if (ids.isEmpty()) {
+            runCatching { message_body_dao().clear_all() }
+            return
+        }
+        ids.chunked(PERMANENT_DELETE_BULK_LIMIT).forEach { chunk ->
+            runCatching { message_body_dao().delete_by_ids(chunk) }
+        }
+        runCatching { ratchet_plaintext_cache.remove(ids) }
+    }
+
     suspend fun store_body_index(messages: List<ThreadMessageDecrypted>, processed_ids: Collection<String> = emptyList()) {
         val dao = body_index_dao_provider?.let { org.astermail.android.di.database_open_gate.await("body index", it) } ?: return
         val now = System.currentTimeMillis()
@@ -5422,6 +5436,7 @@ class MailRepository @Inject constructor(
     }
 
     private fun forget_draft(draft_id: String) {
+        runCatching { draft_attachments_dir(context.cacheDir, draft_id).deleteRecursively() }
         draft_item_cache.remove(draft_id)
         draft_versions.remove(draft_id)
         draft_session_ids.entries.removeAll { it.value == draft_id }
@@ -5435,21 +5450,27 @@ class MailRepository @Inject constructor(
     private suspend fun delete_permanent_now(item_id: String): Result<Unit> = runCatching {
         val error = runCatching { mail_api.delete_permanent(item_id) }.exceptionOrNull()
         if (error != null && error !is ApiError.NotFoundError) throw error
-        Unit
+        forget_deleted_messages(listOf(item_id))
     }
 
     suspend fun empty_trash(): Result<Int> =
         run_or_queue(PendingActionKind.empty_trash, PendingActionPayload(), PENDING_UNKNOWN_COUNT) { empty_trash_now() }
 
     private suspend fun empty_trash_now(): Result<Int> = runCatching {
-        mail_api.empty_trash().deleted_count
+        val emptied = collect_scope_ids("trash").getOrNull()?.ids.orEmpty()
+        val deleted = mail_api.empty_trash().deleted_count
+        forget_deleted_messages(emptied)
+        deleted
     }
 
     suspend fun empty_spam(): Result<Int> =
         run_or_queue(PendingActionKind.empty_spam, PendingActionPayload(), PENDING_UNKNOWN_COUNT) { empty_spam_now() }
 
     private suspend fun empty_spam_now(): Result<Int> = runCatching {
-        mail_api.empty_spam().deleted_count
+        val emptied = collect_scope_ids("spam").getOrNull()?.ids.orEmpty()
+        val deleted = mail_api.empty_spam().deleted_count
+        forget_deleted_messages(emptied)
+        deleted
     }
 
     suspend fun bulk_delete_permanent(ids: List<String>): Result<Int> =
@@ -5466,6 +5487,7 @@ class MailRepository @Inject constructor(
                 )
             }
             deleted += response.deleted_count
+            forget_deleted_messages(chunk)
         }
         deleted
     }
