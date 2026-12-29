@@ -4732,6 +4732,7 @@ class MailRepositoryTest {
     @Test
     fun `undo writes the sent content into the open draft`() = runTest {
         every { session_key_store.get_identity_key() } returns "test_identity_key"
+        in_memory_prefs("draft_bases").edit().putString(draft_uuid, "3|")
         coEvery { mail_api.get_draft(draft_uuid) } returns mockk(relaxed = true) {
             every { version } returns 3
         }
@@ -5566,6 +5567,7 @@ class MailRepositoryTest {
     @Test
     fun `a permanently failed send rewrites its draft with the attachments`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
+        in_memory_prefs("draft_bases").edit().putString("5b0c7c3e-2a41-4f6e-9d7a-1c2b3d4e5f60", "1|")
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } throws
             RatchetEncryptionException("friend@astermail.org", "no prekey bundle available for recipient")
         coEvery { mail_api.get_draft("5b0c7c3e-2a41-4f6e-9d7a-1c2b3d4e5f60") } returns

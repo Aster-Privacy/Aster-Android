@@ -272,6 +272,7 @@ class DraftConflictTest {
 
     @Test
     fun a_draft_without_a_known_version_is_copied_not_replaced() = runTest {
+        created = 1
         server[server_id] = org.astermail.android.api.mail.DraftItem(
             id = server_id,
             version = 9,
