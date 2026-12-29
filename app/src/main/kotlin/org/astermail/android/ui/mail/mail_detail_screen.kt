@@ -7802,6 +7802,24 @@ internal class mail_body_web_view(
     var destroyed: Boolean = false
         private set
 
+    init {
+        webViewClient = object : android.webkit.WebViewClient() {
+            override fun onRenderProcessGone(
+                view: android.webkit.WebView?,
+                detail: android.webkit.RenderProcessGoneDetail?,
+            ): Boolean {
+                body_web_view_pool.discard(this@mail_body_web_view)
+                return true
+            }
+        }
+    }
+
+    fun destroy_without_renderer() {
+        if (destroyed) return
+        destroyed = true
+        destroy()
+    }
+
     private var reported_content_height = -1
 
     fun forget_content_height() {
