@@ -66,21 +66,32 @@ class PublishOwnerSource(
 
     fun current(): String? = current_publish_owner(vault_owner(), token_owner())
 
-    fun state_mark(): String? = runCatching {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        listOf(
-            session_key_store.account_session_epoch().toString().toByteArray(),
-            session_key_store.get_ratchet_identity_public_b64().orEmpty().toByteArray(),
-            session_key_store.get_data_kek() ?: ByteArray(0),
-            session_key_store.get_passphrase() ?: ByteArray(0),
-            session_key_store.get_account_keks().orEmpty().joinToString(",").toByteArray(),
-        ).forEach {
-            digest.update(it.size.toString().toByteArray())
-            digest.update(0)
-            digest.update(it)
+    fun state_mark(): String? {
+        var data_kek: ByteArray? = null
+        var passphrase: ByteArray? = null
+        return try {
+            runCatching {
+                data_kek = session_key_store.get_data_kek()
+                passphrase = session_key_store.get_passphrase()
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                listOf(
+                    session_key_store.account_session_epoch().toString().toByteArray(),
+                    session_key_store.get_ratchet_identity_public_b64().orEmpty().toByteArray(),
+                    data_kek ?: ByteArray(0),
+                    passphrase ?: ByteArray(0),
+                    session_key_store.get_account_keks().orEmpty().joinToString(",").toByteArray(),
+                ).forEach {
+                    digest.update(it.size.toString().toByteArray())
+                    digest.update(0)
+                    digest.update(it)
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }.getOrNull()
+        } finally {
+            data_kek?.fill(0)
+            passphrase?.fill(0)
         }
-        digest.digest().joinToString("") { "%02x".format(it) }
-    }.getOrNull()
+    }
 }
 
 class PublishOwner(
@@ -137,7 +148,7 @@ class OwnerBoundRatchetApi(
             val prompted: suspend (ReauthProofRequest) -> Unit = prompted@{ proof ->
                 if (asked_for != null && !same_account(asked_for, fallback?.current())) return@prompted
                 if (owner != null && !owner.holds()) return@prompted
-                if (fallback?.state_mark() != mark) return@prompted
+                if (fallback != null && (mark == null || fallback.state_mark() != mark)) return@prompted
                 guard()
                 check(send_proved(proof))
             }

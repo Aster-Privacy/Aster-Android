@@ -37,7 +37,9 @@ import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
 import org.astermail.android.api.security.ReauthProofRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
 import org.junit.Test
+import org.astermail.android.storage.SessionKeyStore
 
 class PrekeyPasswordProofTest {
 
@@ -152,6 +154,37 @@ class PrekeyPasswordProofTest {
 
         coVerify(exactly = 1) { api.put_ec_prekey_secret(1, any()) }
         assertTrue(waiting().isEmpty())
+    }
+
+    @Test
+    fun `an unreadable key state while waiting sends nothing`() = runTest {
+        val source = waiting_source()
+        every { source.state_mark() } returns null
+        val asking = OwnerBoundRatchetApi(api, source)
+        val request = ResealEcPrekeySecretRequest("secret", "nonce")
+        coEvery { api.put_ec_prekey_secret(1, request) } throws refusal
+
+        runCatching { asking.put_ec_prekey_secret(1, request) }
+        account_proof_prompts.serve("account_1", ReauthProofRequest("hash"))
+
+        coVerify(exactly = 1) { api.put_ec_prekey_secret(1, any()) }
+        assertTrue(waiting().isEmpty())
+    }
+
+    @Test
+    fun `reading the key state zeroes the copies it takes`() {
+        val data_kek = ByteArray(32) { 7 }
+        val passphrase = ByteArray(16) { 9 }
+        val store = mockk<SessionKeyStore>()
+        every { store.get_data_kek() } returns data_kek
+        every { store.get_passphrase() } returns passphrase
+        every { store.account_session_epoch() } returns 1L
+        every { store.get_ratchet_identity_public_b64() } returns "identity"
+        every { store.get_account_keks() } returns emptyList()
+
+        assertNotNull(PublishOwnerSource(store, null).state_mark())
+        assertTrue(data_kek.all { it == 0.toByte() })
+        assertTrue(passphrase.all { it == 0.toByte() })
     }
 
     @Test
