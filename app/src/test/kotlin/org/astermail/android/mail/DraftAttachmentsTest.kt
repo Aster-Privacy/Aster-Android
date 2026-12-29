@@ -155,7 +155,7 @@ class DraftAttachmentsTest {
         val dir = java.nio.file.Files.createTempDirectory("draft_att").toFile()
         val bytes = ByteArray(300) { it.toByte() }
 
-        val files = materialize_draft_attachments(java.io.File(dir, "d1"), listOf(payload("../evil/name.pdf", bytes)))
+        val files = materialize_draft_attachments(java.io.File(dir, "d1"), listOf(payload("../evil/name.pdf", bytes))) { _, plain -> plain }
 
         assertEquals(1, files.size)
         val file = java.io.File(files[0].path)
@@ -163,6 +163,21 @@ class DraftAttachmentsTest {
         assertArrayEquals(bytes, file.readBytes())
         assertEquals("../evil/name.pdf", files[0].name)
         assertEquals(300L, files[0].size_bytes)
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun `draft attachment files are stored encrypted`() {
+        val dir = java.nio.file.Files.createTempDirectory("draft_att").toFile()
+        val bytes = ByteArray(300) { it.toByte() }
+        val cipher = OutboxFileCipher { ByteArray(32) { 5 } }
+
+        val file = java.io.File(
+            materialize_draft_attachments(java.io.File(dir, "d1"), listOf(payload("a.pdf", bytes)), cipher::seal)[0].path,
+        )
+
+        assertTrue(OutboxFileCipher.is_sealed(file.readBytes()))
+        assertArrayEquals(bytes, cipher.open(file.name, file.readBytes()))
         dir.deleteRecursively()
     }
 }
