@@ -127,8 +127,8 @@ class PrekeyPasswordProofTest {
     @Test
     fun `a later bundle that goes through drops the waiting older one`() = runTest {
         val asking = OwnerBoundRatchetApi(api, waiting_source())
-        val older = mockk<UploadPrekeyBundleRequest>()
-        val newer = mockk<UploadPrekeyBundleRequest>()
+        val older = UploadPrekeyBundleRequest("older", "prekey", "signature")
+        val newer = UploadPrekeyBundleRequest("newer", "prekey", "signature")
         coEvery { api.upload_prekey_bundle(older) } throws refusal
         coEvery { api.upload_prekey_bundle(newer) } returns true
 
