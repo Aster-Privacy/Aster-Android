@@ -19,7 +19,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-package org.astermail.android.ui.settings.detail
+package org.astermail.android.ui.settings.detail.screenshots
 
 import android.app.Application
 import android.content.Context
@@ -41,6 +41,7 @@ import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.account.PrimaryAddressApi
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.design.AsterTheme
+import org.astermail.android.ui.settings.detail.change_primary_address_dialog
 import org.astermail.android.settings.PrimaryAddressStep
 import org.astermail.android.settings.PrimaryAddressViewModel
 import org.astermail.android.settings.memory_pending_primary_address_storage

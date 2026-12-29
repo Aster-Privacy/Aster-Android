@@ -19,7 +19,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-package org.astermail.android.ui.settings.detail
+package org.astermail.android.ui.settings.detail.screenshots
 
 import android.app.Application
 import android.content.pm.ActivityInfo
@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.api.settings.AliasInfo
 import org.astermail.android.design.AsterTheme
+import org.astermail.android.ui.settings.detail.alias_list_row
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
