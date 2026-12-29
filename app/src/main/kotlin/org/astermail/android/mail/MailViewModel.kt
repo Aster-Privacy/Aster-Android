@@ -1055,7 +1055,7 @@ class MailViewModel @Inject constructor(
         viewModelScope.launch {
             org.astermail.android.folders.folder_lock_store.revision.drop(1).collect {
                 hide_locked_folder_content()
-                repository.clear_cached_message_bodies()
+                runCatching { repository.clear_cached_message_bodies() }
             }
         }
     }
