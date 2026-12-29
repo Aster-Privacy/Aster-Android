@@ -50,6 +50,16 @@ class draft_send_options_test {
     }
 
     @Test
+    fun fields_this_app_does_not_know_survive_a_save() {
+        val read = read_draft_send_options(JSONObject("""{"subject":"old","message":"body","later_field":{"a":1}}"""))
+        val written = JSONObject().put("subject", "new")
+        read.resolved_with(null, null).write_to(written)
+        assertEquals(1, written.getJSONObject("later_field").getInt("a"))
+        assertEquals("new", written.getString("subject"))
+        assertFalse(written.has("message"))
+    }
+
+    @Test
     fun forced_pgp_survives_resolving() {
         val forced = DraftSendOptions().resolved_with(null, null, true)
         assertTrue(forced.forces_pgp())
