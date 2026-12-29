@@ -25,6 +25,7 @@ import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import org.astermail.android.crypto.ratchet.RecoveryLane
+import org.astermail.android.mail.ratchet.merge_retained_ratchet_keys
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -315,6 +316,41 @@ class RecoveryLaneVectorsTest {
         )
 
         assertNull(opened)
+    }
+
+    @Test
+    fun opens_the_shared_vector_after_the_post_quantum_key_changed() {
+        val case = vectors.getJSONArray("cases").getJSONObject(0)
+        val old = JSONObject()
+            .put("ratchet_identity_key", case.getString("recipient_identity_jwk"))
+            .put("ratchet_identity_public", case.getString("recipient_identity_public"))
+            .put("ratchet_pq_identity_key", case.getString("recipient_pq_identity_secret"))
+            .put("ratchet_pq_identity_public", case.getString("recipient_pq_identity_public"))
+        val current = JSONObject(old.toString())
+            .put("ratchet_pq_identity_key", "newer-private")
+            .put("ratchet_pq_identity_public", "newer-public")
+
+        val merged = org.json.JSONArray(
+            merge_retained_ratchet_keys(
+                org.json.JSONArray().put(current).toString(),
+                org.json.JSONArray().put(old).toString(),
+            ),
+        )
+
+        assertEquals(2, merged.length())
+        val kept = merged.getJSONObject(1)
+        val opened = RecoveryLane.open_unauthenticated(
+            lane_data(case),
+            case.getString("conversation_id"),
+            case.getString("sender_identity_public"),
+            RecoveryLane.OwnKeys(
+                identity_jwk = kept.getString("ratchet_identity_key"),
+                identity_public = kept.getString("ratchet_identity_public"),
+                pq_identity_secret = kept.getString("ratchet_pq_identity_key"),
+            ),
+            kept.getString("ratchet_pq_identity_public"),
+        )
+        assertEquals(case.getString("plaintext"), opened)
     }
 
     private fun lane_data(case: JSONObject): RecoveryLane.Data {
