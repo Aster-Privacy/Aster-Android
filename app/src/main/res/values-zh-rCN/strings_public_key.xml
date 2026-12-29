@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">附加公钥</string>
+    <string name="no_public_key_for_address">此地址没有公钥</string>
+    <string name="public_key_not_attached">此地址无法使用你的公钥，因此未附加</string>
+    <string name="scheduled_no_public_key">定时发送的邮件不包含您的公钥</string>
+    <string name="attach_public_key_title">每封邮件都附加公钥</string>
+    <string name="attach_public_key_description">当发件地址有对应密钥时，将您的 PGP 公钥作为 .asc 文件添加。定时发送的邮件不包含公钥。</string>
+</resources>

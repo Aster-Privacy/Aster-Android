@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Öffentlichen Schlüssel anhängen</string>
+    <string name="no_public_key_for_address">Kein öffentlicher Schlüssel für diese Adresse</string>
+    <string name="public_key_not_attached">Dein öffentlicher Schlüssel ist für diese Adresse nicht verfügbar und wurde nicht angehängt</string>
+    <string name="scheduled_no_public_key">Geplante E-Mails enthalten deinen öffentlichen Schlüssel nicht</string>
+    <string name="attach_public_key_title">Öffentlichen Schlüssel an jede E-Mail anhängen</string>
+    <string name="attach_public_key_description">Fügt deinen öffentlichen PGP-Schlüssel als .asc-Datei hinzu, wenn du einen Schlüssel für die Absenderadresse hast. Geplante E-Mails enthalten ihn nicht.</string>
+</resources>

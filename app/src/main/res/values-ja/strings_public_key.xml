@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">公開鍵を添付</string>
+    <string name="no_public_key_for_address">このアドレスの公開鍵がありません</string>
+    <string name="public_key_not_attached">このアドレスでは公開鍵を利用できないため、添付されませんでした</string>
+    <string name="scheduled_no_public_key">送信予約したメールには公開鍵は含まれません</string>
+    <string name="attach_public_key_title">すべてのメールに公開鍵を添付</string>
+    <string name="attach_public_key_description">送信元アドレスの鍵がある場合に、PGP公開鍵を.ascファイルとして追加します。送信予約したメールには含まれません。</string>
+</resources>

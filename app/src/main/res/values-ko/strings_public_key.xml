@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">공개 키 첨부</string>
+    <string name="no_public_key_for_address">이 주소의 공개 키가 없습니다</string>
+    <string name="public_key_not_attached">이 주소에서는 공개 키를 사용할 수 없어 첨부되지 않았습니다</string>
+    <string name="scheduled_no_public_key">예약 메일에는 공개 키가 포함되지 않습니다</string>
+    <string name="attach_public_key_title">모든 메일에 공개 키 첨부</string>
+    <string name="attach_public_key_description">보내는 주소의 키가 있으면 PGP 공개 키를 .asc 파일로 추가합니다. 예약 메일에는 포함되지 않습니다.</string>
+</resources>

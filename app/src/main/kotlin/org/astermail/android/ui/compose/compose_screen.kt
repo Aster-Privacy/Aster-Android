@@ -1538,6 +1538,8 @@ private fun compose_screen_content(
         }
     }
 
+    val public_key_state = remember_public_key_state(mail_vm, settings_state, from_alias)
+
     var send_options_restored by remember { mutableStateOf(false) }
     LaunchedEffect(mode, draft_id, thread_state) {
         if (mode != "draft" || draft_id.isNullOrBlank() || send_options_restored) return@LaunchedEffect
@@ -1549,6 +1551,7 @@ private fun compose_screen_content(
         expiry_password = restored.message_password
         expiring = send_options_review || expires_at_iso != null || expiry_password != null
         if (restored.forces_pgp()) pgp_override = true
+        public_key_state.restore(restored)
         initial_send_options = Triple(expires_at_iso, expiry_password, pgp_override == true)
         send_options_restored = true
     }
@@ -1739,13 +1742,16 @@ private fun compose_screen_content(
     }
 
     fun send_options_for_save(): org.astermail.android.mail.DraftSendOptions =
-        if (send_options_review) {
-            stored_send_options
-        } else {
-            stored_send_options.resolved_with(expires_at_iso, expiry_password, pgp_override == true)
-        }
+        public_key_state.apply_to(
+            if (send_options_review) {
+                stored_send_options
+            } else {
+                stored_send_options.resolved_with(expires_at_iso, expiry_password, pgp_override == true)
+            },
+        )
 
-    fun has_unsaved_changes(): Boolean = Triple(expires_at_iso, expiry_password, pgp_override == true) != initial_send_options || compose_has_unsaved_changes(
+    fun has_unsaved_changes(): Boolean = Triple(expires_at_iso, expiry_password, pgp_override == true) != initial_send_options ||
+        public_key_state.changed || compose_has_unsaved_changes(
         to_chips = to_chips,
         initial_to_chips = initial_to_chips,
         cc_chips = cc_chips,
@@ -2484,6 +2490,7 @@ private fun compose_screen_content(
         post_quantum_consent: Map<String, String> = emptyMap(),
         snapshot_force_pgp: Boolean? = pgp_override,
         snapshot_pgp_recipients: List<String> = pgp_recipients_for(snapshot_to + snapshot_cc + snapshot_bcc),
+        snapshot_attach_public_key: Boolean = false,
     ) {
         if (snapshot_to.isEmpty() && snapshot_cc.isEmpty() && snapshot_bcc.isEmpty()) {
             is_sending = false
@@ -2525,6 +2532,7 @@ private fun compose_screen_content(
                     reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
                     post_quantum_consent = post_quantum_consent,
                     send_owner = compose_owner,
+                    attach_public_key = snapshot_attach_public_key,
                 )
             }
             result.fold(
@@ -2727,6 +2735,7 @@ private fun compose_screen_content(
         val snap_subject = subject
         val snap_from = from_alias
         val snap_force_pgp = pgp_override
+        val snap_public_key = public_key_state.snapshot()
 
         if (snap_to.size > max_recipients_per_field ||
             snap_cc.size > max_recipients_per_field ||
@@ -2787,6 +2796,7 @@ private fun compose_screen_content(
                 return@launch
             }
             val (body_html, attachment_payloads, suppress_branding) = prepared
+            val send_key = snap_public_key.resolve(context, mail_vm, snap_from)
 
             val external_token = external_sender_tokens[snap_from]
             if (external_token != null) {
@@ -2797,6 +2807,9 @@ private fun compose_screen_content(
                     return@launch
                 }
                 claim_draft_for_send()
+                val external_payloads = org.astermail.android.mail.with_valid_content_ids(
+                    org.astermail.android.mail.with_public_key_attachment(attachment_payloads, send_key.export),
+                )
                 val result = external_accounts_vm.send_via_account(
                     account_token = external_token,
                     to = snap_to,
@@ -2805,9 +2818,9 @@ private fun compose_screen_content(
                     subject = snap_subject,
                     body = org.astermail.android.mail.with_cid_image_references(
                         body_html,
-                        org.astermail.android.mail.with_valid_content_ids(attachment_payloads),
+                        external_payloads,
                     ),
-                    attachments = org.astermail.android.mail.with_valid_content_ids(attachment_payloads).map { payload ->
+                    attachments = external_payloads.map { payload ->
                         org.astermail.android.api.external_accounts.ExternalAccountSendAttachment(
                             data = payload.data,
                             filename = payload.filename,
@@ -2968,6 +2981,7 @@ private fun compose_screen_content(
                 send_lock.set(false)
                 result.fold(
                     onSuccess = {
+                        send_key.notify_scheduled(context)
                         sent = true
                         mail_vm.discard_sent_draft(current_draft_id, draft_session_id)
                         current_draft_id = ""
@@ -3017,6 +3031,7 @@ private fun compose_screen_content(
                         priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
                         post_quantum_consent = post_quantum_consent,
                         send_owner = compose_owner,
+                        attach_public_key = send_key.carried,
                     ).onSuccess { queued_id -> org.astermail.android.mail.ratchet.RecoveryLaneDrops.hand_off(lane_viewer, queued_id) }
                 }
                 is_sending = false
@@ -3047,6 +3062,7 @@ private fun compose_screen_content(
                     post_quantum_consent,
                     snap_force_pgp,
                     snap_pgp_recipients,
+                    send_key.export != null,
                 )
             }
         }
@@ -3735,119 +3751,18 @@ private fun compose_screen_content(
             Spacer(Modifier.height(AsterSpacing.lg))
 
             AnimatedVisibility(
-                visible = attachments.isNotEmpty() || inline_images.isNotEmpty(),
+                visible = attachments.isNotEmpty() || inline_images.isNotEmpty() || public_key_state.shown != null,
                 enter = aster_expand_in(compose_reduce_motion),
                 exit = aster_collapse_out(compose_reduce_motion),
             ) {
                 Column {
                 AsterDivider()
-                if (attachments.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.compose_attachments),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.text_tertiary,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(
-                        start = AsterSpacing.lg,
-                        end = AsterSpacing.lg,
-                        top = AsterSpacing.md,
-                    ),
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(AsterSpring.spatial())
-                        .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    attachments.forEachIndexed { idx, att ->
-                        androidx.compose.runtime.key(att.uri) {
-                        val att_desc = "${att.name}, ${format_file_size(att.size)}"
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .acrylic(colors, SquircleShape(18.dp), colors.bg_secondary)
-                                .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)
-                                .semantics(mergeDescendants = true) { contentDescription = att_desc }
-                                .testTag(if (idx == 0) "attachment_chip" else "attachment_chip_$idx"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = TablerIcons.Paperclip,
-                                contentDescription = null,
-                                tint = colors.text_muted,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = att.name,
-                                color = colors.text_primary,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = format_file_size(att.size),
-                                color = colors.text_muted,
-                                fontSize = 12.sp,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        attachments = attachments.filterIndexed { i, _ -> i != idx }
-                                        org.astermail.android.share.release_share_imports(listOf(att.uri))
-                                    }
-                                    .testTag("remove_attachment_$idx"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = TablerIcons.X,
-                                    contentDescription = stringResource(R.string.remove),
-                                    tint = colors.text_muted,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        }
-                        }
-                    }
+                compose_attachment_list(attachments) { idx, att ->
+                    attachments = attachments.filterIndexed { i, _ -> i != idx }
+                    org.astermail.android.share.release_share_imports(listOf(att.uri))
                 }
-                }
-                val total_bytes = attachments.sumOf { it.size } + inline_images.sumOf { it.size }
-                val max_bytes = AttachmentLimits.total_max_bytes()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = AsterSpacing.lg,
-                            end = AsterSpacing.lg,
-                            top = if (attachments.isEmpty()) AsterSpacing.md else 0.dp,
-                            bottom = AsterSpacing.md,
-                        )
-                        .testTag("compose_total_size"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.compose_total_size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.text_tertiary,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.usage_of,
-                            format_file_size(total_bytes),
-                            format_file_size(max_bytes),
-                        ),
-                        color = if (total_bytes > max_bytes) colors.danger else colors.text_muted,
-                        fontSize = 12.sp,
-                    )
-                }
+                public_key_attachment_row(public_key_state, on_change = { schedule_draft_save() })
+                compose_total_size_row(attachments, inline_images)
                 }
             }
         }
@@ -3894,111 +3809,118 @@ private fun compose_screen_content(
             },
         )
     }
-    if (show_from_sheet) {
-        FromAliasSheet(
-            state = from_sheet_state,
-            current = from_alias,
-            primary = primary_sender_email,
-            options = alias_options,
-            custom_domain_set = settings_state.custom_domain_addresses.map { it.address }.toSet(),
-            catch_all_set = alias_options.toSet() - base_alias_options.toSet(),
-            external_set = external_sender_tokens.keys.toSet(),
-            sending_disabled_keys = sending_disabled_keys,
-            on_close = { show_from_sheet = false },
-            can_type_address = typed_catch_all_domains(catch_all_unlocked, settings_state.domains).isNotEmpty(),
-            typed_options_for = { typed_query ->
-                typed_catch_all_options(
-                    query = typed_query,
-                    unlocked = catch_all_unlocked,
-                    domains = settings_state.domains,
-                    existing = alias_options,
-                    disabled = turned_off_senders,
-                )
-            },
-            on_select_typed = { selected ->
-                typed_sender = selected
-                from_alias = selected
-                from_manually_selected = true
-                close_from_sheet()
-            },
-            on_select = { selected ->
-                from_alias = selected
-                from_manually_selected = true
-                close_from_sheet()
-            },
-            on_set_primary = { selected ->
-                val next = if (selected == primary_sender_email) {
-                    null
-                } else {
-                    sender_id_for_email(
-                        selected,
-                        user_email,
-                        settings_state.aliases,
-                        settings_state.ghost_aliases,
-                        settings_state.custom_domain_addresses,
-                        external_sender_ids,
+    @Composable
+    fun compose_screen_option_sheets() {
+        if (show_from_sheet) {
+            FromAliasSheet(
+                state = from_sheet_state,
+                current = from_alias,
+                primary = primary_sender_email,
+                options = alias_options,
+                custom_domain_set = settings_state.custom_domain_addresses.map { it.address }.toSet(),
+                catch_all_set = alias_options.toSet() - base_alias_options.toSet(),
+                external_set = external_sender_tokens.keys.toSet(),
+                sending_disabled_keys = sending_disabled_keys,
+                on_close = { show_from_sheet = false },
+                can_type_address = typed_catch_all_domains(catch_all_unlocked, settings_state.domains).isNotEmpty(),
+                typed_options_for = { typed_query ->
+                    typed_catch_all_options(
+                        query = typed_query,
+                        unlocked = catch_all_unlocked,
+                        domains = settings_state.domains,
+                        existing = alias_options,
+                        disabled = turned_off_senders,
                     )
-                }
-                settings_vm.set_default_sender(next)
-            },
-            on_create_ghost_alias = {
-                close_from_sheet()
-                show_ghost_alias_sheet = true
-            },
-            resolve_display_name = resolve_sender_display_name,
-            resolve_picture = resolve_sender_picture,
-        )
+                },
+                on_select_typed = { selected ->
+                    typed_sender = selected
+                    from_alias = selected
+                    from_manually_selected = true
+                    close_from_sheet()
+                },
+                on_select = { selected ->
+                    from_alias = selected
+                    from_manually_selected = true
+                    close_from_sheet()
+                },
+                on_set_primary = { selected ->
+                    val next = if (selected == primary_sender_email) {
+                        null
+                    } else {
+                        sender_id_for_email(
+                            selected,
+                            user_email,
+                            settings_state.aliases,
+                            settings_state.ghost_aliases,
+                            settings_state.custom_domain_addresses,
+                            external_sender_ids,
+                        )
+                    }
+                    settings_vm.set_default_sender(next)
+                },
+                on_create_ghost_alias = {
+                    close_from_sheet()
+                    show_ghost_alias_sheet = true
+                },
+                resolve_display_name = resolve_sender_display_name,
+                resolve_picture = resolve_sender_picture,
+            )
+        }
+        if (show_overflow_sheet) {
+            OverflowSheet(
+                state = overflow_sheet_state,
+                scheduled_send = scheduled_send,
+                expiring = expiring,
+                priority = priority,
+                public_key_state = public_key_state,
+                on_public_key_change = { schedule_draft_save() },
+                on_close = { show_overflow_sheet = false },
+                on_toggle_scheduled = {
+                    if (scheduled_send) {
+                        scheduled_send = false
+                        scheduled_at_iso = null
+                    } else if (expiring) {
+                        app_toast.show(context.getString(R.string.expiring_not_with_schedule))
+                    } else {
+                        close_overflow_sheet()
+                        show_schedule_sheet = true
+                    }
+                },
+                on_toggle_expiring = {
+                    if (expiring) {
+                        expiring = false
+                        expires_at_iso = null
+                        expiry_password = null
+                        send_options_review = false
+                        schedule_draft_save()
+                    } else if (scheduled_send) {
+                        app_toast.show(context.getString(R.string.expiring_not_with_schedule))
+                    } else if (plan_vm.is_feature_locked("has_email_expiration") && !plan_state.is_loading) {
+                        close_overflow_sheet()
+                        org.astermail.android.ui.upgrade.UpgradeStore.show_plan_limit(null, null)
+                    } else {
+                        close_overflow_sheet()
+                        show_expiring_sheet = true
+                    }
+                },
+                on_open_templates = {
+                    close_overflow_sheet()
+                    templates_vm.load()
+                    show_template_sheet = true
+                },
+                on_open_signature = {
+                    close_overflow_sheet()
+                    show_signature_sheet = true
+                },
+                on_open_priority = {
+                    close_overflow_sheet()
+                    show_priority_sheet = true
+                },
+            )
+        }
     }
-    if (show_overflow_sheet) {
-        OverflowSheet(
-            state = overflow_sheet_state,
-            scheduled_send = scheduled_send,
-            expiring = expiring,
-            priority = priority,
-            on_close = { show_overflow_sheet = false },
-            on_toggle_scheduled = {
-                if (scheduled_send) {
-                    scheduled_send = false
-                    scheduled_at_iso = null
-                } else if (expiring) {
-                    app_toast.show(context.getString(R.string.expiring_not_with_schedule))
-                } else {
-                    close_overflow_sheet()
-                    show_schedule_sheet = true
-                }
-            },
-            on_toggle_expiring = {
-                if (expiring) {
-                    expiring = false
-                    expires_at_iso = null
-                    expiry_password = null
-                    send_options_review = false
-                    schedule_draft_save()
-                } else if (scheduled_send) {
-                    app_toast.show(context.getString(R.string.expiring_not_with_schedule))
-                } else if (plan_vm.is_feature_locked("has_email_expiration") && !plan_state.is_loading) {
-                    close_overflow_sheet()
-                    org.astermail.android.ui.upgrade.UpgradeStore.show_plan_limit(null, null)
-                } else {
-                    close_overflow_sheet()
-                    show_expiring_sheet = true
-                }
-            },
-            on_open_templates = {
-                close_overflow_sheet()
-                templates_vm.load()
-                show_template_sheet = true
-            },
-            on_open_signature = {
-                close_overflow_sheet()
-                show_signature_sheet = true
-            },
-            on_open_priority = {
-                close_overflow_sheet()
-                show_priority_sheet = true
-            },
-        )
-    }
+
+    compose_screen_option_sheets()
 
     if (show_priority_sheet) {
         PrioritySheet(
@@ -4487,7 +4409,124 @@ private fun oversized_attachment_message(
     }
 }
 
-private fun format_file_size(bytes: Long): String {
+@Composable
+private fun compose_attachment_list(
+    attachments: List<AttachmentItem>,
+    on_remove: (Int, AttachmentItem) -> Unit,
+) {
+    if (attachments.isEmpty()) return
+    val colors = AsterMaterial.colors
+    Text(
+        text = stringResource(R.string.compose_attachments),
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.text_tertiary,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(
+            start = AsterSpacing.lg,
+            end = AsterSpacing.lg,
+            top = AsterSpacing.md,
+        ),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(AsterSpring.spatial())
+            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        attachments.forEachIndexed { idx, att ->
+            androidx.compose.runtime.key(att.uri) {
+            val att_desc = "${att.name}, ${format_file_size(att.size)}"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .acrylic(colors, SquircleShape(18.dp), colors.bg_secondary)
+                    .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)
+                    .semantics(mergeDescendants = true) { contentDescription = att_desc }
+                    .testTag(if (idx == 0) "attachment_chip" else "attachment_chip_$idx"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = TablerIcons.Paperclip,
+                    contentDescription = null,
+                    tint = colors.text_muted,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = att.name,
+                    color = colors.text_primary,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = format_file_size(att.size),
+                    color = colors.text_muted,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .clickable { on_remove(idx, att) }
+                        .testTag("remove_attachment_$idx"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = TablerIcons.X,
+                        contentDescription = stringResource(R.string.remove),
+                        tint = colors.text_muted,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun compose_total_size_row(attachments: List<AttachmentItem>, inline_images: List<AttachmentItem>) {
+    if (attachments.isEmpty() && inline_images.isEmpty()) return
+    val colors = AsterMaterial.colors
+    val total_bytes = attachments.sumOf { it.size } + inline_images.sumOf { it.size }
+    val max_bytes = AttachmentLimits.total_max_bytes()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = AsterSpacing.lg,
+                end = AsterSpacing.lg,
+                top = if (attachments.isEmpty()) AsterSpacing.md else 0.dp,
+                bottom = AsterSpacing.md,
+            )
+            .testTag("compose_total_size"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.compose_total_size),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.text_tertiary,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(
+                R.string.usage_of,
+                format_file_size(total_bytes),
+                format_file_size(max_bytes),
+            ),
+            color = if (total_bytes > max_bytes) colors.danger else colors.text_muted,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+internal fun format_file_size(bytes: Long): String {
     return when {
         bytes < 1024 -> "$bytes B"
         bytes < 1024 * 1024 -> "${bytes / 1024} KB"
@@ -5784,6 +5823,8 @@ private fun OverflowSheet(
     scheduled_send: Boolean,
     expiring: Boolean,
     priority: org.astermail.android.mail.MailPriority,
+    public_key_state: public_key_attachment_state,
+    on_public_key_change: () -> Unit,
     on_close: () -> Unit,
     on_toggle_scheduled: () -> Unit,
     on_toggle_expiring: () -> Unit,
@@ -5832,6 +5873,14 @@ private fun OverflowSheet(
                 stringResource(R.string.mail_priority),
                 priority != org.astermail.android.mail.MailPriority.NORMAL,
                 on_open_priority,
+            )
+            public_key_sheet_row(
+                available = public_key_state.export != null,
+                active = public_key_state.shown != null,
+                on_click = {
+                    public_key_state.choose(!public_key_state.wanted)
+                    on_public_key_change()
+                },
             )
             sheet_row(
                 TablerIcons.FileText,

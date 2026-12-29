@@ -66,7 +66,7 @@ class UnsubscribeInfoUpgradeTest {
         val upgraded = open()
         try {
             assertEquals(contact, upgraded.contact_cache_dao().get("first", "one"))
-            assertEquals(29, upgraded.openHelper.writableDatabase.version)
+            assertEquals(30, upgraded.openHelper.writableDatabase.version)
             val row = UnsubscribeInfoEntity("first", "token", "payload")
             upgraded.unsubscribe_info_dao().upsert_all(listOf(row))
             assertEquals(row, upgraded.unsubscribe_info_dao().get("first", "token"))

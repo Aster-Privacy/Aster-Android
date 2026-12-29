@@ -27,6 +27,7 @@ private const val OPTIONS_KEY = "draft_options"
 private const val UNRESOLVED_KEY = "unresolved"
 private const val ATTACHMENTS_MISSING = "attachments_missing"
 private const val FORCE_PGP_KEY = "force_pgp"
+private const val PUBLIC_KEY_KEY = "attach_public_key"
 
 @kotlinx.serialization.Serializable
 data class DraftSendOptions(
@@ -40,6 +41,15 @@ data class DraftSendOptions(
     }
 
     fun forces_pgp(): Boolean = options_object()?.optBoolean(FORCE_PGP_KEY) == true
+
+    fun public_key_choice(): Boolean? = options_object()?.opt(PUBLIC_KEY_KEY) as? Boolean
+
+    fun with_public_key_choice(attach: Boolean?): DraftSendOptions {
+        if (attach == null) return this
+        val options = options_object() ?: org.json.JSONObject()
+        options.put(PUBLIC_KEY_KEY, attach)
+        return copy(draft_options = options.toString())
+    }
 
     fun needs_review(now_ms: Long = System.currentTimeMillis()): Boolean {
         if (damaged) return true

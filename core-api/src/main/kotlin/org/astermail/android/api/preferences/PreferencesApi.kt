@@ -162,6 +162,7 @@ data class UserPreferences(
     val auto_delete_trash_days: Int = 30,
     val auto_discover_keys: Boolean = false,
     val encrypt_emails: Boolean = false,
+    val attach_public_key: Boolean = false,
     val require_encryption: Boolean = false,
     val show_encryption_indicators: Boolean = true,
     val publish_to_wkd: Boolean = false,

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attach_public_key">Attach public key</string>
+    <string name="no_public_key_for_address">No public key for this address</string>
+    <string name="public_key_not_attached">Your public key isn\'t available for this address, so it wasn\'t attached</string>
+    <string name="scheduled_no_public_key">Scheduled emails don\'t include your public key</string>
+    <string name="attach_public_key_title">Attach public key to every email</string>
+    <string name="attach_public_key_description">Adds your public PGP key as an .asc file when you have a key for the sending address. Scheduled emails don\'t include it.</string>
+</resources>
