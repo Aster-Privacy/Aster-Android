@@ -77,8 +77,8 @@ class ChangePasswordHeldTest {
             mockk(relaxed = true),
         )
         vm.set_current("old-password-123")
-        vm.set_new("new-password-456")
-        vm.set_confirm("new-password-456")
+        vm.set_new("New-password-456")
+        vm.set_confirm("New-password-456")
 
         vm.submit()
         advanceUntilIdle()
@@ -88,7 +88,7 @@ class ChangePasswordHeldTest {
         assertNull(s.error)
         assertFalse(s.success)
         assertFalse(s.is_submitting)
-        assertEquals("new-password-456", s.new_password)
+        assertEquals("New-password-456", s.new_password)
     }
 
     @Test
@@ -109,8 +109,8 @@ class ChangePasswordHeldTest {
                 mockk(relaxed = true),
             ).apply {
                 set_current("old-password-123")
-                set_new("new-password-456")
-                set_confirm("new-password-456")
+                set_new("New-password-456")
+                set_confirm("New-password-456")
                 submit()
             }
         }
@@ -135,8 +135,8 @@ class ChangePasswordHeldTest {
             mockk(relaxed = true),
         ).apply {
             set_current("old-password-123")
-            set_new("new-password-456")
-            set_confirm("new-password-456")
+            set_new("New-password-456")
+            set_confirm("New-password-456")
         }
     }
 
@@ -168,7 +168,7 @@ class ChangePasswordHeldTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
-            auth.change_password("old-password-123", "new-password-456", "123456", any())
+            auth.change_password("old-password-123", "New-password-456", "123456", any())
         }
     }
 }

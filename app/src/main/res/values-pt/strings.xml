@@ -926,7 +926,7 @@
     <string name="filters_description">As regras de correio no servidor ainda não estão disponíveis em nenhum cliente do Aster. Use Remetentes bloqueados, Reencaminhamento automático e Subscrições para controlos relacionados.</string>
     <string name="external_accounts">Contas externas</string>
     <string name="connect_external">Ligar contas externas</string>
-    <string name="external_description">Associe Gmail, Outlook, Yahoo ou qualquer conta IMAP. Os servidores do Aster iniciam sessão para recolher o seu correio e guardam a palavra-passe da conta cifrada com uma chave que o Aster detém.</string>
+    <string name="external_description">Associe Gmail, Outlook, Yahoo ou qualquer conta IMAP. Os servidores do Aster iniciam sessão para recolher o seu correio e guardam a palavra-passe da conta encriptada com uma chave que o Aster detém.</string>
     <string name="ext_add_manual_imap">Adicionar conta IMAP</string>
     <string name="ext_imap_host">Anfitrião IMAP</string>
     <string name="ext_imap_port">Porta IMAP</string>
@@ -1576,9 +1576,9 @@
     <string name="onboarding_slide1_title">Boas-vindas ao Aster</string>
     <string name="onboarding_slide1_body">E-mail privado que o protege.</string>
     <string name="onboarding_slide2_title">Encriptação ponto a ponto</string>
-    <string name="onboarding_slide2_body">O correio entre utilizadores Aster é cifrado no seu dispositivo antes de sair. O correio de outros fornecedores chega ao Aster antes de ser cifrado para armazenamento.</string>
+    <string name="onboarding_slide2_body">O correio entre utilizadores Aster é encriptado no seu dispositivo antes de sair. O correio de outros fornecedores chega ao Aster antes de ser encriptado para armazenamento.</string>
     <string name="onboarding_slide3_title">Sem rastreio</string>
-    <string name="onboarding_slide3_body">O correio armazenado é cifrado com chaves que só você tem. O Aster pode ver dados de entrega, como endereços e horas. As cópias de segurança são mantidas até 13 meses.</string>
+    <string name="onboarding_slide3_body">O correio armazenado é encriptado com chaves que só você tem. O Aster pode ver dados de entrega, como endereços e horas. As cópias de segurança são mantidas até 13 meses.</string>
     <string name="onboarding_slide4_title">Proteja a sua identidade</string>
     <string name="onboarding_slide4_body">Crie aliases descartáveis que reencaminham para a sua caixa de entrada real. Elimine qualquer um sem afetar os restantes.</string>
     <string name="recovery_step_up_description">Para sua segurança, confirme a sua palavra-passe para continuar.</string>
@@ -2652,7 +2652,7 @@
     <string name="lock_folder_now">Bloquear agora</string>
     <string name="lock_folder">Bloquear pasta</string>
     <string name="remove_folder_lock">Remover bloqueio</string>
-    <string name="lock_folder_message">Defina uma palavra-passe para \"%1$s\". Precisa dela para abrir esta pasta. O correio mantém a mesma cifragem do restante.</string>
+    <string name="lock_folder_message">Defina uma palavra-passe para \"%1$s\". Precisa dela para abrir esta pasta. O correio mantém a mesma encriptação do restante.</string>
     <string name="remove_folder_lock_message">Introduza a palavra-passe de \"%1$s\" para remover o bloqueio.</string>
     <string name="failed_update_folder">Não foi possível atualizar a pasta</string>
     <string name="folder_actions">Ações da pasta</string>
@@ -2817,7 +2817,7 @@
     <string name="link_device_continue">Continuar</string>
     <string name="link_device_confirm_description">Confirme que corresponde ao dispositivo à sua frente.</string>
     <string name="link_device_unnamed">Dispositivo sem nome</string>
-    <string name="link_device_confirm_warning">A ligação dá a este dispositivo as suas chaves de cifragem, pelo que pode ler e enviar o seu correio até o remover. Se outra pessoa lhe deu este código, não continue.</string>
+    <string name="link_device_confirm_warning">A ligação dá a este dispositivo as suas chaves de encriptação, pelo que pode ler e enviar o seu correio até o remover. Se outra pessoa lhe deu este código, não continue.</string>
     <string name="link_device_confirm_action">Vincular dispositivo</string>
     <string name="link_device_success_title">Dispositivo vinculado</string>
     <string name="link_device_success_description">%1$s já pode concluir a configuração e abrir a sua caixa de correio.</string>
