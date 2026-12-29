@@ -750,7 +750,8 @@ internal fun TotpVerifyScreen(
                                     stringResource(R.string.totp_code_label)
                                 },
                                 keyboard_options = KeyboardOptions(
-                                    keyboardType = if (use_backup) KeyboardType.Text else KeyboardType.Number,
+                                    keyboardType = if (use_backup) KeyboardType.Password else KeyboardType.Number,
+                                    autoCorrectEnabled = false,
                                     imeAction = ImeAction.Done,
                                 ),
                                 keyboard_actions = KeyboardActions(

@@ -171,9 +171,10 @@ fun LinkDeviceScreen(
                     placeholder = stringResource(R.string.link_device_code_placeholder),
                     enabled = !state.is_verifying,
                     keyboard_options = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
+                        keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                         capitalization = KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false,
                     ),
                     keyboard_actions = KeyboardActions(
                         onDone = {
