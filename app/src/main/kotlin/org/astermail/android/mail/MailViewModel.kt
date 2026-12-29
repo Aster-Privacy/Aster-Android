@@ -3039,6 +3039,16 @@ class MailViewModel @Inject constructor(
                             it.bcc.map { a -> a.second }.filter { a -> a.isNotBlank() },
                         )
                     }
+                    val draft_files = runCatching {
+                        materialize_draft_attachments(
+                            draft_attachments_dir(context.cacheDir, item.id),
+                            envelope?.draft_attachments.orEmpty(),
+                            repository::seal_draft_file,
+                        )
+                    }.getOrElse {
+                        _thread_state.value = ThreadUiState(error = context.getString(R.string.something_went_wrong))
+                        return@launch
+                    }
                     val msg = ThreadMessageDecrypted(
                         id = item.id,
                         sender_name = envelope?.from_name ?: item.sender_name,
@@ -3059,11 +3069,7 @@ class MailViewModel @Inject constructor(
                         cc_addresses = addresses?.second ?: emptyList(),
                         bcc_addresses = addresses?.third ?: emptyList(),
                         send_options = envelope?.send_options ?: DraftSendOptions(),
-                        draft_attachments = materialize_draft_attachments(
-                                draft_attachments_dir(context.cacheDir, item.id),
-                                envelope?.draft_attachments.orEmpty(),
-                                repository::seal_draft_file,
-                            ),
+                        draft_attachments = draft_files,
                     )
                     val source_link = repository.fetch_draft_source_link(draft_id)
                     val source = source_link?.let { (source_id, _) ->
