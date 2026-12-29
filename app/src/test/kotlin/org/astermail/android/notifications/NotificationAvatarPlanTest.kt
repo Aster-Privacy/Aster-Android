@@ -229,6 +229,17 @@ class NotificationAvatarPlanTest {
     }
 
     @Test
+    fun a_failed_dmarc_result_never_loads_the_brand_logo() {
+        val message = authenticated_external("hi@shop.example", "Shop").copy(dmarc_result = "fail")
+        val plan = plan_notification_avatar(
+            notification_avatar_facts(message, "hi@shop.example", "Shop", false, false, on, false, trust_context, true),
+        )
+        val picture = plan as? NotificationAvatarPlan.Picture
+        assertEquals(null, picture?.root_domain)
+        assertEquals(false, picture?.allow_network ?: false)
+    }
+
+    @Test
     fun missing_trust_message_gets_initials() {
         val plan = plan_notification_avatar(
             notification_avatar_facts(null, "hi@shop.example", "Shop", false, false, on, false, trust_context, true),

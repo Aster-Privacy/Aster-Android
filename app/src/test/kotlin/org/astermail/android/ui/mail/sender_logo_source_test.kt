@@ -49,6 +49,20 @@ class sender_logo_source_test {
     }
 
     @Test
+    fun `a failed dmarc result gets letters instead of any logo`() {
+        for (email in catalog_senders) {
+            val root = inbox_logo_root_domain(extract_domain(email))
+            for (allowed in listOf(true, false)) {
+                assertEquals(
+                    email,
+                    sender_logo_source.initials,
+                    sender_logo_source_for(root, allowed, false, sender_brand_for(root), dmarc_failed = true),
+                )
+            }
+        }
+    }
+
+    @Test
     fun `unknown senders load the real logo`() {
         assertEquals(sender_logo_source.favicon, source_for("hello@example-shop.com"))
     }

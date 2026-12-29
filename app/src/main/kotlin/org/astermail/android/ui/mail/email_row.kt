@@ -499,6 +499,7 @@ fun EmailRow(
                     trust?.warning == null &&
                     system_avatar_authenticated(email),
                 plain = marks_hidden,
+                dmarc_failed = trust?.dmarc_failed == true,
             )
         }
 

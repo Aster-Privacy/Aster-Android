@@ -66,6 +66,7 @@ data class SenderTrust(
     val reply_to: String?,
     val show_identity_marks: Boolean,
     val show_verified_badge: Boolean,
+    val dmarc_failed: Boolean = false,
 )
 
 private class BrandEntry(
@@ -1636,5 +1637,6 @@ fun evaluate_sender_trust(input: SenderTrustInput): SenderTrust {
             verified_matches &&
             warning == null &&
             (auth_state == SenderAuthState.authenticated || auth_state == SenderAuthState.internal),
+        dmarc_failed = status_of(input.dmarc_result) == "fail",
     )
 }

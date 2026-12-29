@@ -285,6 +285,7 @@ fun SenderAvatar(
     profile_color: String? = null,
     use_contact_photo: Boolean = true,
     plain: Boolean = false,
+    dmarc_failed: Boolean = false,
 ) {
     if (plain) {
         val (plain_bg, plain_fg) = remember_avatar_colors(email, name, null)
@@ -388,6 +389,7 @@ fun SenderAvatar(
         recently_missed = remember(root_domain) { favicon_recently_missed(root_domain) },
         brand = brand,
         personal = personal,
+        dmarc_failed = dmarc_failed,
     )
     if (logo_source == sender_logo_source.brand_tile && brand != null) {
         SenderBrandTile(brand = brand, size = size, modifier = modifier)
@@ -513,8 +515,9 @@ internal fun sender_logo_source_for(
     recently_missed: Boolean,
     brand: sender_brand?,
     personal: Boolean = false,
+    dmarc_failed: Boolean = false,
 ): sender_logo_source = when {
-    root_domain.isBlank() || personal -> sender_logo_source.initials
+    root_domain.isBlank() || personal || dmarc_failed -> sender_logo_source.initials
     logo_allowed && !recently_missed -> sender_logo_source.favicon
     !logo_allowed && brand != null -> sender_logo_source.brand_tile
     else -> sender_logo_source.initials
