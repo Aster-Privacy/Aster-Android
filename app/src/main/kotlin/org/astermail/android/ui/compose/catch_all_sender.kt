@@ -71,6 +71,45 @@ fun catch_all_sender_options(
     return options
 }
 
+const val max_typed_catch_all_suggestions = 5
+
+data class typed_catch_all_result(
+    val options: List<String> = emptyList(),
+    val invalid_domain: String? = null,
+)
+
+fun typed_catch_all_domains(unlocked: Boolean, domains: List<CustomDomain>): List<String> {
+    if (!unlocked) return emptyList()
+    return domains
+        .filter { it.status == "active" && it.catch_all_enabled && !it.is_shared }
+        .map { it.domain_name.lowercase() }
+        .distinct()
+}
+
+fun typed_catch_all_options(
+    query: String,
+    unlocked: Boolean,
+    domains: List<CustomDomain>,
+    existing: List<String>,
+    disabled: List<String>,
+): typed_catch_all_result {
+    val names = typed_catch_all_domains(unlocked, domains)
+    val typed = query.trim().lowercase()
+    if (names.isEmpty() || typed.isEmpty()) return typed_catch_all_result()
+    val at = typed.indexOf('@')
+    val local = if (at == -1) typed else typed.substring(0, at)
+    val partial = if (at == -1) "" else typed.substring(at + 1)
+    val matching = names.filter { at == -1 || it.startsWith(partial) }
+    if (matching.isEmpty()) return typed_catch_all_result()
+    val candidates = matching.take(max_typed_catch_all_suggestions).map { "$local@$it" }
+    val options = catch_all_sender_options(unlocked, domains, candidates, existing, disabled)
+    if (options.isNotEmpty()) return typed_catch_all_result(options = options)
+    val known = (existing + disabled).map { normalize_address_ignoring_dots(it) }.toSet()
+    val is_known = candidates.any { normalize_address_ignoring_dots(it) in known }
+    if (is_known || at == -1 || partial !in matching) return typed_catch_all_result()
+    return typed_catch_all_result(invalid_domain = partial)
+}
+
 fun catch_all_reply_candidates(
     message: compose_thread_message?,
     existing: List<String>,

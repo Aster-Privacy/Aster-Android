@@ -164,4 +164,59 @@ class catch_all_sender_test {
         assertNull(find_sender_option(foreign, "ceo@other.com"))
         assertNull(find_sender_option(base, ""))
     }
+
+    private fun typed(
+        query: String,
+        unlocked: Boolean = true,
+        disabled: List<String> = emptyList(),
+    ) = typed_catch_all_options(
+        query = query,
+        unlocked = unlocked,
+        domains = listOf(
+            domain.copy(domain_name = "shop.example"),
+            domain.copy(id = "d2", domain_name = "home.example"),
+            domain.copy(id = "d3", domain_name = "off.example", catch_all_enabled = false),
+            domain.copy(id = "d4", domain_name = "shared.example", is_shared = true),
+        ),
+        existing = listOf("me@astermail.org", "hello@shop.example"),
+        disabled = disabled,
+    )
+
+    @Test
+    fun typed_local_part_is_offered_on_each_catch_all_domain() {
+        assertEquals(listOf("orders@shop.example", "orders@home.example"), typed("  Orders ").options)
+        assertEquals(listOf("orders@home.example"), typed("orders@ho").options)
+    }
+
+    @Test
+    fun typed_address_needs_a_plan_with_catch_all() {
+        assertEquals(typed_catch_all_result(), typed("orders", unlocked = false))
+        assertEquals(typed_catch_all_result(), typed("orders@shop.example", unlocked = false))
+    }
+
+    @Test
+    fun typed_address_needs_catch_all_turned_on() {
+        assertEquals(typed_catch_all_result(), typed("x@off.example"))
+        assertEquals(typed_catch_all_result(), typed("x@shared.example"))
+    }
+
+    @Test
+    fun typed_invalid_address_reports_its_domain() {
+        val expected = typed_catch_all_result(invalid_domain = "shop.example")
+        assertEquals(expected, typed("a..b@shop.example"))
+        assertEquals(expected, typed("@shop.example"))
+        assertEquals(expected, typed("a b@shop.example"))
+    }
+
+    @Test
+    fun typed_existing_address_is_not_offered_again() {
+        assertEquals(typed_catch_all_result(), typed("hello@shop.example"))
+        assertEquals(typed_catch_all_result(), typed("h.ello@shop.example"))
+    }
+
+    @Test
+    fun typed_turned_off_address_is_not_offered() {
+        assertEquals(typed_catch_all_result(), typed("old@shop.example", disabled = listOf("old@shop.example")))
+        assertEquals(listOf("old@home.example"), typed("old", disabled = listOf("old@shop.example")).options)
+    }
 }

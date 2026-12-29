@@ -325,6 +325,9 @@
     <string name="camera">Камера</string>
     <string name="cloud">Облако</string>
     <string name="send_from">Отправлять с</string>
+    <string name="from_search_or_type">Найдите или введите новый адрес</string>
+    <string name="from_new_address">Новый адрес</string>
+    <string name="from_invalid_typed_address">Введите действительный адрес на домене %1$s</string>
     <string name="primary_account">Основной аккаунт</string>
     <string name="alias">Псевдоним</string>
     <string name="external_account">Внешний аккаунт</string>

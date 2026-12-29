@@ -509,6 +509,16 @@ private fun compose_screen_content(
         options.toList()
     }
     val catch_all_unlocked = is_catch_all_unlocked(plan_state.limits)
+    var typed_sender by rememberSaveable { mutableStateOf("") }
+    val turned_off_senders = remember(
+        settings_state.aliases,
+        settings_state.custom_domain_addresses,
+        settings_state.ghost_aliases,
+    ) {
+        settings_state.aliases.filterNot { it.can_send }.map { it.address } +
+            settings_state.custom_domain_addresses.filterNot { it.can_send }.map { it.address } +
+            settings_state.ghost_aliases.filterNot { it.can_send }.map { it.address }
+    }
     val alias_options = remember(
         base_alias_options,
         catch_all_unlocked,
@@ -520,22 +530,21 @@ private fun compose_screen_content(
         thread_state.item,
         reply_to,
         mode,
+        typed_sender,
     ) {
         val target = if (is_thread_compose(reply_to, mode)) {
             thread_snapshot_from(thread_state).messages.firstOrNull { it.id == reply_to }
         } else {
             null
         }
-        val disabled = settings_state.aliases.filterNot { it.can_send }.map { it.address } +
-            settings_state.custom_domain_addresses.filterNot { it.can_send }.map { it.address } +
-            settings_state.ghost_aliases.filterNot { it.can_send }.map { it.address }
         base_alias_options + catch_all_sender_options(
             unlocked = catch_all_unlocked,
             domains = settings_state.domains,
             candidates = catch_all_reply_candidates(target, base_alias_options) +
-                catch_all_draft_candidates(mode, thread_state.messages.firstOrNull()?.sender_email),
+                catch_all_draft_candidates(mode, thread_state.messages.firstOrNull()?.sender_email) +
+                typed_sender,
             existing = base_alias_options,
-            disabled = disabled,
+            disabled = turned_off_senders,
         )
     }
 
@@ -3896,6 +3905,22 @@ private fun compose_screen_content(
             external_set = external_sender_tokens.keys.toSet(),
             sending_disabled_keys = sending_disabled_keys,
             on_close = { show_from_sheet = false },
+            can_type_address = typed_catch_all_domains(catch_all_unlocked, settings_state.domains).isNotEmpty(),
+            typed_options_for = { typed_query ->
+                typed_catch_all_options(
+                    query = typed_query,
+                    unlocked = catch_all_unlocked,
+                    domains = settings_state.domains,
+                    existing = alias_options,
+                    disabled = turned_off_senders,
+                )
+            },
+            on_select_typed = { selected ->
+                typed_sender = selected
+                from_alias = selected
+                from_manually_selected = true
+                close_from_sheet()
+            },
             on_select = { selected ->
                 from_alias = selected
                 from_manually_selected = true
@@ -5278,6 +5303,9 @@ private fun FromAliasSheet(
     on_create_ghost_alias: () -> Unit,
     resolve_display_name: (String) -> String? = { null },
     resolve_picture: (String) -> String? = { null },
+    can_type_address: Boolean = false,
+    typed_options_for: (String) -> typed_catch_all_result = { typed_catch_all_result() },
+    on_select_typed: (String) -> Unit = {},
 ) {
     val colors = AsterMaterial.colors
     val sheet_context = LocalContext.current
@@ -5299,6 +5327,7 @@ private fun FromAliasSheet(
         (pinned + rest).sortedBy { it in external_set }
     }
     val first_external_option = visible_options.firstOrNull { it in external_set }
+    val typed = if (can_type_address) typed_options_for(query) else typed_catch_all_result()
     aster_modal_sheet(
         shape = org.astermail.android.ui.common.aster_sheet_shape,
         on_dismiss_request = on_close,
@@ -5322,11 +5351,17 @@ private fun FromAliasSheet(
                     bottom = AsterSpacing.sm,
                 ),
             )
-            if (options.size >= 8) {
+            if (options.size >= 8 || can_type_address) {
                 org.astermail.android.design.components.AsterTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = stringResource(R.string.search_aliases),
+                    placeholder = stringResource(
+                        if (can_type_address) R.string.from_search_or_type else R.string.search_aliases,
+                    ),
+                    keyboard_options = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        autoCorrectEnabled = false,
+                    ),
                     leading_icon = {
                         Icon(
                             imageVector = TablerIcons.Search,
@@ -5342,9 +5377,10 @@ private fun FromAliasSheet(
                         .testTag("from_sheet_search"),
                 )
             }
-            if (normalized_query.isNotEmpty() && visible_options.isEmpty()) {
+            if (normalized_query.isNotEmpty() && visible_options.isEmpty() && typed.options.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.no_results_found),
+                    text = typed.invalid_domain?.let { stringResource(R.string.from_invalid_typed_address, it) }
+                        ?: stringResource(R.string.no_results_found),
                     color = colors.text_muted,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
@@ -5360,6 +5396,48 @@ private fun FromAliasSheet(
                     .clip(AsterShapes.island)
                     .background(island_surface_color(colors)),
             ) {
+                if (typed.options.isNotEmpty()) {
+                    item(key = "typed_header") {
+                        Text(
+                            text = stringResource(R.string.from_new_address),
+                            color = colors.text_muted,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = AsterSpacing.sm, vertical = AsterSpacing.sm),
+                        )
+                    }
+                    items(typed.options, key = { "typed_$it" }) { opt ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(SquircleShape(8.dp))
+                                .clickable { on_select_typed(opt) }
+                                .padding(horizontal = AsterSpacing.sm, vertical = 12.dp)
+                                .testTag("from_sheet_typed_option"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            org.astermail.android.ui.mail.SenderAvatar(
+                                email = opt,
+                                name = "",
+                                size = 32.dp,
+                            )
+                            Spacer(Modifier.width(AsterSpacing.md))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = opt,
+                                    color = colors.text_primary,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.catch_all),
+                                    color = colors.text_muted,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                }
                 items(visible_options, key = { it }) { opt ->
                     if (opt == first_external_option) {
                         Text(

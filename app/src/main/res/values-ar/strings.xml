@@ -325,6 +325,9 @@
     <string name="camera">الكاميرا</string>
     <string name="cloud">السحابة</string>
     <string name="send_from">الإرسال من</string>
+    <string name="from_search_or_type">ابحث أو اكتب عنوانًا جديدًا</string>
+    <string name="from_new_address">عنوان جديد</string>
+    <string name="from_invalid_typed_address">أدخل عنوانًا صالحًا على %1$s</string>
     <string name="primary_account">الحساب الأساسي</string>
     <string name="alias">اسم مستعار</string>
     <string name="external_account">حساب خارجي</string>

@@ -325,6 +325,9 @@
     <string name="camera">相机</string>
     <string name="cloud">云端</string>
     <string name="send_from">发件地址</string>
+    <string name="from_search_or_type">搜索或输入新地址</string>
+    <string name="from_new_address">新地址</string>
+    <string name="from_invalid_typed_address">请输入 %1$s 上的有效地址</string>
     <string name="primary_account">主账户</string>
     <string name="alias">别名</string>
     <string name="external_account">外部账户</string>

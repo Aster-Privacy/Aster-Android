@@ -553,6 +553,9 @@
     <string name="camera">कैमरा</string>
     <string name="cloud">क्लाउड</string>
     <string name="send_from">इससे भेजें</string>
+    <string name="from_search_or_type">खोजें या नया पता टाइप करें</string>
+    <string name="from_new_address">नया पता</string>
+    <string name="from_invalid_typed_address">%1$s पर एक मान्य पता दर्ज करें</string>
     <string name="primary_account">मुख्य खाता</string>
     <string name="alias">एलियास</string>
     <string name="external_account">बाहरी खाता</string>
