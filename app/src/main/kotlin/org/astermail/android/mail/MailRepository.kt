@@ -7713,18 +7713,6 @@ class MailRepository @Inject constructor(
         ),
     ).toByteArray(Charsets.UTF_8)
 
-    private suspend fun alias_pgp_enabled_for_send(from: String): Boolean {
-        if (sends_as_primary_for_alias_policy(from, session_key_store.get_user_email())) return true
-        val api = encryption_api_provider?.get() ?: return false
-        return try {
-            api.get_encryption_settings().alias_pgp_enabled
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
     private suspend fun sign_mime_bytes(mime_bytes: ByteArray, from: String): DetachedSignature? {
         val external_signer = if (ExternalPgpKeyCodec.is_primary_sender(from, session_key_store.get_user_email())) {
             runCatching { external_pgp_key_store?.signing_key_if_ready() }.getOrNull()
@@ -8975,7 +8963,6 @@ class MailRepository @Inject constructor(
                 wrapped,
                 allow_non_post_quantum,
             )
-            val alias_pgp_enabled = alias_pgp_enabled_for_send(from_addr)
             val client_copies = build_client_pgp_copies(
                 subject = subject,
                 body_html = recipient_body_html,
@@ -8991,7 +8978,7 @@ class MailRepository @Inject constructor(
                 require_encryption = require_encryption,
                 ack_scope = ack_scope,
                 used_acknowledgments = used_acknowledgments,
-                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email(), alias_pgp_enabled),
+                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email()),
             )
             val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(client_copies, internal_copy_is_encrypted = true)
             val mixed_attachments = if (attachments.isNotEmpty()) {
@@ -9046,11 +9033,7 @@ class MailRepository @Inject constructor(
                     signed_mime_micalg = signed_payload?.micalg,
                     client_send_id = client_send_id,
                     external_pgp_bodies = client_copies,
-                    primary_only_signing = copies_sign_only_as_primary(
-                        from_addr,
-                        session_key_store.get_user_email(),
-                        alias_pgp_enabled,
-                    ),
+                    primary_only_signing = true,
                     force_pgp = force_pgp,
                     pgp_recipients = listed_pgp_recipients.takeIf { it.isNotEmpty() },
                     priority = priority,
@@ -9086,7 +9069,6 @@ class MailRepository @Inject constructor(
             }.toString()
 
             val from_addr = sender_email ?: session_key_store.get_user_email().orEmpty()
-            val alias_pgp_enabled = alias_pgp_enabled_for_send(from_addr)
             val client_copies = build_client_pgp_copies(
                 subject = subject,
                 body_html = recipient_body_html,
@@ -9102,7 +9084,7 @@ class MailRepository @Inject constructor(
                 require_encryption = require_encryption,
                 ack_scope = ack_scope,
                 used_acknowledgments = used_acknowledgments,
-                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email(), alias_pgp_enabled),
+                sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email()),
             )
             val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(client_copies, internal_copy_is_encrypted = true)
             val secure_message = if (uses_password_sealed_message(expiry_password)) {
@@ -9175,11 +9157,7 @@ class MailRepository @Inject constructor(
                     signed_mime_signature = signed_payload?.signature,
                     signed_mime_micalg = signed_payload?.micalg,
                     external_pgp_bodies = client_copies,
-                    primary_only_signing = copies_sign_only_as_primary(
-                        from_addr,
-                        session_key_store.get_user_email(),
-                        alias_pgp_enabled,
-                    ),
+                    primary_only_signing = true,
                     force_pgp = force_pgp.takeIf { expiry_password.isNullOrEmpty() },
                     pgp_recipients = listed_pgp_recipients.takeIf {
                         it.isNotEmpty() && expiry_password.isNullOrEmpty()
@@ -11335,11 +11313,8 @@ class MailRepository @Inject constructor(
             return if (at < 0) address else address.substring(0, at).replace(".", "") + address.substring(at)
         }
 
-        fun copy_may_carry_signature(from: String, primary_email: String?, alias_pgp_enabled: Boolean): Boolean =
-            sends_as_primary_for_alias_policy(from, primary_email) || alias_pgp_enabled
-
-        fun copies_sign_only_as_primary(from: String, primary_email: String?, alias_pgp_enabled: Boolean): Boolean =
-            sends_as_primary_for_alias_policy(from, primary_email) || !alias_pgp_enabled
+        fun copy_may_carry_signature(from: String, primary_email: String?): Boolean =
+            sends_as_primary_for_alias_policy(from, primary_email)
 
         private fun decrypt_sealed_attachment_bytes(
             encrypted_data_b64: String,

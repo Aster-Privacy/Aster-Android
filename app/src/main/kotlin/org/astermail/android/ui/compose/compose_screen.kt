@@ -976,12 +976,17 @@ private fun compose_screen_content(
             null
         } else {
             settings_vm.ensure_signatures_hydrated()
-            val preload_alias_id = settings_state.aliases
+            val preload_ghost = settings_state.ghost_aliases
+                .firstOrNull { it.decrypted_address.equals(from_alias, ignoreCase = true) }
+            val preload_alias_id = preload_ghost?.id ?: settings_state.aliases
                 .firstOrNull { it.address == from_alias }?.id
                 ?: settings_state.custom_domain_addresses
                     .firstOrNull { it.address == from_alias }?.id
                 ?: seed_identity.alias_ids[from_alias]
-            settings_vm.signature_for(preload_alias_id)
+            settings_vm.signature_for(
+                preload_alias_id,
+                bound_only = preload_ghost != null || seed_identity.is_ghost_address(from_alias),
+            )
         }
     }
     val signature_separator_enabled = settings_state.preferences?.show_signature_separator
@@ -1026,8 +1031,13 @@ private fun compose_screen_content(
     val signatures_list by settings_vm.signatures.collectAsStateWithLifecycle()
     var signature_applied by rememberSaveable { mutableStateOf(false) }
     var applied_signature by rememberSaveable { mutableStateOf(preloaded_signature) }
-    val current_alias_id = remember(from_alias, settings_state.aliases, settings_state.custom_domain_addresses) {
-        settings_state.aliases.firstOrNull { it.address == from_alias }?.id
+    val current_ghost = remember(from_alias, settings_state.ghost_aliases) {
+        settings_state.ghost_aliases.firstOrNull { it.decrypted_address.equals(from_alias, ignoreCase = true) }
+    }
+    val from_is_ghost = current_ghost != null || seed_identity.is_ghost_address(from_alias)
+    val current_alias_id = remember(from_alias, settings_state.aliases, settings_state.custom_domain_addresses, current_ghost) {
+        current_ghost?.id
+            ?: settings_state.aliases.firstOrNull { it.address == from_alias }?.id
             ?: settings_state.custom_domain_addresses.firstOrNull { it.address == from_alias }?.id
             ?: seed_identity.alias_ids[from_alias]
     }
@@ -1042,7 +1052,7 @@ private fun compose_screen_content(
         if (!signature_loaded || signature_applied) return@LaunchedEffect
         if (mode == "draft") { signature_applied = true; return@LaunchedEffect }
         if (prefill.body.isNotBlank()) { signature_applied = true; return@LaunchedEffect }
-        val resolved_sig = if (auto_signature_enabled) settings_vm.signature_for(current_alias_id) else null
+        val resolved_sig = if (auto_signature_enabled) settings_vm.signature_for(current_alias_id, from_is_ghost) else null
         val resolved = plain_signature_with_separator(
             resolved_sig?.takeIf { !it.is_html }?.content.orEmpty(),
             signature_separator_enabled,
@@ -1064,11 +1074,11 @@ private fun compose_screen_content(
         applied_signature = resolved
         signature_applied = true
     }
-    LaunchedEffect(current_alias_id, signature_applied, auto_signature_enabled, signatures_list) {
+    LaunchedEffect(current_alias_id, from_is_ghost, signature_applied, auto_signature_enabled, signatures_list) {
         if (!signature_applied) return@LaunchedEffect
         if (mode == "draft") return@LaunchedEffect
         if (manual_signature_id != "auto") return@LaunchedEffect
-        val resolved_sig = if (auto_signature_enabled) settings_vm.signature_for(current_alias_id) else null
+        val resolved_sig = if (auto_signature_enabled) settings_vm.signature_for(current_alias_id, from_is_ghost) else null
         val resolved = plain_signature_with_separator(
             resolved_sig?.takeIf { !it.is_html }?.content.orEmpty(),
             signature_separator_enabled,

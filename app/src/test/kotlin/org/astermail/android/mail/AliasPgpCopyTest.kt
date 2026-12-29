@@ -69,7 +69,7 @@ class AliasPgpCopyTest {
         unmockkAll()
     }
 
-    private fun outbound_copy(from: String, alias_pgp_enabled: Boolean): String {
+    private fun outbound_copy(from: String): String {
         val mime = ProtectedMimeBuilder.build(
             ProtectedMimeInput(
                 subject = "Hello",
@@ -79,7 +79,7 @@ class AliasPgpCopyTest {
                 to = listOf(recipient_address),
             ),
         ).toByteArray(Charsets.UTF_8)
-        val sign_copy = MailRepository.copy_may_carry_signature(from, primary, alias_pgp_enabled)
+        val sign_copy = MailRepository.copy_may_carry_signature(from, primary)
         val signature = if (sign_copy) {
             PgpSigner.sign_detached(mime, sender.armored_private_key, passphrase.toCharArray())
         } else {
@@ -132,8 +132,8 @@ class AliasPgpCopyTest {
     }
 
     @Test
-    fun alias_copy_with_the_setting_off_carries_no_account_material() {
-        val copy = outbound_copy(alias, alias_pgp_enabled = false)
+    fun alias_copy_carries_no_account_material() {
+        val copy = outbound_copy(alias)
 
         assertEquals(emptyList<String>(), account_material_found(copy))
         assertTrue(pkesk_ids(copy).all { it in key_ids(recipient) })
@@ -142,29 +142,10 @@ class AliasPgpCopyTest {
     }
 
     @Test
-    fun alias_copy_with_the_setting_on_keeps_the_signature() {
-        val copy = outbound_copy(alias, alias_pgp_enabled = true)
+    fun primary_copy_is_signed() {
+        val copy = PgpDecryptor.decrypt(outbound_copy(primary), recipient.armored_private_key, passphrase.toCharArray()).orEmpty()
 
-        assertEquals(listOf("account signature"), account_material_found(copy))
-    }
-
-    @Test
-    fun primary_copy_is_signed_whatever_the_setting() {
-        val off = PgpDecryptor.decrypt(outbound_copy(primary, alias_pgp_enabled = false), recipient.armored_private_key, passphrase.toCharArray()).orEmpty()
-        val on = PgpDecryptor.decrypt(outbound_copy(primary, alias_pgp_enabled = true), recipient.armored_private_key, passphrase.toCharArray()).orEmpty()
-
-        assertTrue(off.contains("-----BEGIN PGP SIGNATURE-----"))
-        assertTrue(on.contains("-----BEGIN PGP SIGNATURE-----"))
-    }
-
-    @Test
-    fun the_signing_marker_is_true_only_when_no_alias_copy_is_signed() {
-        assertTrue(MailRepository.copies_sign_only_as_primary(primary, primary, alias_pgp_enabled = true))
-        assertTrue(MailRepository.copies_sign_only_as_primary(primary, primary, alias_pgp_enabled = false))
-        assertTrue(MailRepository.copies_sign_only_as_primary(alias, primary, alias_pgp_enabled = false))
-        assertFalse(MailRepository.copies_sign_only_as_primary(alias, primary, alias_pgp_enabled = true))
-        assertFalse(MailRepository.copy_may_carry_signature(alias, primary, alias_pgp_enabled = false))
-        assertTrue(MailRepository.copy_may_carry_signature(alias, primary, alias_pgp_enabled = true))
+        assertTrue(copy.contains("-----BEGIN PGP SIGNATURE-----"))
     }
 
     @Test
@@ -173,6 +154,6 @@ class AliasPgpCopyTest {
         assertFalse(MailRepository.sends_as_primary_for_alias_policy("owner+news@astermail.org", primary))
         assertFalse(MailRepository.sends_as_primary_for_alias_policy("owner@aster.cx", primary))
         assertFalse(MailRepository.sends_as_primary_for_alias_policy(primary, null))
-        assertFalse(MailRepository.copy_may_carry_signature("owner+news@astermail.org", primary, alias_pgp_enabled = false))
+        assertFalse(MailRepository.copy_may_carry_signature("owner+news@astermail.org", primary))
     }
 }

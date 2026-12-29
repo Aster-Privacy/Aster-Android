@@ -51,6 +51,9 @@ data class compose_identity_snapshot(
 ) {
     val is_ready: Boolean
         get() = user_email.isNotBlank() && alias_options.isNotEmpty()
+
+    fun is_ghost_address(address: String): Boolean =
+        ghost_addresses.any { it.equals(address, ignoreCase = true) }
 }
 
 data class compose_thread_message(
