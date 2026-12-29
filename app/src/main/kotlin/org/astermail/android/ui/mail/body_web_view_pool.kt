@@ -141,6 +141,13 @@ internal object body_web_view_pool {
         return view
     }
 
+    fun discard(view: mail_body_web_view) {
+        if (spare !== view) return
+        spare = null
+        spare_context = null
+        runCatching { view.destroy_without_renderer() }
+    }
+
     fun release(ctx: Context? = null) {
         if (Looper.myLooper() != Looper.getMainLooper()) return
         pending?.let { cancel_pending(it) }
