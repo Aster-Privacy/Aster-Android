@@ -76,8 +76,12 @@ class InboxEmptyFolderMenuTest {
             screen.contains("on_empty_spam = { empty_folder_pending = empty_folder_action.spam }"),
         )
         val dialog = section("empty_folder_pending?.let { action ->", "if (confirm_action_pending != null)")
-        assertTrue("dialog title must follow the folder", dialog.contains("title = stringResource(action.label)"))
-        assertTrue("dialog message must follow the folder", dialog.contains("message = stringResource(action.confirm_message)"))
+        assertTrue("screen must show the folder dialog", dialog.contains("inbox_empty_folder_dialog("))
+        val overlay = File("src/main/kotlin/org/astermail/android/ui/mail/inbox_overlays.kt")
+            .readText()
+            .substringAfter("internal fun inbox_empty_folder_dialog(")
+        assertTrue("dialog title must follow the folder", overlay.contains("title = stringResource(action.label)"))
+        assertTrue("dialog message must follow the folder", overlay.contains("message = stringResource(action.confirm_message)"))
         assertTrue("confirming spam must empty spam", dialog.contains("empty_folder_action.spam -> mail_vm.empty_spam()"))
         assertTrue("confirming trash must empty trash", dialog.contains("empty_folder_action.trash -> mail_vm.empty_trash()"))
     }
