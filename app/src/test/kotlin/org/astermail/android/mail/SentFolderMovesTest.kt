@@ -155,4 +155,39 @@ class SentFolderMovesTest {
 
         assertNull(Regex("moved_from_sent").find(encoded))
     }
+
+    @Test
+    fun `restores with a moved item add the thread first and flag single messages after`() {
+        val steps = folder_restore_steps(
+            listOf(folder_restore("home", true, listOf("a")), folder_restore("home", false, listOf("b")), folder_restore("work", null, listOf("c"))),
+        )
+
+        assertEquals(
+            listOf(
+                folder_restore_step("home", null, null, listOf("a", "b")),
+                folder_restore_step("work", null, null, listOf("c")),
+                folder_restore_step("home", true, false, listOf("a")),
+                folder_restore_step("home", false, false, listOf("b")),
+            ),
+            steps,
+        )
+    }
+
+    @Test
+    fun `restores without a moved item are unchanged`() {
+        val steps = folder_restore_steps(listOf(folder_restore("home", false, listOf("a")), folder_restore("work", null, listOf("b"))))
+
+        assertEquals(
+            listOf(folder_restore_step("home", false, null, listOf("a")), folder_restore_step("work", null, null, listOf("b"))),
+            steps,
+        )
+    }
+
+    @Test
+    fun `a reader opened from search is not the sent view`() {
+        val listed = listOf(item(id = "a"))
+
+        assertTrue(is_sent_view_reader("a", "sent", listed, false))
+        assertFalse(is_sent_view_reader("a", "sent", listed, true))
+    }
 }

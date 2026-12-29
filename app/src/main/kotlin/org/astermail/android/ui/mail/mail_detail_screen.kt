@@ -240,6 +240,7 @@ import org.astermail.android.mail.AttachmentIntegrityException
 import org.astermail.android.mail.AttachmentKeyUnavailableException
 import org.astermail.android.mail.DecryptedReaction
 import org.astermail.android.mail.MailViewModel
+import org.astermail.android.mail.is_sent_view_reader
 import org.astermail.android.mail.can_move_to_inbox
 import org.astermail.android.mail.body_starts_with
 import org.astermail.android.mail.group_reaction_chips
@@ -736,6 +737,7 @@ fun MailDetailScreen(
     swipe_direction: Int = 0,
     chained: Boolean = false,
     on_navigate: ((String) -> Unit)? = null,
+    from_search: Boolean = false,
     mail_vm: MailViewModel = hiltViewModel(),
     settings_vm: SettingsViewModel = shared_settings_view_model(),
     subscriptions_vm: MailingListsViewModel = hiltViewModel(),
@@ -2394,6 +2396,7 @@ fun MailDetailScreen(
 
     detail_overlays(
         flags = detail_flags,
+        from_search = from_search,
         email_id = email_id,
         email = email,
         messages = messages,
@@ -3093,6 +3096,7 @@ private fun detail_bottom_bar(
 @Composable
 private fun detail_overlays(
     flags: detail_screen_flags,
+    from_search: Boolean,
     email_id: String,
     email: Email?,
     messages: List<ThreadMessage>,
@@ -3153,7 +3157,7 @@ private fun detail_overlays(
     var profile_sender_trust by flags.profile_sender_trust
     var pending_block_sender by flags.pending_block_sender
     val opened_from_sent = rememberSaveable(email_id) {
-        inbox_state_for_folder.current_folder == "sent" && inbox_state_for_folder.items.any { it.id == email_id }
+        is_sent_view_reader(email_id, inbox_state_for_folder.current_folder, inbox_state_for_folder.items, from_search)
     }
     run {
         val target = action_target_id ?: messages.lastOrNull()?.id.orEmpty()

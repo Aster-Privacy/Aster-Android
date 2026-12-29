@@ -896,7 +896,7 @@ class MailRepository @Inject constructor(
             PendingActionKind.add_label -> when {
                 token == null -> Result.success(Unit)
                 patch -> replay_each(ids) { add_label_to_item_now(it, token, payload.moved_from_sent) }
-                else -> replay_membership { add_label_bulk_now(ids, token, payload.moved_from_sent) }
+                else -> replay_membership { add_label_bulk_now(ids, token, payload.moved_from_sent, payload.include_thread) }
             }
             PendingActionKind.remove_label -> when {
                 token == null -> Result.success(Unit)
@@ -4726,15 +4726,25 @@ class MailRepository @Inject constructor(
         return failed
     }
 
-    suspend fun add_label_bulk(item_ids: List<String>, label_token: String, moved_from_sent: Boolean? = null): Set<String> {
+    suspend fun add_label_bulk(
+        item_ids: List<String>,
+        label_token: String,
+        moved_from_sent: Boolean? = null,
+        include_thread: Boolean? = null,
+    ): Set<String> {
         if (item_ids.isEmpty()) return emptySet()
         return run_or_queue_set(
             PendingActionKind.add_label,
-            PendingActionPayload(ids = item_ids, token = label_token, moved_from_sent = moved_from_sent),
-        ) { add_label_bulk_now(item_ids, label_token, moved_from_sent) }
+            PendingActionPayload(ids = item_ids, token = label_token, moved_from_sent = moved_from_sent, include_thread = include_thread),
+        ) { add_label_bulk_now(item_ids, label_token, moved_from_sent, include_thread) }
     }
 
-    private suspend fun add_label_bulk_now(item_ids: List<String>, label_token: String, moved_from_sent: Boolean? = null): Set<String> =
+    private suspend fun add_label_bulk_now(
+        item_ids: List<String>,
+        label_token: String,
+        moved_from_sent: Boolean? = null,
+        include_thread: Boolean? = null,
+    ): Set<String> =
         bulk_membership(
             item_ids,
             per_item = { mail_api.add_label_to_item(it, label_token, moved_from_sent) },
@@ -4743,7 +4753,7 @@ class MailRepository @Inject constructor(
                     BulkLabelRequest(
                         ids = it,
                         label_token = label_token,
-                        include_thread = conversation_grouping,
+                        include_thread = include_thread ?: conversation_grouping,
                         moved_from_sent = moved_from_sent,
                     ),
                 )

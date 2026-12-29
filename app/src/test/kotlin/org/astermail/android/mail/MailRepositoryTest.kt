@@ -1835,6 +1835,15 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `add_label_bulk can name single messages while conversations are on`() = runTest {
+        coEvery { mail_api.bulk_add_label(any()) } returns BulkLabelResponse(status = "ok", affected = 1)
+
+        repo.add_label_bulk(listOf("m1"), "bills", true, false)
+
+        coVerify { mail_api.bulk_add_label(BulkLabelRequest(ids = listOf("m1"), label_token = "bills", include_thread = false, moved_from_sent = true)) }
+    }
+
+    @Test
     fun `remove_label_bulk covers the whole conversation by default`() = runTest {
         val captured = mutableListOf<BulkLabelRequest>()
         coEvery { mail_api.bulk_remove_label(capture(captured)) } returns BulkLabelResponse("ok", 1)
