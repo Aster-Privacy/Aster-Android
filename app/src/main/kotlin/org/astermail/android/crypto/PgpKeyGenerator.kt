@@ -24,7 +24,6 @@ package org.astermail.android.crypto
 import java.io.ByteArrayOutputStream
 import java.math.BigInteger
 import java.security.SecureRandom
-import java.security.Security
 import java.util.Date
 import java.util.Locale
 import org.bouncycastle.bcpg.ArmoredOutputStream
@@ -38,7 +37,6 @@ import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator
 import org.bouncycastle.crypto.generators.X25519KeyPairGenerator
 import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters
 import org.bouncycastle.crypto.params.X25519KeyGenerationParameters
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.openpgp.PGPKeyRingGenerator
 import org.bouncycastle.openpgp.PGPPrivateKey
 import org.bouncycastle.openpgp.PGPPublicKey
@@ -63,8 +61,7 @@ data class PgpKeyPairResult(
 object PgpKeyGenerator {
 
     init {
-        Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
-        Security.addProvider(BouncyCastleProvider())
+        PgpProvider.install()
     }
 
     fun generate(

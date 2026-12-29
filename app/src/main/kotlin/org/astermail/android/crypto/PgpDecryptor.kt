@@ -59,8 +59,7 @@ data class PgpDecryptionResult(
 object PgpDecryptor {
 
     init {
-        java.security.Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
-        java.security.Security.addProvider(BouncyCastleProvider())
+        PgpProvider.install()
     }
 
     fun decrypt(

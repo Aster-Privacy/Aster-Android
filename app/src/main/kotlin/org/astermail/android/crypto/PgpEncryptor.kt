@@ -49,8 +49,7 @@ import org.bouncycastle.openpgp.operator.jcajce.JcePublicKeyKeyEncryptionMethodG
 object PgpEncryptor {
 
     init {
-        java.security.Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
-        java.security.Security.addProvider(BouncyCastleProvider())
+        PgpProvider.install()
     }
 
     fun encrypt_to_keys(plaintext: String, armored_public_keys: List<String>): String? =
