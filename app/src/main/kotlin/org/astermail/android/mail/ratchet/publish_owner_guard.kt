@@ -97,11 +97,13 @@ class OwnerBoundRatchetApi(
     private val delegate: RatchetApi,
     private val fallback: PublishOwnerSource? = null,
     private val password_hash: suspend () -> String? = { null },
-    private val ask_password: (suspend (ReauthProofRequest) -> Unit) -> Unit = { account_proof_prompts.ask(it) },
+    private val ask_password: (String?, String, suspend (ReauthProofRequest) -> Unit) -> Unit =
+        { account, purpose, call -> account_proof_prompts.ask(account, purpose, call) },
 ) : RatchetApi by delegate {
     private suspend fun guard() = require_publish_owner(fallback)
 
     private suspend fun with_proof_on_demand(
+        purpose: String,
         send: suspend () -> Boolean,
         send_proved: suspend (ReauthProofRequest) -> Boolean,
     ): Boolean =
@@ -121,7 +123,7 @@ class OwnerBoundRatchetApi(
             }
             val hash = password_hash()
             if (hash == null) {
-                ask_password(prompted)
+                ask_password(asked_for, purpose, prompted)
                 throw refused
             }
             guard()
@@ -129,7 +131,7 @@ class OwnerBoundRatchetApi(
                 send_proved(ReauthProofRequest(hash))
             } catch (rejected: Throwable) {
                 if (reauth_demand_of(rejected) != null || guard_step_up_rejection(rejected) != null) {
-                    ask_password(prompted)
+                    ask_password(asked_for, purpose, prompted)
                 }
                 throw rejected
             }
@@ -138,6 +140,7 @@ class OwnerBoundRatchetApi(
     override suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean {
         guard()
         return with_proof_on_demand(
+            purpose = "prekey_bundle",
             send = { delegate.upload_prekey_bundle(request) },
             send_proved = {
                 delegate.upload_prekey_bundle(
@@ -152,6 +155,7 @@ class OwnerBoundRatchetApi(
     }
 
     override suspend fun delete_ec_prekey(key_id: Int): Boolean = with_proof_on_demand(
+        purpose = "ec_prekey_$key_id",
         send = { delegate.delete_ec_prekey(key_id) },
         send_proved = {
             delegate.delete_ec_prekey_with_proof(
@@ -179,6 +183,7 @@ class OwnerBoundRatchetApi(
     override suspend fun put_ec_prekey_secret(key_id: Int, request: ResealEcPrekeySecretRequest): Boolean {
         guard()
         return with_proof_on_demand(
+            purpose = "ec_prekey_secret_$key_id",
             send = { delegate.put_ec_prekey_secret(key_id, request) },
             send_proved = {
                 delegate.put_ec_prekey_secret(

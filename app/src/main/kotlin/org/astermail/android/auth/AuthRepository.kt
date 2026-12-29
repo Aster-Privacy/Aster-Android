@@ -22,6 +22,9 @@
 package org.astermail.android.auth
 
 import org.astermail.android.BuildConfig
+import org.astermail.android.guard.guard_step_up_rejection
+import org.astermail.android.settings.account_proof_prompts
+import org.astermail.android.settings.reauth_demand_of
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.astermail.android.R
@@ -1001,6 +1004,7 @@ class AuthRepository @Inject constructor(
             SessionRefreshGate.mutex.withLock {
                 persist_current_session_locked(null)
                 session_key_store.clear()
+                account_proof_prompts.clear()
             }
             if (!clear_decrypted_mail_cache_blocking()) {
                 throw ApiError.UnknownError(context.getString(R.string.auth_previous_account_data_not_cleared))
@@ -1013,6 +1017,7 @@ class AuthRepository @Inject constructor(
         val served_vault_bytes = runCatching { base64_decode(login_resp.encrypted_vault) }.getOrNull()
         if (AuthSaltGuard.collides_with_vault_salt(salt_bytes, served_vault_bytes)) {
             runCatching { session_key_store.clear() }
+            account_proof_prompts.clear()
             runCatching { token_store.clear() }
             throw AuthSaltCollisionException("auth salt equals the vault key salt")
         }
@@ -1723,6 +1728,7 @@ class AuthRepository @Inject constructor(
             SessionRefreshGate.mutex.withLock {
                 persist_current_session_locked(null)
                 session_key_store.clear()
+                account_proof_prompts.clear()
             }
             runCatching {
                 withTimeoutOrNull(3_000L) {
@@ -1877,6 +1883,7 @@ class AuthRepository @Inject constructor(
                 api_client.set_csrf(snapshot.csrf_token)
                 api_client.invalidate_bearer_cache()
                 session_key_store.clear()
+                account_proof_prompts.clear()
                 org.astermail.android.security.SenderTrustStore.clear_contacts()
                 snapshot.session_key?.let { session_key_store.put(it) }
                 snapshot.passphrase?.let { session_key_store.put_passphrase(it) }
@@ -2629,6 +2636,7 @@ class AuthRepository @Inject constructor(
             runCatching { api_client.clear_csrf() }
             runCatching { api_client.invalidate_bearer_cache() }
             runCatching { session_key_store.clear() }
+            account_proof_prompts.clear()
             runCatching { storage_rekey_service.forget_session() }
             true
         }
@@ -3541,6 +3549,7 @@ class AuthRepository @Inject constructor(
                     api_client.clear_csrf()
                     api_client.invalidate_bearer_cache()
                     session_key_store.clear()
+                    account_proof_prompts.clear()
                 }
                 org.astermail.android.folders.folder_lock_store.lock_all()
                 mail_repository.clear_account_data()
@@ -4293,6 +4302,7 @@ class AuthRepository @Inject constructor(
         published: PublishedPgpKey? = null,
         password_hash: String? = null,
         offer_proof: Boolean = false,
+        proof: org.astermail.android.api.security.ReauthProofRequest? = null,
     ) {
         val owner = session_key_store.get_user_id()
         require_publish_owner()
@@ -4335,19 +4345,26 @@ class AuthRepository @Inject constructor(
             public_key_armored = public_out.toString(Charsets.UTF_8.name()),
             encrypted_private_key = encrypted_private_key,
             private_key_nonce = private_key_nonce,
-            password_hash = password_hash,
+            password_hash = proof?.password_hash ?: password_hash,
+            totp_code = proof?.totp_code,
+            hardware_key_assertion = proof?.hardware_key_assertion,
         )
         require_publish_owner()
+        if (proof != null) {
+            encryption_api.republish_pgp_key(request)
+            return
+        }
         try {
             encryption_api.republish_pgp_key(request)
         } catch (refused: org.astermail.android.api.ApiError.ForbiddenError) {
             if (!publish_needs_proof(refused)) throw refused
             if (!offer_proof || password_hash != null || owner == null) throw PgpPublishNeedsProof(refused)
-            republish_pgp_key_with_proof(request, owner, refused)
+            republish_pgp_key_with_proof(identity_key, request, owner, refused)
         }
     }
 
     private suspend fun republish_pgp_key_with_proof(
+        identity_key: String,
         request: org.astermail.android.api.encryption.RepublishPgpKeyRequest,
         owner: String,
         refused: Throwable,
@@ -4356,14 +4373,71 @@ class AuthRepository @Inject constructor(
         if (owner in pgp_proof_refused_user_ids) throw PgpPublishNeedsProof(refused)
         val password_hash = stored_password_hash_b64()
         require_publish_owner()
-        if (password_hash == null || session_key_store.get_user_id() != owner) throw PgpPublishNeedsProof(refused)
+        if (session_key_store.get_user_id() != owner) throw PgpPublishNeedsProof(refused)
+        if (password_hash == null) {
+            pgp_proof_refused_user_ids.add(owner)
+            ask_to_publish_pgp_key(identity_key, request.fingerprint, owner)
+            throw PgpPublishNeedsProof(refused)
+        }
         try {
             encryption_api.republish_pgp_key(request.copy(password_hash = password_hash))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
             if (!published_pgp_key_lookup_is_transient(error)) pgp_proof_refused_user_ids.add(owner)
+            if (reauth_demand_of(error) != null || guard_step_up_rejection(error) != null) {
+                ask_to_publish_pgp_key(identity_key, request.fingerprint, owner)
+            }
             throw PgpPublishNeedsProof(error)
+        }
+    }
+
+    private suspend fun ask_to_publish_pgp_key(identity_key: String, fingerprint: String, owner: String) {
+        val epoch = session_key_store.account_session_epoch()
+        val vault_identity = session_key_store.get_identity_key()
+        val replaced = (published_pgp_key_state() as? PublishedPgpKey.Present)?.fingerprint
+        require_publish_owner()
+        account_proof_prompts.ask(owner, "publish_pgp_key") { proof ->
+            val same_session = {
+                session_key_store.account_session_epoch() == epoch && publish_owner_source.current() == owner
+            }
+            if (!same_session() || session_key_store.get_identity_key() != vault_identity) return@ask
+            try {
+                bound_to_account(owner) {
+                    publish_asked_pgp_key(identity_key, fingerprint, replaced, proof)
+                }
+            } catch (_: PublishOwnerChangedException) {
+                return@ask
+            } catch (_: PgpRepublishBlocked) {
+                return@ask
+            }
+            pgp_proof_refused_user_ids.remove(owner)
+            pgp_publish_waiting_user_ids.remove(owner)
+        }
+    }
+
+    private suspend fun publish_asked_pgp_key(
+        identity_key: String,
+        fingerprint: String,
+        replaced: String?,
+        proof: org.astermail.android.api.security.ReauthProofRequest,
+    ) {
+        val stored = session_key_store.get_passphrase() ?: throw PublishOwnerChangedException()
+        val password = passphrase_chars(stored)
+        stored.fill(0)
+        try {
+            val expected = derive_password_hash_b64(String(password)) ?: cached_password_hash_b64()
+            if (expected != proof.password_hash) throw PublishOwnerChangedException()
+            val current = published_pgp_key_state()
+            val unchanged = current is PublishedPgpKey.Present && current.fingerprint.equals(replaced, ignoreCase = true)
+            republish_pgp_key_with_password(
+                identity_key,
+                password,
+                published = if (unchanged) PublishedPgpKey.Present(fingerprint) else current,
+                proof = proof,
+            )
+        } finally {
+            password.fill(' ')
         }
     }
 

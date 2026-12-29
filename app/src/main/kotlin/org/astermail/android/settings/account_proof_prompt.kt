@@ -42,16 +42,39 @@ import org.astermail.android.api.security.SecurityApi
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.ui.settings.detail.reauth_dialog
 
-object account_proof_prompts {
-    private val waiting = MutableStateFlow<(suspend (ReauthProofRequest) -> Unit)?>(null)
-    val pending: StateFlow<(suspend (ReauthProofRequest) -> Unit)?> = waiting
+class account_proof_ask(
+    val account: String?,
+    val purpose: String,
+    val call: suspend (ReauthProofRequest) -> Unit,
+)
 
-    fun ask(call: suspend (ReauthProofRequest) -> Unit) {
-        waiting.value = call
+object account_proof_prompts {
+    private val waiting = MutableStateFlow<List<account_proof_ask>>(emptyList())
+    private val dismissed = java.util.Collections.synchronizedSet(mutableSetOf<Pair<String?, String>>())
+    val pending: StateFlow<List<account_proof_ask>> = waiting
+
+    fun ask(account: String?, purpose: String, call: suspend (ReauthProofRequest) -> Unit) {
+        if ((account to purpose) in dismissed) return
+        val next = account_proof_ask(account, purpose, call)
+        waiting.update { queue -> queue.filterNot { it.account == account && it.purpose == purpose } + next }
+    }
+
+    suspend fun serve(account: String?, proof: ReauthProofRequest) {
+        while (true) {
+            val next = waiting.value.firstOrNull { it.account == account } ?: return
+            next.call(proof)
+            waiting.update { queue -> queue.filterNot { it === next } }
+        }
+    }
+
+    fun dismiss(account: String?) {
+        waiting.value.filter { it.account == account }.forEach { dismissed.add(account to it.purpose) }
+        waiting.update { queue -> queue.filterNot { it.account == account } }
     }
 
     fun clear() {
-        waiting.value = null
+        dismissed.clear()
+        waiting.value = emptyList()
     }
 }
 
@@ -65,13 +88,13 @@ class AccountProofViewModel @Inject constructor(
     val prompt: StateFlow<ReauthPrompt> = mutable_prompt
 
     fun dismiss() {
-        account_proof_prompts.clear()
+        account_proof_prompts.pending.value.firstOrNull()?.let { account_proof_prompts.dismiss(it.account) }
         mutable_prompt.value = ReauthPrompt()
     }
 
     fun confirm(password: String, totp_code: String?, get_credential: suspend (String) -> String) {
         val current = mutable_prompt.value
-        val call = account_proof_prompts.pending.value ?: return
+        val account = (account_proof_prompts.pending.value.firstOrNull() ?: return).account
         if (current.busy) return
         mutable_prompt.value = current.copy(busy = true, error = null)
         viewModelScope.launch {
@@ -83,11 +106,11 @@ class AccountProofViewModel @Inject constructor(
                 derive_password_hash = { auth_repository.derive_password_hash_b64(it) },
                 load_key_options = { security_api.step_up_assertion_options() },
                 get_credential = get_credential,
-                call = call,
+                call = { proof -> account_proof_prompts.serve(account, proof) },
             )
             when (reauthorized) {
                 is Reauthorized.Retry -> mutable_prompt.update { reauthorized.prompt }
-                is Reauthorized.Done -> dismiss()
+                is Reauthorized.Done -> mutable_prompt.value = ReauthPrompt()
             }
         }
     }
@@ -95,7 +118,7 @@ class AccountProofViewModel @Inject constructor(
 
 @Composable
 fun account_proof_prompt_host() {
-    val pending = account_proof_prompts.pending.collectAsStateWithLifecycle().value ?: return
+    if (account_proof_prompts.pending.collectAsStateWithLifecycle().value.isEmpty()) return
     val vm: AccountProofViewModel = hiltViewModel()
     val prompt = vm.prompt.collectAsStateWithLifecycle().value
     val context = LocalContext.current

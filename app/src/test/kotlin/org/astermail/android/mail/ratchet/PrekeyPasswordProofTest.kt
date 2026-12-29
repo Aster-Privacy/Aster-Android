@@ -59,7 +59,7 @@ class PrekeyPasswordProofTest {
     @Test
     fun `a rejected silent proof falls back to the prompt and sends the code`() = runTest {
         var prompted: (suspend (ReauthProofRequest) -> Unit)? = null
-        val asking = OwnerBoundRatchetApi(api, password_hash = { "hash" }) { prompted = it }
+        val asking = OwnerBoundRatchetApi(api, password_hash = { "hash" }) { _, _, call -> prompted = call }
         val request = ResealEcPrekeySecretRequest("secret", "nonce")
         val proved = request.copy(password_hash = "hash", totp_code = "123456")
         coEvery { api.put_ec_prekey_secret(1, request) } throws refusal
@@ -80,7 +80,7 @@ class PrekeyPasswordProofTest {
         every { source.vault_owner() } returns "account_1"
         every { source.current() } answers { signed_in }
         var prompted: (suspend (ReauthProofRequest) -> Unit)? = null
-        val asking = OwnerBoundRatchetApi(api, source) { prompted = it }
+        val asking = OwnerBoundRatchetApi(api, source) { _, _, call -> prompted = call }
         val request = ResealEcPrekeySecretRequest("secret", "nonce")
         coEvery { api.put_ec_prekey_secret(1, request) } throws refusal
 

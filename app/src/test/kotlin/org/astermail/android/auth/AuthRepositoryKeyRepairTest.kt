@@ -123,6 +123,8 @@ class AuthRepositoryKeyRepairTest {
     @Volatile private var vault_encrypted = ""
     @Volatile private var vault_nonce = ""
     @Volatile private var vault_sha = "sha-0"
+    @Volatile private var refresh_token = ""
+    @Volatile private var served_key: PgpKeyInfo? = null
 
     @Before
     fun set_up() {
@@ -213,6 +215,7 @@ class AuthRepositoryKeyRepairTest {
     private fun build_repository(): AuthRepository {
         val token_store = mockk<TokenStore>(relaxed = true)
         every { token_store.access_token } returns "access-token"
+        every { token_store.refresh_token } answers { refresh_token }
         val tokens = object : TokenProvider {
             override suspend fun load(): BearerTokens? = BearerTokens("access-token", "refresh-token")
             override suspend fun refresh(): BearerTokens? = BearerTokens("access-token", "refresh-token")
@@ -526,6 +529,112 @@ class AuthRepositoryKeyRepairTest {
         assertFalse(sent[1].password_hash.isNullOrBlank())
         assertEquals(sent[0].fingerprint, sent[1].fingerprint)
         assertEquals(identity, store.get_identity_key())
+    }
+
+    private fun prompts() = org.astermail.android.settings.account_proof_prompts
+
+    private fun publish_waiting_for_a_code(): Pair<AuthRepository, org.astermail.android.api.security.ReauthProofRequest> {
+        val identity = generated_key("Identity")
+        store.put(ByteArray(32) { 5 })
+        prompts().clear()
+        answer_publishes {
+            when {
+                it.password_hash == null -> throw needs_sign_in()
+                it.totp_code == null -> throw ApiError.ForbiddenError("code", "TOTP_REQUIRED")
+                else -> RepublishPgpKeyResponse("", true)
+            }
+        }
+        served_key = published(generated_key("Other"))
+        val repository = sign_in_with(identity) { checkNotNull(served_key) }
+        wait_for_publishes(2)
+        assertEquals(1, prompts().pending.value.size)
+        return repository to org.astermail.android.api.security.ReauthProofRequest(
+            checkNotNull(sent[1].password_hash),
+            "123456",
+        )
+    }
+
+    private fun answer_prompt(proof: org.astermail.android.api.security.ReauthProofRequest) {
+        runBlocking { prompts().serve(user_id, proof) }
+        assertTrue(prompts().pending.value.isEmpty())
+    }
+
+    @Test
+    fun publish_on_an_account_with_two_factor_asks_in_the_app() {
+        val (_, proof) = publish_waiting_for_a_code()
+
+        answer_prompt(proof)
+
+        assertEquals(3, sent.size)
+        assertEquals("123456", sent[2].totp_code)
+        assertEquals(sent[0].fingerprint, sent[2].fingerprint)
+    }
+
+    @Test
+    fun a_newer_published_key_is_not_overwritten_from_a_waiting_prompt() {
+        val (_, proof) = publish_waiting_for_a_code()
+        served_key = published(generated_key("Newer"))
+
+        answer_prompt(proof)
+
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun a_waiting_prompt_never_stores_under_an_old_password() {
+        val (_, proof) = publish_waiting_for_a_code()
+        store.put_passphrase("a different passphrase".toByteArray(Charsets.UTF_8))
+        store.put(ByteArray(32) { 9 })
+
+        answer_prompt(proof)
+
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun a_waiting_prompt_sends_nothing_under_another_accounts_token() {
+        val (_, proof) = publish_waiting_for_a_code()
+        val claims = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"user-other"}""".toByteArray())
+        refresh_token = "header.$claims.signature"
+
+        answer_prompt(proof)
+
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun a_waiting_prompt_sends_nothing_after_the_vault_key_changed() {
+        val (_, proof) = publish_waiting_for_a_code()
+        store.put_identity_key(generated_key("Replaced"))
+
+        answer_prompt(proof)
+
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun a_rejected_stored_password_asks_in_the_app() {
+        val identity = generated_key("Identity")
+        val other = generated_key("Other")
+        store.put(ByteArray(32) { 5 })
+        prompts().clear()
+        answer_publishes { if (it.password_hash == null) throw needs_sign_in() else throw ApiError.InvalidCredentials }
+
+        sign_in_with(identity) { published(other) }
+        wait_for_publishes(2)
+
+        assertEquals(1, prompts().pending.value.size)
+        prompts().clear()
+    }
+
+    @Test
+    fun signing_out_drops_waiting_prompts() {
+        val (repository, _) = publish_waiting_for_a_code()
+
+        runBlocking { repository.logout() }
+
+        assertTrue(prompts().pending.value.isEmpty())
     }
 
     @Test
