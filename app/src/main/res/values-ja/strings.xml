@@ -1314,7 +1314,7 @@
     <string name="settings_plan_lead_star">Starのすべての機能に加えて：</string>
     <string name="settings_plan_lead_nova">Novaのすべての機能に加えて：</string>
     <string name="settings_plan_bullet_e2ee">エンドツーエンド暗号化</string>
-    <string name="settings_plan_bullet_zero_knowledge">ゼロ知識アーキテクチャ</string>
+    <string name="settings_plan_bullet_zero_knowledge">ゼロアクセスアーキテクチャ</string>
     <string name="settings_plan_bullet_star_storage">50 GB の暗号化ストレージ</string>
     <string name="settings_plan_bullet_star_attachments">50 MBまでの添付ファイル</string>
     <string name="settings_plan_bullet_star_aliases">15 個 のメールエイリアス</string>

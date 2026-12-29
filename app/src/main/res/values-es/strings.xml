@@ -1323,7 +1323,7 @@
     <string name="settings_plan_lead_star">Todo en Star, más:</string>
     <string name="settings_plan_lead_nova">Todo en Nova, más:</string>
     <string name="settings_plan_bullet_e2ee">Cifrado de extremo a extremo</string>
-    <string name="settings_plan_bullet_zero_knowledge">Arquitectura de conocimiento cero</string>
+    <string name="settings_plan_bullet_zero_knowledge">Arquitectura sin acceso del servidor</string>
     <string name="settings_plan_bullet_star_storage">50 GB de almacenamiento cifrado</string>
     <string name="settings_plan_bullet_star_attachments">Adjuntos de hasta 50 MB</string>
     <string name="settings_plan_bullet_star_aliases">15 alias de correo</string>

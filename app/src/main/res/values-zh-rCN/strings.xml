@@ -1314,7 +1314,7 @@
     <string name="settings_plan_lead_star">Star 的所有功能，另外还有：</string>
     <string name="settings_plan_lead_nova">Nova 的所有功能，另外还有：</string>
     <string name="settings_plan_bullet_e2ee">端到端加密</string>
-    <string name="settings_plan_bullet_zero_knowledge">零知识架构</string>
+    <string name="settings_plan_bullet_zero_knowledge">零访问架构</string>
     <string name="settings_plan_bullet_star_storage">50 GB 加密存储</string>
     <string name="settings_plan_bullet_star_attachments">最大 50 MB 附件</string>
     <string name="settings_plan_bullet_star_aliases">15 个邮箱别名</string>
