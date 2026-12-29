@@ -1389,21 +1389,12 @@ fun InboxScreen(
                 inbox_state.error == null && threads_source_ids == loaded_ids_signature,
         )
     }
-    val folder_total = when (current_folder) {
-        "inbox" -> inbox_state.stats?.inbox ?: 0
-        "sent" -> inbox_state.stats?.let { it.sent_not_moved ?: it.sent } ?: 0
-        "drafts" -> inbox_state.stats?.drafts ?: 0
-        "starred" -> inbox_state.stats?.starred ?: 0
-        "archive" -> inbox_state.stats?.archived ?: 0
-        "scheduled" -> inbox_state.stats?.scheduled ?: 0
-        "spam" -> inbox_state.stats?.spam ?: 0
-        "trash" -> inbox_state.stats?.trash ?: 0
-        else -> if (mail_vm.folder_supports_scope_selection(current_folder)) {
-            inbox_state.total
-        } else {
-            0
-        }
-    }
+    val folder_total = scope_folder_total(
+        folder = current_folder,
+        stats = inbox_state.stats,
+        listed_total = inbox_state.total,
+        supports_scope = mail_vm.folder_supports_scope_selection(current_folder),
+    )
     val listed_threads = remember(threads, filter_active, active_filter) {
         if (filter_active) {
             threads.filter { thread_matches_inbox_filter(it, active_filter) }
@@ -1901,8 +1892,9 @@ fun InboxScreen(
         val thread_count = selected_ids.size
         val to_remove = selected_ids.toSet()
         val removes_row = archive_removes_row(current_folder)
+        val toast_total = mail_vm.selection_toast_total(scope_selection, current_folder)
         with_selection_ids { ids ->
-            mail_vm.archive(ids, maxOf(thread_count, ids.size))
+            mail_vm.archive(ids, maxOf(thread_count, org.astermail.android.mail.scope_toast_count(ids.size, toast_total)))
             if (removes_row) {
                 emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
             }
@@ -1922,6 +1914,7 @@ fun InboxScreen(
             return
         }
         val trashed_ids = emails.filter { it.is_trashed }.map { it.id }.toSet()
+        val toast_total = mail_vm.selection_toast_total(scope_selection, current_folder)
         with_selection_ids { scope_ids ->
             val live_ids = if (current_folder == "trash") {
                 scope_ids
@@ -1930,7 +1923,8 @@ fun InboxScreen(
             }
             if (live_ids.isNotEmpty()) {
                 val all_live = live_ids.size == scope_ids.size
-                mail_vm.trash(live_ids, if (all_live) maxOf(thread_count, scope_ids.size) else live_ids.size)
+                val live_count = org.astermail.android.mail.scope_toast_count(live_ids.size, toast_total)
+                mail_vm.trash(live_ids, if (all_live) maxOf(thread_count, live_count) else live_count)
                 if (all_live) {
                     emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
                 } else {
@@ -2066,7 +2060,8 @@ fun InboxScreen(
     fun star_selected() {
         val thread_ids = selected_ids.toSet()
         val new_starred = emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred }
-        with_selection_ids { ids -> mail_vm.star_bulk(ids) }
+        val toast_total = mail_vm.selection_toast_total(scope_selection, current_folder)
+        with_selection_ids { ids -> mail_vm.star_bulk(ids, selection_total = toast_total) }
         for (i in emails.indices) {
             if ((thread_row_covers(emails[i], thread_ids, grouping_enabled)) && emails[i].is_starred != new_starred) {
                 emails[i] = emails[i].copy(is_starred = new_starred)
@@ -2116,7 +2111,8 @@ fun InboxScreen(
     }
 
     fun unsnooze_selected() {
-        with_selection_ids { ids -> mail_vm.unsnooze_bulk(ids) }
+        val toast_total = mail_vm.selection_toast_total(scope_selection, current_folder)
+        with_selection_ids { ids -> mail_vm.unsnooze_bulk(ids, selection_total = toast_total) }
         exit_select_mode()
     }
 
@@ -2165,7 +2161,11 @@ fun InboxScreen(
         val server_scope = scope_selection && mail_vm.folder_uses_server_scope(current_folder)
         if (server_scope && action_id == "star") {
             val thread_ids = selected_ids.toSet()
-            mail_vm.star_scope(current_folder, emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred })
+            mail_vm.star_scope(
+                folder = current_folder,
+                is_starred = emails.any { (thread_row_covers(it, thread_ids, grouping_enabled)) && !it.is_starred },
+                selection_total = mail_vm.selection_toast_total(scope_selection, current_folder),
+            )
             exit_select_mode()
             return
         }
@@ -3305,68 +3305,31 @@ fun InboxScreen(
                 ),
         )
 
-        val chrome_reduce_motion = aster_reduce_motion()
-        androidx.compose.animation.AnimatedVisibility(
-            visible = select_mode,
-            enter = if (chrome_reduce_motion) {
-                aster_fade_in(true)
-            } else {
-                androidx.compose.animation.slideInVertically(
-                    initialOffsetY = { it },
-                    animationSpec = tween(AsterMotionSpec.fade_enter_ms, easing = AsterEasing.emphasized_decelerate),
-                ) + aster_fade_in()
+        inbox_bottom_chrome(
+            select_mode = select_mode,
+            select_bar = {
+                select_mode_bottom_bar(
+                    selected_count = selection_count,
+                    custom_actions = selection_toolbar_slots,
+                    on_action = { run_selection_action(it) },
+                    on_more = { show_selection_overflow = true },
+                    current_folder = selection_folder,
+                    selection_all_starred = selection_all_starred,
+                    selection_all_read = selection_all_read,
+                    show_category = categories_enabled,
+                    report_blocked = selection_all_system,
+                )
             },
-            exit = if (chrome_reduce_motion) {
-                aster_fade_out(true)
-            } else {
-                androidx.compose.animation.slideOutVertically(
-                    targetOffsetY = { it },
-                    animationSpec = tween(AsterMotionSpec.icon_ms, easing = AsterEasing.emphasized_accelerate),
-                ) + aster_fade_out()
+            fab = {
+                compose_fab(
+                    expanded = !header_hidden,
+                    on_click = {
+                        if (haptic_enabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        on_compose()
+                    },
+                )
             },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            select_mode_bottom_bar(
-                selected_count = selection_count,
-                custom_actions = selection_toolbar_slots,
-                on_action = { run_selection_action(it) },
-                on_more = { show_selection_overflow = true },
-                current_folder = selection_folder,
-                selection_all_starred = selection_all_starred,
-                selection_all_read = selection_all_read,
-                show_category = categories_enabled,
-                report_blocked = selection_all_system,
-            )
-        }
-
-        androidx.compose.animation.AnimatedVisibility(
-            visible = !select_mode,
-            enter = if (chrome_reduce_motion) {
-                aster_fade_in(true)
-            } else {
-                androidx.compose.animation.slideInHorizontally(
-                    animationSpec = tween(AsterMotionSpec.fade_enter_ms, easing = AsterEasing.emphasized_decelerate),
-                    initialOffsetX = { it },
-                ) + aster_fade_in()
-            },
-            exit = if (chrome_reduce_motion) {
-                aster_fade_out(true)
-            } else {
-                androidx.compose.animation.slideOutHorizontally(
-                    animationSpec = tween(AsterMotionSpec.icon_ms, easing = AsterEasing.emphasized_accelerate),
-                    targetOffsetX = { it },
-                ) + aster_fade_out()
-            },
-            modifier = Modifier.align(Alignment.BottomEnd),
-        ) {
-            compose_fab(
-                expanded = !header_hidden,
-                on_click = {
-                    if (haptic_enabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    on_compose()
-                },
-            )
-        }
+        )
 
         if (show_selection_overflow) {
             val single_block_sender = if (selection_all_system || scope_selection) {
@@ -3417,59 +3380,20 @@ fun InboxScreen(
         }
 
         scheduled_sheet_item?.let { scheduled_item ->
-            val picker_context = LocalContext.current
-            val picker_theme = org.astermail.android.ui.common.picker_theme_res()
-            scheduled_actions_sheet(
+            inbox_scheduled_sheet(
                 item = scheduled_item,
+                mail_vm = mail_vm,
                 on_close = { scheduled_sheet_item = null },
-                on_send_now = {
-                    scheduled_sheet_item = null
-                    mail_vm.send_scheduled_now(scheduled_item.id)
-                },
-                on_reschedule = {
-                    scheduled_sheet_item = null
-                    show_reschedule_picker(
-                        context = picker_context,
-                        theme_res = picker_theme,
-                        initial_iso = scheduled_item.timestamp,
-                        on_picked = { iso -> mail_vm.reschedule_scheduled(scheduled_item.id, iso) },
-                        on_cancel = {},
-                        on_invalid = {
-                            org.astermail.android.ui.common.app_toast.show(picker_context.getString(R.string.schedule_time_in_past).toString())
-                        },
-                        on_too_far_ahead = {
-                            org.astermail.android.ui.common.app_toast.show(picker_context.getString(R.string.scheduled_too_far_ahead).toString())
-                        },
-                    )
-                },
-                on_delete = {
-                    scheduled_sheet_item = null
-                    mail_vm.delete_scheduled(scheduled_item.id)
-                },
             )
         }
 
         if (show_bulk_folder_sheet) {
-            val unnamed_folder_label = stringResource(R.string.unnamed_folder)
-            val folder_decrypt_failed_label = stringResource(R.string.folder_decrypt_failed)
-            val folder_nodes = org.astermail.android.folders.flatten_folder_tree(settings_state.labels)
-            val folder_items = folder_nodes
-                .map { node ->
-                    val label = node.label
-                    val readable = org.astermail.android.labels.readable_label_name(label)
-                    label.copy(encrypted_name = readable ?: folder_decrypt_failed_label)
-                }
-            label_picker_sheet(
-                title = stringResource(R.string.move_to_folder),
-                empty_message = stringResource(R.string.no_folders_yet_create),
-                items = folder_items,
-                depths = folder_nodes.associate { it.label.label_token to it.depth },
+            inbox_folder_picker_sheet(
+                labels = settings_state.labels,
                 on_close = { show_bulk_folder_sheet = false },
-                on_pick = { picked ->
-                    val display = picked.encrypted_name?.takeIf { it.isNotBlank() }
-                        ?: unnamed_folder_label
+                on_pick = { label_token, display ->
                     show_bulk_folder_sheet = false
-                    move_selected_to_folder(picked.label_token, display)
+                    move_selected_to_folder(label_token, display)
                 },
                 on_move_to_inbox = if (can_move_to_inbox(current_folder)) {
                     {
@@ -3537,28 +3461,13 @@ fun InboxScreen(
 
         if (swipe_folder_ids.isNotEmpty()) {
             val pending_folder_ids = swipe_folder_ids
-            val unnamed_folder_label = stringResource(R.string.unnamed_folder)
-            val folder_decrypt_failed_label = stringResource(R.string.folder_decrypt_failed)
-            val folder_nodes = org.astermail.android.folders.flatten_folder_tree(settings_state.labels)
-            val folder_items = folder_nodes
-                .map { node ->
-                    val label = node.label
-                    val readable = org.astermail.android.labels.readable_label_name(label)
-                    label.copy(encrypted_name = readable ?: folder_decrypt_failed_label)
-                }
-            label_picker_sheet(
-                title = stringResource(R.string.move_to_folder),
-                empty_message = stringResource(R.string.no_folders_yet_create),
-                items = folder_items,
-                depths = folder_nodes.associate { it.label.label_token to it.depth },
+            inbox_folder_picker_sheet(
+                labels = settings_state.labels,
                 on_close = { swipe_folder_ids = emptyList() },
-                on_pick = { picked ->
-                    val display = picked.encrypted_name?.takeIf { it.isNotBlank() }
-                        ?: unnamed_folder_label
+                on_pick = { label_token, display ->
                     swipe_folder_ids = emptyList()
-                    mail_vm.move_to_folder_bulk(pending_folder_ids, picked.label_token, display, with_undo = true)
+                    mail_vm.move_to_folder_bulk(pending_folder_ids, label_token, display, with_undo = true)
                 },
-                on_move_to_inbox = null,
             )
         }
 
@@ -3575,24 +3484,10 @@ fun InboxScreen(
         }
 
         if (show_bulk_delete_permanent_dialog) {
-            org.astermail.android.design.components.AsterAlertDialog(
+            inbox_delete_permanent_dialog(
+                is_scope = bulk_delete_permanent_is_scope,
+                selection_count = selection_count,
                 on_dismiss = { show_bulk_delete_permanent_dialog = false },
-                title = stringResource(R.string.confirm_delete_permanent_title),
-                message = if (bulk_delete_permanent_is_scope) {
-                    stringResource(R.string.empty_trash_confirm)
-                } else {
-                    stringResource(
-                        R.string.confirm_delete_permanent_message_count,
-                        pluralStringResource(
-                            R.plurals.common_messages_count,
-                            selection_count,
-                            selection_count,
-                        ),
-                    )
-                },
-                confirm_label = stringResource(R.string.swipe_delete_forever),
-                cancel_label = stringResource(R.string.cancel),
-                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
                 on_confirm = {
                     show_bulk_delete_permanent_dialog = false
                     if (bulk_delete_permanent_is_scope) {
@@ -3607,17 +3502,9 @@ fun InboxScreen(
 
         val pending_delete_old = quick_delete_old_pending
         if (pending_delete_old != null) {
-            org.astermail.android.design.components.AsterAlertDialog(
+            inbox_delete_old_dialog(
+                thread_count = pending_delete_old.thread_ids.size,
                 on_dismiss = { quick_delete_old_pending = null },
-                title = stringResource(R.string.delete_emails_older_than_30_days),
-                message = pluralStringResource(
-                    R.plurals.quick_action_delete_old_confirm,
-                    pending_delete_old.thread_ids.size,
-                    pending_delete_old.thread_ids.size,
-                ),
-                confirm_label = stringResource(R.string.delete),
-                cancel_label = stringResource(R.string.cancel),
-                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
                 on_confirm = {
                     quick_delete_old_pending = null
                     mail_vm.trash(pending_delete_old.ids, pending_delete_old.thread_ids.size)
@@ -3629,17 +3516,9 @@ fun InboxScreen(
         }
 
         if (show_discard_drafts_dialog) {
-            org.astermail.android.design.components.AsterAlertDialog(
+            inbox_discard_drafts_dialog(
+                selection_count = selection_count,
                 on_dismiss = { show_discard_drafts_dialog = false },
-                title = pluralStringResource(
-                    R.plurals.discard_drafts_confirm_title,
-                    selection_count,
-                    selection_count,
-                ),
-                message = stringResource(R.string.discard_drafts_confirm_message),
-                confirm_label = stringResource(R.string.discard),
-                cancel_label = stringResource(R.string.cancel),
-                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
                 on_confirm = {
                     show_discard_drafts_dialog = false
                     if (select_mode && current_folder == "drafts") perform_selection_action("trash")
@@ -3658,13 +3537,9 @@ fun InboxScreen(
         )
 
         empty_folder_pending?.let { action ->
-            org.astermail.android.design.components.AsterAlertDialog(
+            inbox_empty_folder_dialog(
+                action = action,
                 on_dismiss = { empty_folder_pending = null },
-                title = stringResource(action.label),
-                message = stringResource(action.confirm_message),
-                confirm_label = stringResource(R.string.delete_all),
-                cancel_label = stringResource(R.string.cancel),
-                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
                 on_confirm = {
                     empty_folder_pending = null
                     when (action) {
