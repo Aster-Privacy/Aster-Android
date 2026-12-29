@@ -10935,7 +10935,21 @@ class MailRepository @Inject constructor(
     }
 
     private suspend fun encrypt_sent_envelope(json: String): Pair<String, String> {
-        return seal_sent_envelope_when_enabled(json) ?: encrypt_envelope(json)
+        return seal_sent_envelope_when_enabled(json) ?: encrypt_envelope(with_own_signature(json))
+    }
+
+    private suspend fun with_own_signature(json: String): String {
+        val identity_key = session_key_store.get_identity_key() ?: return json
+        val passphrase = session_key_store.get_passphrase() ?: return json
+        val chars = org.astermail.android.util.passphrase_chars(passphrase)
+        passphrase.fill(0)
+        return try {
+            withContext(Dispatchers.Default) {
+                org.astermail.android.crypto.SentCopySignature.signed(json, identity_key, chars)
+            }
+        } finally {
+            chars.fill(' ')
+        }
     }
 
     private suspend fun seal_sent_envelope_when_enabled(json: String): Pair<String, String>? {

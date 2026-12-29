@@ -41,6 +41,21 @@ object SentCopySeal {
     }
 }
 
+object SentCopySignature {
+
+    const val CONTEXT = "aster-sent-copy-v1\n"
+    const val FIELD = "own_signature"
+
+    fun signed(json: String, identity_key: String, passphrase: CharArray): String {
+        if (json.length < 3 || !json.endsWith("}")) return json
+        val carries_signature = runCatching { org.json.JSONObject(json).has(FIELD) }.getOrDefault(true)
+        if (carries_signature) return json
+        val signature = PgpSigner.sign_detached((CONTEXT + json).toByteArray(Charsets.UTF_8), identity_key, passphrase)
+            ?.signature ?: return json
+        return json.dropLast(1) + ",\"$FIELD\":" + org.json.JSONObject.quote(signature) + "}"
+    }
+}
+
 class AccountKeyCapabilities(
     private val fetch_format_writes: suspend () -> Boolean,
     private val now_ms: () -> Long = System::currentTimeMillis,
