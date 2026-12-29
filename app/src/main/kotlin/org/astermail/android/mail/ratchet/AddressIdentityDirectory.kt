@@ -527,6 +527,7 @@ open class AddressIdentityDirectory @Inject constructor(
         }
         if (!bound) return null
         val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return null
+        runCatching { identity_pins.record_identity_proof(email, bundle.kem_identity_key, served) }
         val pinned = read_pin_state(email) { identity_pins.owner_key_pin(pin_email) }?.takeIf { it.isNotBlank() }
         return when {
             pinned == null ->
@@ -715,7 +716,7 @@ open class AddressIdentityDirectory @Inject constructor(
             val owner_key = keys.account_public_key(username, sender_email) ?: return false
             val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return false
             if (!identity_pins.owner_key_authorizes_siblings(sender_email, served)) return false
-            PrekeyBindingVerifier.verify_text(
+            val bound = PrekeyBindingVerifier.verify_text(
                 signature,
                 owner_key,
                 AddressIdentity.owner_binding_text(
@@ -725,6 +726,8 @@ open class AddressIdentityDirectory @Inject constructor(
                     entry.pq_kem_public_key,
                 ),
             ) == PrekeyBindingResult.VERIFIED
+            if (bound) runCatching { identity_pins.record_identity_proof(sender_email, sender_identity_key, served) }
+            bound
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {

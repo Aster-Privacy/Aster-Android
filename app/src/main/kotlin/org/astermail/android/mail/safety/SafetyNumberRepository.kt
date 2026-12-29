@@ -30,7 +30,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.encryption.EncryptionApi
 import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.CryptoNative
+import org.astermail.android.crypto.ratchet.AddressIdentity
+import org.astermail.android.mail.ratchet.PrekeyBindingResult
 import org.astermail.android.mail.ratchet.PrekeyBindingVerifier
 import org.astermail.android.mail.ratchet.PublishedSigningKey
 import org.astermail.android.mail.ratchet.RatchetIdentityPinStore
@@ -44,6 +47,7 @@ class SafetyNumberRepository @Inject constructor(
     private val keys_api: KeysApi,
     private val encryption_api: EncryptionApi,
     private val session_key_store: SessionKeyStore,
+    private val ratchet_api: RatchetApi,
 ) : SafetyNumberSource {
 
     private val engine = SafetyNumberEngine(this)
@@ -119,6 +123,54 @@ class SafetyNumberRepository @Inject constructor(
 
     override fun fingerprint_of(armored_public_key: String): String? =
         PrekeyBindingVerifier.owner_fingerprint(armored_public_key)
+
+    override fun identity_confirmed(email: String, owner_fingerprint: String): Boolean =
+        pins.is_identity_confirmed(email, owner_fingerprint)
+
+    override suspend fun confirm_identity(email: String, owner_fingerprint: String) {
+        val lookup = recipient_lookup_address(email)
+        val username = recipient_lookup_username(lookup).takeIf { it.isNotBlank() } ?: return
+        val owner_key = keys_api.get_recipient_public_key(username, lookup).public_key
+        val served_owner = PrekeyBindingVerifier.owner_fingerprint(owner_key)
+            ?.let { SafetyNumberEngine.normalize_fingerprint(it) }
+        if (served_owner == null || served_owner != owner_fingerprint) return
+        confirm_address_entry(username, email, owner_key, served_owner)
+        if (pins.is_identity_confirmed(email, served_owner)) return
+        confirm_account_bundle(username, email, owner_key, served_owner)
+    }
+
+    private suspend fun confirm_address_entry(username: String, email: String, owner_key: String, owner: String) {
+        val entry = ratchet_api.fetch_address_prekey_bundle(username, email) ?: return
+        val signature = entry.owner_signature?.takeIf { it.isNotBlank() } ?: return
+        val signed = AddressIdentity.entry_forms(email).any { form ->
+            PrekeyBindingVerifier.verify_text(
+                signature,
+                owner_key,
+                AddressIdentity.owner_binding_text(
+                    form,
+                    entry.kem_identity_key,
+                    entry.signed_prekey,
+                    entry.pq_kem_public_key,
+                ),
+            ) == PrekeyBindingResult.VERIFIED
+        }
+        if (signed) pins.record_identity_proof(email, entry.kem_identity_key, owner)
+    }
+
+    private suspend fun confirm_account_bundle(username: String, email: String, owner_key: String, owner: String) {
+        val bundle = ratchet_api.fetch_prekey_bundle(username, email) ?: return
+        if (!PrekeyBindingVerifier.is_pgp_signature(bundle.signed_prekey_signature)) return
+        val verdict = PrekeyBindingVerifier.verify_binding(
+            signature_block = bundle.signed_prekey_signature,
+            recipient_public_key_armored = owner_key,
+            kem_identity_key_b64 = bundle.kem_identity_key,
+            signed_prekey_b64 = bundle.signed_prekey,
+            pq_identity_key_b64 = bundle.pq_kem_public_key,
+        )
+        if (verdict.result == PrekeyBindingResult.VERIFIED) {
+            pins.record_identity_proof(email, bundle.kem_identity_key, owner)
+        }
+    }
 
     override fun now(): Long = System.currentTimeMillis()
 

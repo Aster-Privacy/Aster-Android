@@ -585,6 +585,9 @@ class RatchetEncryptor @Inject constructor(
             OwnerKeyDecision.ACCEPT -> {
                 if (result == PrekeyBindingResult.VERIFIED) {
                     if (commit) runCatching { identity_pins.record_prekey_binding_verified(recipient_email) }
+                    served_owner?.let {
+                        runCatching { identity_pins.record_identity_proof(recipient_email, bundle.kem_identity_key, it) }
+                    }
                 } else if (BuildConfig.DEBUG) {
                     android.util.Log.w("AsterRatchet", "prekey bundle signature could not be checked: $result")
                 }

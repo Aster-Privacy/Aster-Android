@@ -40,6 +40,8 @@ import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.mail.safety.SafetyNumberRecord
+import org.astermail.android.mail.safety.SafetyNumberRepository
+import org.astermail.android.mail.safety.SafetyNumberState
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
@@ -295,6 +297,76 @@ class RatchetIdentityContactHistoryTest {
 
     private fun owner_fingerprint(): String =
         checkNotNull(PrekeyBindingVerifier.owner_fingerprint(owner_pair.armored_public_key))
+
+    private fun safety_numbers(): SafetyNumberRepository {
+        val keys_api = mockk<KeysApi>()
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse(username = "peer.side", public_key = owner_pair.armored_public_key, internal = true)
+        return SafetyNumberRepository(store, keys_api, mockk(relaxed = true), session_key_store, ratchet_api)
+    }
+
+    private suspend fun verified_contact_accepts(replacement: String): SafetyNumberRepository {
+        trust_owner()
+        store.pin_if_absent(first_conversation, peer_alias, alias_key(new_source()))
+        val record = SafetyNumberRecord("OWN", owner_fingerprint(), 1L)
+        assertTrue(store.save_safety_number_record(peer_alias, record))
+        val numbers = safety_numbers()
+        assertEquals(SafetyNumberState.VERIFIED, numbers.read_state(peer_alias))
+        store.flag_identity_change(first_conversation, peer_alias, replacement, 1L)
+        assertTrue(store.acknowledge_sender(peer_alias).isNotEmpty())
+        assertEquals(fp(replacement), store.pinned_fingerprint(first_conversation))
+        return numbers
+    }
+
+    private suspend fun confirm(numbers: SafetyNumberRepository): SafetyNumberState? {
+        numbers.confirm_identity(peer_alias, owner_fingerprint())
+        return numbers.read_state(peer_alias)
+    }
+
+    @Test
+    fun `a verified contact does not stay verified after accepting an unsigned replacement key`() = runTest {
+        val unsigned = address_entry(new_source(), peer_alias)
+
+        val numbers = verified_contact_accepts(unsigned.kem_identity_key)
+        serve_at(peer_alias, unsigned)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns unsigned
+
+        assertEquals(SafetyNumberState.CHANGED, numbers.read_state(peer_alias))
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a replacement key signed by the verified owner keeps the contact verified`() = runTest {
+        val signed = sibling_entry(new_source(), peer_alias)
+
+        val numbers = verified_contact_accepts(signed.kem_identity_key)
+        serve_at(peer_alias, signed)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+    }
+
+    @Test
+    fun `a signature over another key does not confirm the replacement`() = runTest {
+        val accepted = address_entry(new_source(), peer_alias)
+
+        val numbers = verified_contact_accepts(accepted.kem_identity_key)
+        serve_at(peer_alias, sibling_entry(new_source(), peer_alias))
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns accepted
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a replacement that cannot be checked is not shown as verified`() = runTest {
+        val accepted = sibling_entry(new_source(), peer_alias)
+
+        val numbers = verified_contact_accepts(accepted.kem_identity_key)
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+
+        runCatching { numbers.confirm_identity(peer_alias, owner_fingerprint()) }
+
+        assertEquals(SafetyNumberState.CHANGED, numbers.read_state(peer_alias))
+    }
 
     private fun send_encryptor(): RatchetEncryptor {
         val keys_api = mockk<KeysApi>(relaxed = true)

@@ -49,6 +49,7 @@ class SafetyNumberEngineTest {
         var published: SafetyNumberPublishedKey? = null
         val fingerprints = mutableMapOf<String, String>()
         var pin_calls = 0
+        var confirmed = true
 
         override fun contact_pin(email: String): SafetyNumberContactPin = pin
 
@@ -77,6 +78,8 @@ class SafetyNumberEngineTest {
         override fun cached_own_fingerprint(): String? = cached_own
         override suspend fun published_key(email: String): SafetyNumberPublishedKey? = published
         override fun fingerprint_of(armored_public_key: String): String? = fingerprints[armored_public_key]
+        override fun identity_confirmed(email: String, owner_fingerprint: String): Boolean = confirmed
+        override suspend fun confirm_identity(email: String, owner_fingerprint: String) = Unit
         override fun now(): Long = 1000L
     }
 

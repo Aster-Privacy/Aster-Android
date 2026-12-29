@@ -73,6 +73,8 @@ interface SafetyNumberSource {
     fun cached_own_fingerprint(): String?
     suspend fun published_key(email: String): SafetyNumberPublishedKey?
     fun fingerprint_of(armored_public_key: String): String?
+    fun identity_confirmed(email: String, owner_fingerprint: String): Boolean
+    suspend fun confirm_identity(email: String, owner_fingerprint: String)
     fun now(): Long
 }
 
@@ -94,7 +96,7 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
             val own = source.cached_own_fingerprint()?.let { normalize_fingerprint(it) }
                 ?: normalize_fingerprint(record.own_fingerprint)
                 ?: return null
-            state_of(record, own, pinned)
+            state_of(email, record, own, pinned)
         } catch (_: Throwable) {
             null
         }
@@ -121,10 +123,13 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
                 SafetyNumberRecordRead.Unreadable -> return@guarded null
                 is SafetyNumberRecordRead.Found -> read.record
             }
+            if (record != null && !source.identity_confirmed(email, contact)) {
+                guarded { source.confirm_identity(email, contact) }
+            }
             SafetyNumberView(
                 email = email,
                 groups = SafetyNumber.compute(own_bytes, contact_bytes),
-                state = state_of(record, own, contact),
+                state = state_of(email, record, own, contact),
                 own_fingerprint = own,
                 contact_fingerprint = contact,
                 unpinned_key = if (pinned == null) published.armored_public_key else null,
@@ -145,6 +150,10 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
         if (own == null || own != view.own_fingerprint) return@guarded false
+        if (!source.identity_confirmed(view.email, pinned)) {
+            source.confirm_identity(view.email, pinned)
+            if (!source.identity_confirmed(view.email, pinned)) return@guarded false
+        }
         source.write_record(
             view.email,
             SafetyNumberRecord(
@@ -160,11 +169,20 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         return guarded { source.delete_record(email) } ?: false
     }
 
-    private fun state_of(record: SafetyNumberRecord?, own: String, contact: String): SafetyNumberState {
+    private fun state_of(
+        email: String,
+        record: SafetyNumberRecord?,
+        own: String,
+        contact: String,
+    ): SafetyNumberState {
         if (record == null) return SafetyNumberState.UNVERIFIED
         val same = normalize_fingerprint(record.own_fingerprint) == own &&
             normalize_fingerprint(record.contact_fingerprint) == contact
-        return if (same) SafetyNumberState.VERIFIED else SafetyNumberState.CHANGED
+        return if (same && source.identity_confirmed(email, contact)) {
+            SafetyNumberState.VERIFIED
+        } else {
+            SafetyNumberState.CHANGED
+        }
     }
 
     private suspend fun <T> guarded(block: suspend () -> T?): T? = try {

@@ -557,6 +557,7 @@ class RatchetIdentityPinStore @Inject constructor(
             .putString(scoped(scope, pin_key(conversation_id)), current)
             .remove(scoped(scope, keys_key(conversation_id)))
         val replaced = listOf(previous).filterNot { it in siblings }
+        contact?.let { note_identity_move(editor, scope, it, listOf(previous), current) }
         retire_on_move(editor, scope, conversation_id, retired.filterNot { it in siblings }, current, replaced)
         synchronized(contact_guard) {
             if (!previous.isNullOrBlank() && previous != current && previous !in siblings) {
@@ -620,6 +621,9 @@ class RatchetIdentityPinStore @Inject constructor(
         val replaced = (listOfNotNull(previous) + superseded).filterNot { it in siblings }
         val editor = prefs.edit().putString(scoped(scope, pin_key(conversation_id)), current)
         if (previous != current) {
+            if (contact != null && (previous != null || moved)) {
+                note_identity_move(editor, scope, contact, listOfNotNull(previous) + superseded, current)
+            }
             editor.remove(scoped(scope, keys_key(conversation_id)))
             retire_on_move(editor, scope, conversation_id, retired, current, if (moved) replaced else listOf(previous))
         }
@@ -1661,6 +1665,72 @@ class RatchetIdentityPinStore @Inject constructor(
         return left.isNotEmpty() && left == strip(second)
     }
 
+    private fun moved_identities(scope: String, contact: PinContact): List<String> {
+        val stored = read_contact_strings(scope, moved_contact_prefix, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return stored.flatMap { it.second.split(separator) }.filter { it.isNotBlank() }.distinct()
+    }
+
+    private fun moved_identities_after(
+        moved: List<String>,
+        replaced: List<String?>,
+        current: String,
+    ): List<String> = (moved.filterNot { it in replaced || it == current } + current).takeLast(max_moved_identities)
+
+    private fun note_identity_move(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        contact: PinContact,
+        previous: List<String?>,
+        current: String,
+    ) {
+        val replaced = previous.filterNot { it.isNullOrBlank() || it == current }
+        if (replaced.isEmpty()) return
+        val moved = moved_identities_after(moved_identities(scope, contact), replaced, current)
+        write_contact_value(editor, scope, moved_contact_prefix, contact, moved.joinToString(separator))
+    }
+
+    private fun identity_proofs(scope: String, contact: PinContact): Map<String, String> {
+        val stored = read_contact_strings(scope, proof_contact_prefix, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return stored.flatMap { it.second.split(separator) }
+            .mapNotNull { entry ->
+                val at = entry.lastIndexOf(proof_separator)
+                if (at <= 0) null else entry.substring(0, at) to entry.substring(at + 1)
+            }
+            .toMap()
+    }
+
+    fun record_identity_proof(email: String, identity_key_b64: String, owner_fingerprint: String) {
+        val contact = contact_of(email) ?: return
+        val identity = fingerprint_of(identity_key_b64) ?: return
+        if (owner_fingerprint.isBlank()) return
+        val scope = refresh_scope()
+        synchronized(contact_guard) {
+            val proofs = LinkedHashMap(identity_proofs(scope, contact))
+            if (proofs[identity] == owner_fingerprint) return
+            proofs.remove(identity)
+            proofs[identity] = owner_fingerprint
+            val kept = proofs.entries.toList().takeLast(max_moved_identities)
+                .joinToString(separator) { "${it.key}$proof_separator${it.value}" }
+            val editor = prefs.edit()
+            write_contact_value(editor, scope, proof_contact_prefix, contact, kept)
+            editor.commit()
+            indexed_names = null
+        }
+    }
+
+    fun is_identity_confirmed(email: String, owner_fingerprint: String): Boolean {
+        val contact = contact_of(email) ?: return false
+        return runCatching {
+            val scope = refresh_scope()
+            val moved = moved_identities(scope, contact)
+            if (moved.isEmpty()) return@runCatching true
+            val proofs = identity_proofs(scope, contact)
+            moved.all { identity -> proofs[identity]?.let { same_fingerprint(it, owner_fingerprint) } == true }
+        }.getOrDefault(false)
+    }
+
     fun safety_number_record(recipient_email: String): SafetyNumberRecordRead {
         val contact = contact_of(recipient_email) ?: return SafetyNumberRecordRead.Unreadable
         val stored = read_contact_strings(refresh_scope(), safety_number_prefix, contact)
@@ -1809,6 +1879,7 @@ class RatchetIdentityPinStore @Inject constructor(
         val contact_updates = LinkedHashMap<String, Pair<PinContact, List<String>>>()
         val sibling_updates = HashMap<String, List<String>>()
         val replaced_updates = HashMap<String, List<String>>()
+        val moved_updates = HashMap<String, Pair<PinContact, List<String>>>()
         run {
             if (remaining.isEmpty()) {
                 editor.remove(scoped(scope, pending_key))
@@ -1857,6 +1928,15 @@ class RatchetIdentityPinStore @Inject constructor(
                         )
                         editor.putBoolean(scoped(scope, confirmed_key(change.conversation_id)), true)
                         if (contact != null) {
+                            val replaced_identities = listOfNotNull(change.previous_fingerprint, replaced)
+                                .filter { it.isNotBlank() && it != change.current_fingerprint }
+                            if (replaced_identities.isNotEmpty()) {
+                                moved_updates[contact.id] = contact to moved_identities_after(
+                                    moved_updates[contact.id]?.second ?: moved_identities(scope, contact),
+                                    replaced_identities,
+                                    change.current_fingerprint,
+                                )
+                            }
                             val updated_shared = RatchetIdentityPinRules.retire_fingerprints(
                                 known_retired + moved_away(scope, change.conversation_id, replaced).filterNot { it in siblings },
                                 change.current_fingerprint,
@@ -1887,6 +1967,9 @@ class RatchetIdentityPinStore @Inject constructor(
             prune_history(editor, scope, contact, retired)
             write_contact_value(editor, scope, confirmed_contact_prefix, contact, marker_value)
             write_contact_value(editor, scope, rotated_contact_prefix, contact, null)
+        }
+        moved_updates.values.forEach { (contact, moved) ->
+            write_contact_value(editor, scope, moved_contact_prefix, contact, moved.joinToString(separator))
         }
         val saved = editor.commit()
         indexed_names = null
@@ -2092,6 +2175,10 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val rotated_contact_prefix = "idrotated_"
         private const val sibling_contact_prefix = "idsibling_"
         private const val replaced_contact_prefix = "idreplaced_"
+        private const val moved_contact_prefix = "idmoved_"
+        private const val proof_contact_prefix = "idproof_"
+        private const val proof_separator = '='
+        private const val max_moved_identities = 32
         private const val owner_authorized_prefix = "ownerauth_"
         private const val max_sibling_identities = 32
         private const val hosted_contact_prefix = "hostedkey_"
@@ -2120,6 +2207,8 @@ class RatchetIdentityPinStore @Inject constructor(
             rotated_contact_prefix,
             sibling_contact_prefix,
             replaced_contact_prefix,
+            moved_contact_prefix,
+            proof_contact_prefix,
             owner_authorized_prefix,
             owner_prefix,
             history_prefix,
