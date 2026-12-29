@@ -617,6 +617,28 @@ class OfflineContactsRepositoryTest {
     }
 
     @Test
+    fun `online edit merges with a change from another device`() = runBlocking {
+        seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org", revision = 3))
+        val alice = repo.fetch_contacts().getOrThrow().single()
+        coEvery { contacts_api.get_contact("c_1") } returns
+            item("c_1", "Alice", "Smith", "alice@astermail.org", mapOf("notes" to "met at conference"), revision = 5)
+        val sent = mutableListOf<UpdateContactRequest>()
+        coEvery { contacts_api.update_contact("c_1", any()) } answers {
+            val request = secondArg<UpdateContactRequest>()
+            sent.add(request)
+            if (request.expected_revision != 5L) throw ApiError.Conflict("changed", REVISION_CONFLICT_CODE)
+            UpdateContactResponse(success = true, revision = 6)
+        }
+
+        repo.update_contact("c_1", alice.copy(name = "Alicia Smith")).getOrThrow()
+
+        assertEquals(listOf<Long?>(3L, 5L), sent.map { it.expected_revision })
+        val merged = JSONObject(decrypt_text(sent.last().encrypted_data, sent.last().data_nonce))
+        assertEquals("met at conference", merged.getString("notes"))
+        assertEquals("Alicia", merged.getString("first_name"))
+    }
+
+    @Test
     fun `online edit waits behind a pending op for the same contact`() = runBlocking {
         seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org"))
         online = false

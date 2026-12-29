@@ -671,8 +671,21 @@ class ContactsRepository @Inject constructor(
         val key = write_contacts_key()
         try {
             remember_row_format(id)
-            val request = build_update_request(id, contact, key)
-            val response = contacts_api.update_contact(id, request)
+            val base = if (account != null) dao?.get(account, id) else null
+            val request = build_update_request(id, contact, key).copy(expected_revision = base?.revision)
+            val response = try {
+                contacts_api.update_contact(id, request)
+            } catch (e: ApiError.Conflict) {
+                if (e.code != REVISION_CONFLICT_CODE || account == null || base == null) throw e
+                val payload = PendingContactPayload(
+                    contact_id = id,
+                    local = encrypt_contact_cipher(contact, key, id),
+                    base = base.to_cipher(),
+                    base_revision = base.revision,
+                )
+                replay_update(account, payload)
+                return
+            }
             drop_removed_photo(id, contact.raw_json, contact.avatar_url)
             if (account != null && dao != null) store_updated_row(account, id, request, response)
         } finally {
