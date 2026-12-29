@@ -246,6 +246,21 @@ class ContactsViewModel @Inject constructor(
         }
     }
 
+    private suspend fun saved_raw_json(ids: Set<String>): Map<String, String> =
+        runCatching { repository.cached_contacts_snapshot() }.getOrNull().orEmpty()
+            .filter { it.id in ids && it.raw_json.isNotBlank() }
+            .associate { it.id to it.raw_json }
+
+    private suspend fun adopt_saved_versions(ids: Set<String>) {
+        val saved = saved_raw_json(ids)
+        if (saved.isEmpty()) return
+        val current = _state.value
+        _state.value = current.copy(
+            contacts = current.contacts.map { contact -> saved[contact.id]?.let { contact.copy(raw_json = it) } ?: contact },
+            selected_contact = current.selected_contact?.let { contact -> saved[contact.id]?.let { contact.copy(raw_json = it) } ?: contact },
+        )
+    }
+
     fun save_contact(
         contact: Contact,
         existing_id: String? = null,
@@ -260,12 +275,13 @@ class ContactsViewModel @Inject constructor(
             } else {
                 repository.create_contact(contact).map { it.id.orEmpty() }
             }
+            val saved_raw = if (existing_id != null && result.isSuccess) saved_raw_json(setOf(existing_id)) else emptyMap()
             mutation_in_flight = false
             result.fold(
                 onSuccess = { saved_id ->
                     val current = _state.value
                     val next = if (saved_id.isNotBlank()) {
-                        val saved = contact.copy(id = saved_id)
+                        val saved = contact.copy(id = saved_id, raw_json = saved_raw[saved_id] ?: contact.raw_json)
                         val merged = current.contacts.filter { it.id != saved_id } + saved
                         with_contacts(current, merged + current.trashed_contacts).let { updated ->
                             if (updated.selected_contact?.id == saved_id) updated.copy(selected_contact = saved) else updated
@@ -1225,6 +1241,7 @@ class ContactsViewModel @Inject constructor(
                     }
                 }.awaitAll()
             }
+            adopt_saved_versions(change_ids - failed.toSet())
             mutation_in_flight = false
             val failed_ids = failed.toSet()
             if (failed_ids.isEmpty()) {

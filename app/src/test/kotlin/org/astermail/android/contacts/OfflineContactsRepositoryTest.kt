@@ -255,7 +255,7 @@ class OfflineContactsRepositoryTest {
         last_name: String,
         email: String,
         extra: Map<String, String> = emptyMap(),
-        revision: Long = 1,
+        revision: Long? = 1,
     ): ContactItem {
         val json = JSONObject()
             .put("first_name", first_name)
@@ -636,6 +636,80 @@ class OfflineContactsRepositoryTest {
         val merged = JSONObject(decrypt_text(sent.last().encrypted_data, sent.last().data_nonce))
         assertEquals("met at conference", merged.getString("notes"))
         assertEquals("Alicia", merged.getString("first_name"))
+    }
+
+    private fun serve_newer(revision: Long?, extra: Map<String, String>): MutableList<UpdateContactRequest> {
+        val newer = item("c_1", "Alice", "Smith", "alice@astermail.org", extra, revision)
+        serve(newer)
+        coEvery { contacts_api.get_contact("c_1") } returns newer
+        val sent = mutableListOf<UpdateContactRequest>()
+        coEvery { contacts_api.update_contact("c_1", any()) } answers {
+            val request = secondArg<UpdateContactRequest>()
+            if (request.expected_revision != null && request.expected_revision != revision) {
+                throw ApiError.Conflict("changed", REVISION_CONFLICT_CODE)
+            }
+            sent.add(request)
+            UpdateContactResponse(success = true, revision = (revision ?: 0L) + 1)
+        }
+        return sent
+    }
+
+    private fun sent_json(request: UpdateContactRequest): JSONObject =
+        JSONObject(decrypt_text(request.encrypted_data, request.data_nonce))
+
+    @Test
+    fun `online edit keeps a change cached after the contact was opened`() = runBlocking {
+        seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org", revision = 3))
+        val alice = repo.fetch_contacts().getOrThrow().single()
+        val sent = serve_newer(5, mapOf("notes" to "met at conference"))
+        repo.fetch_contacts().getOrThrow()
+
+        repo.update_contact("c_1", alice.copy(name = "Alicia Smith")).getOrThrow()
+
+        assertEquals("met at conference", sent_json(sent.last()).getString("notes"))
+        assertEquals("Alicia", sent_json(sent.last()).getString("first_name"))
+        assertEquals(5L, sent.last().expected_revision)
+    }
+
+    @Test
+    fun `offline edit keeps a change cached after the contact was opened`() = runBlocking {
+        seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org", revision = 3))
+        val alice = repo.fetch_contacts().getOrThrow().single()
+        val sent = serve_newer(5, mapOf("notes" to "met at conference"))
+        repo.fetch_contacts().getOrThrow()
+        online = false
+        repo.update_contact("c_1", alice.copy(name = "Alicia Smith")).getOrThrow()
+        online = true
+
+        drain_contacts()
+
+        assertEquals("met at conference", sent_json(sent.last()).getString("notes"))
+        assertEquals("Alicia", sent_json(sent.last()).getString("first_name"))
+    }
+
+    @Test
+    fun `online edit of a row without a revision reads the server copy first`() = runBlocking {
+        seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org", revision = null))
+        val alice = repo.fetch_contacts().getOrThrow().single()
+        val sent = serve_newer(null, mapOf("notes" to "met at conference"))
+
+        repo.update_contact("c_1", alice.copy(name = "Alicia Smith")).getOrThrow()
+
+        assertEquals("met at conference", sent_json(sent.last()).getString("notes"))
+        assertEquals("Alicia", sent_json(sent.last()).getString("first_name"))
+    }
+
+    @Test
+    fun `favorite on a stale list entry keeps the newer details`() = runBlocking {
+        seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org", revision = 3))
+        val alice = repo.fetch_contacts().getOrThrow().single()
+        val sent = serve_newer(5, mapOf("notes" to "met at conference"))
+        repo.fetch_contacts().getOrThrow()
+
+        repo.update_contact("c_1", alice.copy(is_favorite = true)).getOrThrow()
+
+        assertEquals("met at conference", sent_json(sent.last()).getString("notes"))
+        assertTrue(sent_json(sent.last()).getBoolean("is_favorite"))
     }
 
     @Test

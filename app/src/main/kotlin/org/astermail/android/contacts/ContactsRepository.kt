@@ -671,19 +671,18 @@ class ContactsRepository @Inject constructor(
         val key = write_contacts_key()
         try {
             remember_row_format(id)
-            val base = if (account != null) dao?.get(account, id) else null
-            val request = build_update_request(id, contact, key).copy(expected_revision = base?.revision)
+            val row = if (account != null) dao?.get(account, id) else null
+            val edit = edit_base(id, contact, row, key)
+            if (account != null && edit.cipher != null && (edit.from_opened || edit.revision == null)) {
+                merge_update(account, id, contact, edit, key)
+                return
+            }
+            val request = build_update_request(id, contact, key).copy(expected_revision = edit.revision)
             val response = try {
                 contacts_api.update_contact(id, request)
             } catch (e: ApiError.Conflict) {
-                if (e.code != REVISION_CONFLICT_CODE || account == null || base == null) throw e
-                val payload = PendingContactPayload(
-                    contact_id = id,
-                    local = encrypt_contact_cipher(contact, key, id),
-                    base = base.to_cipher(),
-                    base_revision = base.revision,
-                )
-                replay_update(account, payload)
+                if (e.code != REVISION_CONFLICT_CODE || account == null || edit.cipher == null) throw e
+                merge_update(account, id, contact, edit, key)
                 return
             }
             drop_removed_photo(id, contact.raw_json, contact.avatar_url)
@@ -691,6 +690,36 @@ class ContactsRepository @Inject constructor(
         } finally {
             key.fill(0)
         }
+    }
+
+    private class EditBase(val cipher: PendingContactCipher?, val revision: Long?, val from_opened: Boolean)
+
+    private fun edit_base(id: String, contact: Contact, row: ContactCacheEntity?, key: ByteArray): EditBase {
+        val cached = row?.to_cipher()
+        val opened = contact.raw_json.takeIf { it.isNotBlank() }
+        if (opened == null || cached != null && cipher_json(id, cached)?.let { contact_json_equivalent(it, opened) } == true) {
+            return EditBase(cached, row?.revision, false)
+        }
+        val (encrypted_data, data_nonce) = encrypt_raw_json(opened, key, id)
+        val cipher = PendingContactCipher(
+            encrypted_data = encrypted_data,
+            data_nonce = data_nonce,
+            integrity_hash = generate_integrity_hash(encrypted_data, data_nonce, CONTACT_DATA_VERSION, key),
+            data_version = CONTACT_DATA_VERSION,
+        )
+        return EditBase(cipher, row?.revision, true)
+    }
+
+    private suspend fun merge_update(account: String, id: String, contact: Contact, edit: EditBase, key: ByteArray) {
+        replay_update(
+            account,
+            PendingContactPayload(
+                contact_id = id,
+                local = encrypt_contact_cipher(contact, key, id),
+                base = edit.cipher,
+                base_revision = edit.revision,
+            ),
+        )
     }
 
     private suspend fun store_updated_row(account: String, id: String, request: UpdateContactRequest, response: UpdateContactResponse) {
@@ -718,9 +747,12 @@ class ContactsRepository @Inject constructor(
     private suspend fun queue_update_locked(account: String, id: String, contact: Contact, pending: PendingMailAction?) {
         val queue = pending_queue ?: throw IllegalStateException("no queue")
         val key = write_contacts_key()
-        val cipher = try {
+        val cipher: PendingContactCipher
+        val edit: EditBase
+        try {
             remember_row_format(id)
-            encrypt_contact_cipher(contact, key, id)
+            cipher = encrypt_contact_cipher(contact, key, id)
+            edit = edit_base(id, contact, cache_dao()?.get(account, id), key)
         } finally {
             key.fill(0)
         }
@@ -734,10 +766,9 @@ class ContactsRepository @Inject constructor(
             )
             return
         }
-        val base = cache_dao()?.get(account, id)
         val incoming = ContactOp(
             PendingActionKind.contact_update,
-            PendingContactPayload(contact_id = id, local = cipher, base = base?.to_cipher(), base_revision = base?.revision),
+            PendingContactPayload(contact_id = id, local = cipher, base = edit.cipher, base_revision = edit.revision),
         )
         apply_contact_op(queue, account, pending, incoming)
     }
