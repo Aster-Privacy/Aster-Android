@@ -75,7 +75,7 @@ interface SafetyNumberSource {
     suspend fun published_key(email: String): SafetyNumberPublishedKey?
     fun fingerprint_of(armored_public_key: String): String?
     fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus
-    suspend fun confirm_identity(email: String, owner_fingerprint: String)
+    suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus
     fun now(): Long
 }
 
@@ -103,6 +103,20 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         }
     }
 
+    suspend fun check_state(raw_email: String): SafetyNumberState? {
+        read_state(raw_email)?.let { return it }
+        val email = normalize_email(raw_email) ?: return null
+        return guarded {
+            val pin = source.contact_pin(email) as? SafetyNumberContactPin.Found ?: return@guarded null
+            val pinned = normalize_fingerprint(pin.fingerprint) ?: return@guarded null
+            if (source.confirm_identity(email, pinned) == IdentityProofStatus.UNSIGNED) {
+                SafetyNumberState.CHANGED
+            } else {
+                read_state(email)
+            }
+        }
+    }
+
     suspend fun load(raw_email: String): SafetyNumberView? {
         val email = normalize_email(raw_email) ?: return null
         return guarded {
@@ -124,10 +138,14 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
                 SafetyNumberRecordRead.Unreadable -> return@guarded null
                 is SafetyNumberRecordRead.Found -> read.record
             }
-            if (record != null && source.identity_status(email, contact) != IdentityProofStatus.CONFIRMED) {
+            val checked = if (record != null && source.identity_status(email, contact) != IdentityProofStatus.CONFIRMED) {
                 guarded { source.confirm_identity(email, contact) }
+            } else {
+                null
             }
-            val state = state_of(email, record, own, contact) ?: return@guarded null
+            val state = state_of(email, record, own, contact)
+                ?: SafetyNumberState.CHANGED.takeIf { checked == IdentityProofStatus.UNSIGNED }
+                ?: return@guarded null
             SafetyNumberView(
                 email = email,
                 groups = SafetyNumber.compute(own_bytes, contact_bytes),
@@ -152,9 +170,10 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
         if (own == null || own != view.own_fingerprint) return@guarded false
-        if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED) {
-            source.confirm_identity(view.email, pinned)
-            if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED) return@guarded false
+        if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED &&
+            source.confirm_identity(view.email, pinned) != IdentityProofStatus.CONFIRMED
+        ) {
+            return@guarded false
         }
         source.write_record(
             view.email,
@@ -181,10 +200,8 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         val same = normalize_fingerprint(record.own_fingerprint) == own &&
             normalize_fingerprint(record.contact_fingerprint) == contact
         if (!same) return SafetyNumberState.CHANGED
-        return when (source.identity_status(email, contact)) {
-            IdentityProofStatus.CONFIRMED -> SafetyNumberState.VERIFIED
-            IdentityProofStatus.UNSIGNED -> SafetyNumberState.CHANGED
-            IdentityProofStatus.UNKNOWN -> null
+        return SafetyNumberState.VERIFIED.takeIf {
+            source.identity_status(email, contact) == IdentityProofStatus.CONFIRMED
         }
     }
 

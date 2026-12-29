@@ -63,6 +63,8 @@ class SafetyNumberRepository @Inject constructor(
 
     suspend fun load(email: String): SafetyNumberView? = withContext(Dispatchers.IO) { engine.load(email) }
 
+    suspend fun check_state(email: String): SafetyNumberState? = withContext(Dispatchers.IO) { engine.check_state(email) }
+
     suspend fun mark_verified(view: SafetyNumberView): Boolean =
         withContext(Dispatchers.IO) { engine.mark_verified(view) }.also { if (it) bump() }
 
@@ -130,20 +132,27 @@ class SafetyNumberRepository @Inject constructor(
     override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus =
         pins.identity_status(email, owner_fingerprint)
 
-    override suspend fun confirm_identity(email: String, owner_fingerprint: String) {
+    override suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus {
         val lookup = recipient_lookup_address(email)
-        val username = recipient_lookup_username(lookup).takeIf { it.isNotBlank() } ?: return
+        val username = recipient_lookup_username(lookup).takeIf { it.isNotBlank() }
+            ?: return IdentityProofStatus.UNKNOWN
         val owner_key = keys_api.get_recipient_public_key(username, lookup).public_key
-        if (owner_key.isBlank()) return
+        if (owner_key.isBlank()) return IdentityProofStatus.UNKNOWN
         val served_owner = PrekeyBindingVerifier.owner_fingerprint(owner_key)
             ?.let { SafetyNumberEngine.normalize_fingerprint(it) }
-            ?: return
-        if (served_owner == owner_fingerprint) {
-            val address = confirm_address_entry(username, email, owner_key, served_owner)
-            val account = confirm_account_bundle(username, email, owner_key, served_owner)
-            if (address == PrekeyBindingResult.UNVERIFIABLE || account == PrekeyBindingResult.UNVERIFIABLE) return
+            ?: return IdentityProofStatus.UNKNOWN
+        if (served_owner != owner_fingerprint) return IdentityProofStatus.UNSIGNED
+        val address = confirm_address_entry(username, email, owner_key, served_owner)
+        val account = confirm_account_bundle(username, email, owner_key, served_owner)
+        val inconclusive = (address == null && account == null) ||
+            address == PrekeyBindingResult.UNVERIFIABLE ||
+            account == PrekeyBindingResult.UNVERIFIABLE
+        return when {
+            pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED ->
+                IdentityProofStatus.CONFIRMED
+            inconclusive -> IdentityProofStatus.UNKNOWN
+            else -> IdentityProofStatus.UNSIGNED
         }
-        pins.record_unsigned_identities(email, owner_fingerprint)
     }
 
     private suspend fun confirm_address_entry(
@@ -153,7 +162,8 @@ class SafetyNumberRepository @Inject constructor(
         owner: String,
     ): PrekeyBindingResult? {
         val entry = ratchet_api.fetch_address_prekey_bundle(username, email) ?: return null
-        val signature = entry.owner_signature?.takeIf { it.isNotBlank() } ?: return null
+        val signature = entry.owner_signature?.takeIf { it.isNotBlank() }
+            ?: return PrekeyBindingResult.UNSIGNED_LEGACY
         val results = AddressIdentity.entry_forms(email).map { form ->
             PrekeyBindingVerifier.verify_text(
                 signature,
@@ -178,7 +188,9 @@ class SafetyNumberRepository @Inject constructor(
         owner: String,
     ): PrekeyBindingResult? {
         val bundle = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
-        if (!PrekeyBindingVerifier.is_pgp_signature(bundle.signed_prekey_signature)) return null
+        if (!PrekeyBindingVerifier.is_pgp_signature(bundle.signed_prekey_signature)) {
+            return PrekeyBindingResult.UNSIGNED_LEGACY
+        }
         val verdict = PrekeyBindingVerifier.verify_binding(
             signature_block = bundle.signed_prekey_signature,
             recipient_public_key_armored = owner_key,

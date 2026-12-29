@@ -584,10 +584,10 @@ class RatchetIdentityPinStore @Inject constructor(
         synchronized(contact_guard) {
             val current = current_identities_locked(scope, contact, email)
             val proofs = identity_proofs(scope, contact)
-            when {
-                current.all { proofs[it] == owner_fingerprint } -> IdentityProofStatus.CONFIRMED
-                current.any { proofs[it] == unsigned_marker + owner_fingerprint } -> IdentityProofStatus.UNSIGNED
-                else -> IdentityProofStatus.UNKNOWN
+            if (current.all { proofs[it] == owner_fingerprint }) {
+                IdentityProofStatus.CONFIRMED
+            } else {
+                IdentityProofStatus.UNKNOWN
             }
         }
     }.getOrDefault(IdentityProofStatus.UNKNOWN)
@@ -599,19 +599,6 @@ class RatchetIdentityPinStore @Inject constructor(
         val scope = refresh_scope()
         synchronized(contact_guard) {
             save_identity_proofs(scope, contact, identity_proofs(scope, contact) + (identity to owner_fingerprint))
-        }
-    }
-
-    fun record_unsigned_identities(email: String, owner_fingerprint: String) {
-        val contact = contact_of(email) ?: return
-        if (owner_fingerprint.isBlank()) return
-        val scope = refresh_scope()
-        synchronized(contact_guard) {
-            val proofs = identity_proofs(scope, contact)
-            val unsigned = current_identities_locked(scope, contact, email)
-                .filter { proofs[it] != owner_fingerprint }
-                .associateWith { unsigned_marker + owner_fingerprint }
-            if (unsigned.isNotEmpty()) save_identity_proofs(scope, contact, proofs + unsigned)
         }
     }
 
@@ -2173,7 +2160,6 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val proof_contact_prefix = "idproof_"
         private const val own_addresses_key = "ownaddr_list"
         private const val proof_separator = '='
-        private const val unsigned_marker = "!"
         private const val max_identity_proofs = 32
         private const val binding_prefix = "binding_"
         private const val safety_number_prefix = "safetynum_"

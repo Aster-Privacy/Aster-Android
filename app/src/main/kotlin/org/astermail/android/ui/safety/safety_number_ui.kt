@@ -170,8 +170,7 @@ fun remember_safety_number_state(email: String?): SafetyNumberState? {
         state = if (target == null) {
             null
         } else {
-            withContext(Dispatchers.IO) { repository.read_state(target) }
-                ?: repository.load(target)?.state
+            repository.check_state(target)
         }
     }
     return state

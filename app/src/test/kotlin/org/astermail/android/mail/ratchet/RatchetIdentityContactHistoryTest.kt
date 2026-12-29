@@ -362,8 +362,7 @@ class RatchetIdentityContactHistoryTest {
     }
 
     private suspend fun confirm(numbers: SafetyNumberRepository): SafetyNumberState? {
-        runCatching { numbers.confirm_identity(peer_alias, owner_fingerprint()) }
-        return numbers.read_state(peer_alias)
+        return numbers.check_state(peer_alias)
     }
 
     private fun serve_unsigned(entry: PrekeyBundleResponse) {
@@ -422,6 +421,22 @@ class RatchetIdentityContactHistoryTest {
         val signed = sibling_entry(new_source(), peer_alias)
         accept_on_send(signed)
         serve_at(peer_alias, signed)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+    }
+
+    @Test
+    fun `an unsigned result is rechecked and not saved`() = runTest {
+        val replacement = new_source()
+        val unsigned = address_entry(replacement, peer_alias)
+        val numbers = verified_contact()
+        accept_on_send(unsigned)
+        serve_unsigned(unsigned)
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+        assertNull(numbers.read_state(peer_alias))
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+
+        serve_at(peer_alias, unsigned.copy(owner_signature = owner_signature_for(unsigned, peer_alias)))
 
         assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
     }
