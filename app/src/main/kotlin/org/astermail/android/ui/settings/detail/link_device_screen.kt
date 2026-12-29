@@ -170,11 +170,8 @@ fun LinkDeviceScreen(
                     label = stringResource(R.string.link_device_code_label),
                     placeholder = stringResource(R.string.link_device_code_placeholder),
                     enabled = !state.is_verifying,
-                    keyboard_options = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                        capitalization = KeyboardCapitalization.Characters,
-                        autoCorrectEnabled = false,
+                    keyboard_options = org.astermail.android.ui.auth.code_keyboard_options(
+                        KeyboardCapitalization.Characters,
                     ),
                     keyboard_actions = KeyboardActions(
                         onDone = {
@@ -218,10 +215,7 @@ fun LinkDeviceScreen(
                                 .padding(start = AsterSpacing.md),
                         ) {
                             Text(
-                                text = device?.machine_name
-                                    ?.take(MAX_MACHINE_NAME_CHARS)
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { "\u201C$it\u201D" }
+                                text = shown_device_name(device?.machine_name)
                                     ?: stringResource(R.string.link_device_unnamed),
                                 color = colors.text_primary,
                                 fontSize = 15.sp,
@@ -425,3 +419,11 @@ private fun link_device_type_res(device_type: String): Int = when (device_type.l
     "desktop" -> R.string.link_device_type_desktop
     else -> R.string.link_device_type_other
 }
+
+internal fun shown_device_name(machine_name: String?): String? =
+    machine_name
+        ?.replace(Regex("[\\p{Cc}\\p{Cf}]"), " ")
+        ?.trim()
+        ?.take(MAX_MACHINE_NAME_CHARS)
+        ?.takeIf { it.isNotBlank() }
+        ?.let { "\u201C$it\u201D" }

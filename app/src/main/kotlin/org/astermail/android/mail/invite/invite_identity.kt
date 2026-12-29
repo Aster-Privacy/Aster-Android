@@ -37,6 +37,7 @@ fun build_invite_identity(
     catch_all_domains: List<String>,
     catch_all_enabled: Boolean,
     routing_tokens: Map<String, String> = emptyMap(),
+    identities_incomplete: Boolean = false,
 ): invite_identity_context {
     val self_email = invite_self_email(my_email)
     val usable = addresses.filter { it.email.contains('@') && !it.email.startsWith('@') }
@@ -59,6 +60,7 @@ fun build_invite_identity(
     return invite_identity_context(
         self_email = self_email,
         self_name = my_display_name,
+        identities_incomplete = identities_incomplete,
         options = options,
         own = invite_own_addresses(usable.map { it.email }, catch_all_domains),
         catch_all_enabled = catch_all_enabled,

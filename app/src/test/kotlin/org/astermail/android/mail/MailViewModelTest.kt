@@ -6094,4 +6094,20 @@ class MailViewModelTest {
         assertEquals("account_b", current)
         coVerify(exactly = 0) { folder_cache_store.save(any(), any(), any(), any()) }
     }
+
+    @Test
+    fun `a verdict on mail from inside Aster sends no link details`() = runTest {
+        vm.mark_not_phishing("item_1", "friend@astermail.org", "<a href=\"https://example.test\">x</a>", false)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repository.send_phishing_verdict(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a verdict on outside mail is sent`() = runTest {
+        vm.mark_not_phishing("item_1", "friend@example.test", "<a href=\"https://example.test\">x</a>", true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.send_phishing_verdict("not_phishing", any(), "friend@example.test") }
+    }
 }

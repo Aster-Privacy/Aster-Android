@@ -6172,6 +6172,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 labels_api.delete_label(label_id, request)
                 org.astermail.android.folders.folder_lock_store.lock(label_id)
+                if (purge_contents) org.astermail.android.folders.folder_lock_store.contents_purged_listener?.invoke()
                 _state.value = _state.value.copy(
                     labels = _state.value.labels.filter { it.id != label_id },
                     action_result = context.getString(R.string.item_deleted),

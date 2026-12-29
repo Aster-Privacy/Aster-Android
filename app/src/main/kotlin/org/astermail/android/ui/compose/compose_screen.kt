@@ -233,8 +233,19 @@ data class AttachmentItem(
     val mime_type: String,
 )
 
-private fun can_strip_image(context: android.content.Context, uri: Uri): Boolean {
-    val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+private fun attachment_bytes(
+    context: android.content.Context,
+    uri: Uri,
+    open_draft: (String?, ByteArray) -> ByteArray,
+): ByteArray? = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+    ?.let { if (uri.scheme == "file") open_draft(uri.path, it) else it }
+
+private fun can_strip_image(
+    context: android.content.Context,
+    uri: Uri,
+    open_draft: (String?, ByteArray) -> ByteArray,
+): Boolean {
+    val bytes = runCatching { attachment_bytes(context, uri, open_draft) }.getOrNull()
     return bytes == null || strip_metadata(bytes).status == strip_status.stripped
 }
 
@@ -249,12 +260,13 @@ private suspend fun draft_attachment_payloads(
     context: android.content.Context,
     items: List<AttachmentItem>,
     cache: DraftAttachmentCache,
+    open_draft: (String?, ByteArray) -> ByteArray,
 ): org.astermail.android.mail.DraftAttachmentLoad = withContext(Dispatchers.IO) {
     synchronized(cache) {
         if (cache.items == items) return@withContext org.astermail.android.mail.DraftAttachmentLoad(cache.payloads)
     }
     val loaded = load_draft_attachments(items) { item ->
-        context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
+        attachment_bytes(context, item.uri, open_draft)
     }
     if (loaded.problem == null) {
         synchronized(cache) {
@@ -1817,6 +1829,12 @@ private fun compose_screen_content(
         mode,
         alias_options.count { !is_sending_disabled_sender(it, sending_disabled_keys) },
         sender_chosen,
+        thread_compose && received_address_unmatched(
+            target_thread_message(reply_to, thread_snapshot_from(thread_state)),
+            alias_options,
+            user_email,
+            routing_tokens,
+        ),
     )
     val show_sender_mismatch = !mismatch_acknowledged && sender_uncertain
 
@@ -1879,7 +1897,7 @@ private fun compose_screen_content(
                 thread_token = draft_save_thread_token,
                 session_id = draft_session_id,
                 attachments_loader = {
-                    draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
+                    draft_attachment_payloads(context, save_attachments, draft_attachment_cache, mail_vm::open_draft_file)
                 },
                 send_owner = compose_owner,
                 send_options = save_send_options,
@@ -1964,7 +1982,7 @@ private fun compose_screen_content(
             if (is_empty_new_draft()) return@launch
             draft_status = draft_save_status.saving
             val save_attachments = attachments
-            val loaded_attachments = draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
+            val loaded_attachments = draft_attachment_payloads(context, save_attachments, draft_attachment_cache, mail_vm::open_draft_file)
             var attachment_problem = loaded_attachments.problem
             if (!autosave_allowed()) return@launch
             val draft_body_html = draft_body_for_save_off_main()
@@ -2195,7 +2213,7 @@ private fun compose_screen_content(
         val unchecked = (attachments + inline_images)
             .filter { it.mime_type.startsWith("image/") && it.uri !in checked_images }
         val uncleanable = withContext(Dispatchers.IO) {
-            unchecked.filterNot { image -> can_strip_image(context, image.uri) }
+            unchecked.filterNot { image -> can_strip_image(context, image.uri, mail_vm::open_draft_file) }
         }
         checked_images.addAll(unchecked.map { it.uri })
         if (uncleanable.isNotEmpty()) {
@@ -2290,7 +2308,7 @@ private fun compose_screen_content(
             val encoded = mutableMapOf<Int, String>()
             inline_images.forEachIndexed { idx, img ->
                 val raw_bytes = try {
-                    context.contentResolver.openInputStream(img.uri)?.use { it.readBytes() }
+                    attachment_bytes(context, img.uri, mail_vm::open_draft_file)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
@@ -2328,7 +2346,7 @@ private fun compose_screen_content(
         val attachment_payloads = withContext(Dispatchers.IO) {
             attachments.map { att ->
                 val raw_bytes = try {
-                    context.contentResolver.openInputStream(att.uri)?.use { it.readBytes() }
+                    attachment_bytes(context, att.uri, mail_vm::open_draft_file)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (t: Throwable) {

@@ -65,6 +65,7 @@ data class thread_snapshot_message(
     val own_sealed: Boolean = false,
     val sealed_sent_at: String? = null,
     val signed_sender_name: String? = null,
+    val expires_at: String? = null,
 )
 
 fun thread_snapshot_of(message: ThreadMessageDecrypted): thread_snapshot_message = thread_snapshot_message(

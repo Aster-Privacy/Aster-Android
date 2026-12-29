@@ -369,6 +369,10 @@ class RatchetPlaintextCache @Inject constructor(
     suspend fun remove(message_ids: Collection<String>) {
         if (message_ids.isEmpty()) return
         val gone = message_ids.toSet()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { remove_stored(gone) }
+    }
+
+    private suspend fun remove_stored(gone: Set<String>) {
         mutex.withLock {
             synchronized(flag_lock) {
                 val editor = prefs.edit()

@@ -947,6 +947,10 @@ class MailRepository @Inject constructor(
         org.astermail.android.di.database_open_gate.await("message bodies", message_body_dao_provider)
 
     suspend fun cached_message_body(id: String): Pair<String, String?>? = withContext(Dispatchers.IO) {
+        if (is_locally_expired(id)) {
+            drop_cached_copies(listOf(id))
+            return@withContext null
+        }
         val row = runCatching { message_body_dao().get(id) }.getOrNull() ?: return@withContext null
         if (row.body_text.isBlank() && row.body_html.isNullOrBlank()) return@withContext null
         if (is_cached_pgp_placeholder(row.body_text, row.body_html)) null else row.body_text to row.body_html
@@ -961,7 +965,7 @@ class MailRepository @Inject constructor(
     suspend fun cached_message_bodies(ids: List<String>): Map<String, Pair<String, String?>> =
         withContext(Dispatchers.IO) {
             if (ids.isEmpty()) return@withContext emptyMap()
-            val rows = runCatching { message_body_dao().get_many(ids) }.getOrNull().orEmpty()
+            val rows = runCatching { message_body_dao().get_many(ids.filterNot { is_locally_expired(it) }) }.getOrNull().orEmpty()
             rows.filterNot { it.body_text.isBlank() && it.body_html.isNullOrBlank() }
                 .filterNot { is_cached_pgp_placeholder(it.body_text, it.body_html) }
                 .associate { it.id to (it.body_text to it.body_html) }
@@ -977,6 +981,11 @@ class MailRepository @Inject constructor(
             val parsed = runCatching {
                 thread_snapshot_json.decodeFromString<List<thread_snapshot_message>>(row.payload)
             }.getOrNull() ?: return@withContext null
+            val expired = parsed.filter { is_locally_expired(it.id, it.expires_at) }
+            if (expired.isNotEmpty()) {
+                drop_cached_copies(expired.map { it.id })
+                return@withContext null
+            }
             parsed.map { thread_message_of(it) }
                 .takeIf { messages ->
                     messages.isNotEmpty() &&
@@ -1082,7 +1091,7 @@ class MailRepository @Inject constructor(
     ) {
         if (messages.isEmpty() || messages.any { it.is_undecryptable || it.is_body_pending || it.is_pgp_placeholder }) return
         val payload = runCatching {
-            thread_snapshot_json.encodeToString(messages.map { thread_snapshot_of(it) })
+            thread_snapshot_json.encodeToString(messages.map { thread_snapshot_of(it).copy(expires_at = expiry_of(it.id)) })
         }.getOrNull() ?: return
         val cached_at = System.currentTimeMillis()
         runCatching {
@@ -1105,7 +1114,7 @@ class MailRepository @Inject constructor(
         runCatching { thread_snapshot_dao().clear_all() }
     }
 
-    private suspend fun forget_deleted_messages(ids: List<String>) {
+    private suspend fun drop_cached_copies(ids: List<String>) {
         thread_snapshot_id_cache.clear()
         offline_prefetch_settled.clear()
         runCatching { thread_snapshot_dao().clear_all() }
@@ -1116,7 +1125,27 @@ class MailRepository @Inject constructor(
         ids.chunked(PERMANENT_DELETE_BULK_LIMIT).forEach { chunk ->
             runCatching { message_body_dao().delete_by_ids(chunk) }
         }
+    }
+
+    private suspend fun forget_deleted_messages(ids: List<String>) {
+        drop_cached_copies(ids)
+        if (ids.isEmpty()) return
         runCatching { ratchet_plaintext_cache.remove(ids) }
+        val account = session_key_store.get_user_id() ?: return
+        app_scope.launch { runCatching { forget_server_copies(account, ids) } }
+    }
+
+    private val server_forget_mutex = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun forget_server_copies(account: String, ids: List<String>) {
+        server_forget_mutex.withLock {
+            val prefs = runCatching { context.getSharedPreferences("aster_escrow_forget", Context.MODE_PRIVATE) }.getOrNull()
+            val stored = runCatching { prefs?.getStringSet(account, null)?.toList() }.getOrNull().orEmpty()
+            val pending = (ids + stored).distinct()
+            runCatching { prefs?.edit()?.putStringSet(account, pending.toSet())?.apply() }
+            val done = ratchet_decryptor.forget_server_copies(pending) { session_key_store.get_user_id() == account }
+            if (done) runCatching { prefs?.edit()?.remove(account)?.apply() }
+        }
     }
 
     suspend fun store_body_index(messages: List<ThreadMessageDecrypted>, processed_ids: Collection<String> = emptyList()) {
@@ -1930,6 +1959,14 @@ class MailRepository @Inject constructor(
             decode = { runCatching { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }.getOrNull() },
         )
         OutboxFileCipher { key_store.key() }
+    }
+
+    internal fun seal_draft_file(name: String, plaintext: ByteArray): ByteArray =
+        outbox_file_cipher.seal(name, plaintext)
+
+    fun open_draft_file(path: String?, stored: ByteArray): ByteArray {
+        if (!is_draft_attachment_path(context.cacheDir, path)) return stored
+        return outbox_file_cipher.open(java.io.File(path!!).name, stored)
     }
 
     private fun stage_outbox_attachments(
@@ -5459,7 +5496,7 @@ class MailRepository @Inject constructor(
     private suspend fun empty_trash_now(): Result<Int> = runCatching {
         val emptied = collect_scope_ids("trash").getOrNull()?.ids.orEmpty()
         val deleted = mail_api.empty_trash().deleted_count
-        forget_deleted_messages(emptied)
+        if (deleted >= emptied.size) forget_deleted_messages(emptied) else drop_cached_copies(emptied)
         deleted
     }
 
@@ -5469,7 +5506,7 @@ class MailRepository @Inject constructor(
     private suspend fun empty_spam_now(): Result<Int> = runCatching {
         val emptied = collect_scope_ids("spam").getOrNull()?.ids.orEmpty()
         val deleted = mail_api.empty_spam().deleted_count
-        forget_deleted_messages(emptied)
+        if (deleted >= emptied.size) forget_deleted_messages(emptied) else drop_cached_copies(emptied)
         deleted
     }
 
@@ -5487,7 +5524,7 @@ class MailRepository @Inject constructor(
                 )
             }
             deleted += response.deleted_count
-            forget_deleted_messages(chunk)
+            if (response.deleted_count >= chunk.size) forget_deleted_messages(chunk) else drop_cached_copies(chunk)
         }
         deleted
     }
@@ -5659,11 +5696,31 @@ class MailRepository @Inject constructor(
         return replace_refilled_items(listOf(item), mapOf(item.id to decrypted)).first()
     }
 
+    private val message_expiries = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun note_message_expiries(items: List<MailItem>) {
+        val expiring = items.mapNotNull { item -> item.expires_at?.takeIf { it.isNotBlank() }?.let { item.id to it } }
+        if (expiring.isEmpty()) return
+        expiring.forEach { (id, expires_at) -> message_expiries[id] = expires_at }
+        runCatching {
+            expiry_prefs()?.edit()?.also { editor -> expiring.forEach { editor.putString(it.first, it.second) } }?.apply()
+        }
+    }
+
+    private fun expiry_prefs() = context.getSharedPreferences("aster_message_expiries", Context.MODE_PRIVATE)
+
+    private fun expiry_of(id: String): String? =
+        message_expiries[id] ?: runCatching { expiry_prefs()?.getString(id, null) }.getOrNull()
+
+    private fun is_locally_expired(id: String, saved: String? = null): Boolean =
+        is_expired_mail(saved ?: expiry_of(id), System.currentTimeMillis())
+
     private suspend fun decrypt_items_batch(
         source: List<MailItem>,
         backfill_budget_ms: Long = 0L,
         body_rows: java.util.concurrent.ConcurrentHashMap<String, MessageBodyIndexEntity>? = null,
     ): DecryptBatch {
+        note_message_expiries(source)
         val snapshot = DecryptBatchSnapshot(legacy_retired = session_key_store.mail_legacy_retired())
         return withContext(Dispatchers.IO + decrypt_batch_snapshot.asContextElement(snapshot)) {
             val items = if (backfill_budget_ms > 0L) {
@@ -8584,6 +8641,8 @@ class MailRepository @Inject constructor(
         }
         val found = if (outside.isEmpty()) {
             emptyMap()
+        } else if (!auto_discover_keys_enabled()) {
+            outside.associateWith { org.astermail.android.crypto.RecipientLockStatus.UNKNOWN }
         } else {
             RecipientEncryptionRules.lookup_lock_statuses(
                 outside_recipients = outside,

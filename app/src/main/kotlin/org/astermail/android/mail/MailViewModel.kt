@@ -1052,10 +1052,16 @@ class MailViewModel @Inject constructor(
     }
 
     private fun watch_folder_locks() {
+        org.astermail.android.folders.folder_lock_store.contents_purged_listener = {
+            viewModelScope.launch { runCatching { repository.clear_cached_message_bodies() } }
+        }
         viewModelScope.launch {
+            var locked_before = org.astermail.android.folders.folder_lock_store.locked_folder_tokens()
             org.astermail.android.folders.folder_lock_store.revision.drop(1).collect {
                 hide_locked_folder_content()
-                runCatching { repository.clear_cached_message_bodies() }
+                val locked_now = org.astermail.android.folders.folder_lock_store.locked_folder_tokens()
+                if (!locked_before.containsAll(locked_now)) runCatching { repository.clear_cached_message_bodies() }
+                locked_before = locked_now
             }
         }
     }
@@ -3033,6 +3039,16 @@ class MailViewModel @Inject constructor(
                             it.bcc.map { a -> a.second }.filter { a -> a.isNotBlank() },
                         )
                     }
+                    val draft_files = runCatching {
+                        materialize_draft_attachments(
+                            draft_attachments_dir(context.cacheDir, item.id),
+                            envelope?.draft_attachments.orEmpty(),
+                            repository::seal_draft_file,
+                        )
+                    }.getOrElse {
+                        _thread_state.value = ThreadUiState(error = context.getString(R.string.something_went_wrong))
+                        return@launch
+                    }
                     val msg = ThreadMessageDecrypted(
                         id = item.id,
                         sender_name = envelope?.from_name ?: item.sender_name,
@@ -3053,12 +3069,7 @@ class MailViewModel @Inject constructor(
                         cc_addresses = addresses?.second ?: emptyList(),
                         bcc_addresses = addresses?.third ?: emptyList(),
                         send_options = envelope?.send_options ?: DraftSendOptions(),
-                        draft_attachments = runCatching {
-                            materialize_draft_attachments(
-                                draft_attachments_dir(context.cacheDir, item.id),
-                                envelope?.draft_attachments.orEmpty(),
-                            )
-                        }.getOrDefault(emptyList()),
+                        draft_attachments = draft_files,
                     )
                     val source_link = repository.fetch_draft_source_link(draft_id)
                     val source = source_link?.let { (source_id, _) ->
@@ -8021,6 +8032,8 @@ class MailViewModel @Inject constructor(
         outside_recipients: List<String>,
     ): Map<String, org.astermail.android.crypto.RecipientLockStatus> =
         repository.recipient_lock_statuses(outside_recipients)
+
+    fun open_draft_file(path: String?, stored: ByteArray): ByteArray = repository.open_draft_file(path, stored)
 
     fun prefetch_external_key_trust(recipients: List<String>) =
         repository.prefetch_external_key_trust(recipients)

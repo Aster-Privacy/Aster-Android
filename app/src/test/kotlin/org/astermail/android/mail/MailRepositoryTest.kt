@@ -210,7 +210,7 @@ class MailRepositoryTest {
             system_folder_bootstrap = system_folder_bootstrap,
             pending_send_dao_provider = dagger.Lazy { pending_send_dao },
             message_body_dao_provider = dagger.Lazy { mockk(relaxed = true) },
-            thread_snapshot_dao_provider = dagger.Lazy { mockk(relaxed = true) },
+            thread_snapshot_dao_provider = dagger.Lazy { thread_dao },
             context = context,
             auth_repository = dagger.Lazy { mockk(relaxed = true) },
             encryption_api_provider = dagger.Lazy { encryption_api },
@@ -219,10 +219,13 @@ class MailRepositoryTest {
         repo.outbox_file_cipher_override = OutboxFileCipher { outbox_row_key.copyOf() }
     }
 
+    private val thread_dao: org.astermail.android.storage.search.ThreadSnapshotDao = mockk(relaxed = true)
+
     private val outbox_row_key = ByteArray(32) { 11 }
 
     private val encryption_api: org.astermail.android.api.encryption.EncryptionApi = mockk {
-        coEvery { get_encryption_settings() } returns org.astermail.android.api.encryption.EncryptionSettings()
+        coEvery { get_encryption_settings() } returns
+            org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = true)
     }
 
     private fun first_seen_sender_pins(): org.astermail.android.mail.ratchet.RatchetIdentityPinStore {
@@ -8165,5 +8168,55 @@ class MailRepositoryTest {
         assert_sealed_reaction_sent_once {
             org.astermail.android.api.send.ReactResponse(success = false, message = "not accepted")
         }
+    }
+
+    private fun saved_thread(expires_at: String) {
+        val message = thread_snapshot_message(
+            id = "item_1",
+            sender_name = "Sender",
+            sender_email = "sender@example.test",
+            to_label = "me",
+            timestamp = "",
+            body_text = "hello",
+            raw_item = org.astermail.android.api.mail.ThreadMessageItem(id = "item_1"),
+            expires_at = expires_at,
+        )
+        val payload = kotlinx.serialization.json.Json.encodeToString(
+            kotlinx.serialization.builtins.ListSerializer(thread_snapshot_message.serializer()),
+            listOf(message),
+        )
+        coEvery { thread_dao.get("thread_1") } returns
+            org.astermail.android.storage.search.ThreadSnapshotEntity("thread_1", payload, 1L)
+    }
+
+    @Test
+    fun `a saved conversation with an expired message is not shown`() = runTest {
+        saved_thread("2000-01-01T00:00:00Z")
+
+        assertNull(repo.cached_thread_messages("thread_1"))
+    }
+
+    @Test
+    fun `a saved conversation that has not expired is shown`() = runTest {
+        saved_thread("2999-01-01T00:00:00Z")
+
+        assertEquals(1, repo.cached_thread_messages("thread_1")?.size)
+    }
+
+    @Test
+    fun `deleting a message for good also removes its server copy`() = runTest {
+        repo.delete_permanent("item_1")
+
+        coVerify(timeout = 5_000) { ratchet_decryptor.forget_server_copies(listOf("item_1"), any()) }
+    }
+
+    @Test
+    fun `no key lookup happens while typing when discovery is off`() = runTest {
+        coEvery { encryption_api.get_encryption_settings() } returns
+            org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = false)
+
+        repo.recipient_lock_statuses(listOf("friend@outside.example"))
+
+        coVerify(exactly = 0) { keys_api.discover_external_keys_batch(any()) }
     }
 }

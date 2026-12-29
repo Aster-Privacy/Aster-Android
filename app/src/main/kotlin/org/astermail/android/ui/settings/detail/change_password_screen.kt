@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -119,6 +120,7 @@ fun ChangePasswordScreen(
                 enabled = !state.is_submitting,
                 singleLine = true,
                 keyboard_options = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
                     capitalization = KeyboardCapitalization.Characters,
                     autoCorrectEnabled = false,
                 ),

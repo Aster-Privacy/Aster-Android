@@ -92,6 +92,7 @@ data class invite_identity_context(
     val own: invite_own_addresses,
     val catch_all_enabled: Boolean,
     val routing_tokens: Map<String, String> = emptyMap(),
+    val identities_incomplete: Boolean = false,
 )
 
 data class invite_card_state(
@@ -128,6 +129,7 @@ fun invite_card_state.reply_identity_for(context: invite_identity_context): invi
         routed_address = routing_token?.let { context.routing_tokens[it.trim()] },
         recipients = recipients,
         chosen = chosen_sender,
+        identities_incomplete = context.identities_incomplete,
     )
 }
 

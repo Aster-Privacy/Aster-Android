@@ -898,4 +898,18 @@ class MessageEscrowTest {
         assertTrue(result.durable)
         assertEquals(2, uploaded.size)
     }
+
+    @Test
+    fun `forgetting a message deletes each of its stored copies and no others`() = runTest {
+        val api = io.mockk.mockk<org.astermail.android.api.ratchet.RatchetApi>(relaxed = true)
+        val row = { key: String -> org.astermail.android.api.ratchet.PlaintextEscrowEntry(key, "c", "n") }
+        io.mockk.coEvery { api.list_plaintext_escrows(null) } returns
+            org.astermail.android.api.ratchet.PlaintextEscrowPage(listOf(row("aa:dh:1"), row("b:dh:2")), "next")
+        io.mockk.coEvery { api.list_plaintext_escrows("next") } returns
+            org.astermail.android.api.ratchet.PlaintextEscrowPage(listOf(row("v3:aa:dh:1")), null)
+
+        MessageEscrow(io.mockk.mockk(relaxed = true), api).forget(listOf("aa"))
+
+        io.mockk.coVerify(exactly = 1) { api.delete_plaintext_escrows(listOf("aa:dh:1", "v3:aa:dh:1")) }
+    }
 }
