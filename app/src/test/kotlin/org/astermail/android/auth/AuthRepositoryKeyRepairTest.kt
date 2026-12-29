@@ -26,6 +26,10 @@ import android.app.Application
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.mockk.coEvery
 import io.mockk.coVerify
+import org.astermail.android.api.recovery.FetchInactiveKeySetResponse
+import org.astermail.android.api.recovery.InactiveKeySetInfo
+import org.astermail.android.api.recovery.ListInactiveKeySetsResponse
+import org.astermail.android.api.recovery.RecoveryApi
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -175,6 +179,7 @@ class AuthRepositoryKeyRepairTest {
             return when (request.method) {
                 "GET" -> {
                     vault_gets.incrementAndGet()
+                    if (vault_puts.get() > 0) after_write?.let { return it() }
                     json_reply(
                         200,
                         JSONObject()
@@ -201,6 +206,71 @@ class AuthRepositoryKeyRepairTest {
         }
     }
 
+    @Volatile private var after_write: (() -> MockResponse)? = null
+
+    private fun restore_old_key_set(): Pair<Int, RecoveryApi> = runBlocking {
+        val old_passphrase = "older test passphrase"
+        val old_key = PgpKeyGenerator.generate("Old", "old@example.com", old_passphrase.toCharArray()).armored_private_key
+        val old_codec = SessionVaultCodec(store) { old_passphrase.toByteArray(Charsets.UTF_8) }
+        val old = checkNotNull(
+            old_codec.encrypt_at(
+                JSONObject().put("identity_key", old_key).put("data_kek", java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 3 })),
+                VaultKdf.DEFAULT_ITERATIONS,
+            ),
+        )
+        seed_vault(JSONObject().put("identity_key", generated_key("Current")))
+        store.put_encrypted_vault(vault_encrypted, vault_nonce)
+        val recovery_api: RecoveryApi = mockk(relaxed = true)
+        coEvery { recovery_api.list_inactive_key_sets() } returns
+            ListInactiveKeySetsResponse(inactive_key_sets = listOf(InactiveKeySetInfo(id = "set-1")))
+        coEvery { recovery_api.fetch_inactive_key_set(any()) } returns FetchInactiveKeySetResponse(
+            encrypted_vault = old.encrypted_vault,
+            vault_nonce = old.vault_nonce,
+            vault_kdf_iterations = VaultKdf.DEFAULT_ITERATIONS,
+        )
+        val restored = build_repository(recovery_api).restore_inactive_key_sets(old_passphrase)
+        restored to recovery_api
+    }
+
+    @Test
+    fun a_restored_key_set_is_marked_used_once_the_server_holds_the_keys() {
+        val (restored, recovery_api) = restore_old_key_set()
+
+        assertEquals(1, restored)
+        coVerify(exactly = 1) { recovery_api.consume_inactive_key_set(any()) }
+    }
+
+    @Test
+    fun a_restored_key_set_stays_unused_when_the_server_lacks_the_keys() {
+        after_write = {
+            val sealed = checkNotNull(codec().encrypt_at(JSONObject().put("identity_key", "other"), VaultKdf.DEFAULT_ITERATIONS))
+            json_reply(
+                200,
+                JSONObject()
+                    .put("encrypted_vault", sealed.encrypted_vault)
+                    .put("vault_nonce", sealed.vault_nonce)
+                    .put("vault_sha256", "sha-other"),
+            )
+        }
+
+        val (restored, recovery_api) = restore_old_key_set()
+
+        assertEquals(0, restored)
+        assertEquals(1, vault_puts.get())
+        coVerify(exactly = 0) { recovery_api.consume_inactive_key_set(any()) }
+    }
+
+    @Test
+    fun a_restored_key_set_stays_unused_when_the_vault_cannot_be_read_back() {
+        after_write = { MockResponse().setResponseCode(500).setBody("{}") }
+
+        val (restored, recovery_api) = restore_old_key_set()
+
+        assertEquals(0, restored)
+        assertEquals(1, vault_puts.get())
+        coVerify(exactly = 0) { recovery_api.consume_inactive_key_set(any()) }
+    }
+
     private fun json_reply(code: Int, body: JSONObject): MockResponse =
         MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body.toString())
 
@@ -215,7 +285,7 @@ class AuthRepositoryKeyRepairTest {
     private fun server_vault(): JSONObject =
         checkNotNull(codec().decrypt_at(vault_encrypted, vault_nonce, VaultKdf.DEFAULT_ITERATIONS))
 
-    private fun build_repository(): AuthRepository {
+    private fun build_repository(recovery_api: RecoveryApi = mockk(relaxed = true)): AuthRepository {
         val token_store = mockk<TokenStore>(relaxed = true)
         every { token_store.access_token } returns "access-token"
         every { token_store.refresh_token } answers { refresh_token }
@@ -231,7 +301,7 @@ class AuthRepositoryKeyRepairTest {
         )
         return AuthRepository(
             auth_api = auth_api,
-            recovery_api = mockk(relaxed = true),
+            recovery_api = recovery_api,
             keys_api = mockk(relaxed = true),
             recovery_email_api = mockk(relaxed = true),
             settings_api = mockk(relaxed = true),

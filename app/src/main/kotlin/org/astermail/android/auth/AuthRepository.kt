@@ -3097,6 +3097,8 @@ class AuthRepository @Inject constructor(
                     absorb_previous_keys_and_keks(outcome.vault)
                     absorb_recovered_ratchet_keys(ratchet.keys)
                 }
+                val stored = vault_updates.with_passphrase(passphrase).latest()?.vault
+                if (!holds_recovered_keys(stored, outcome.vault)) return RECOVERED_KEYS_NOT_WRITTEN
                 RecoveredKeyCommitResult(
                     written = true,
                     dropped_keks = keks.dropped,

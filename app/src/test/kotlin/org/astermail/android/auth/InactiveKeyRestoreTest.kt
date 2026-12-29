@@ -236,4 +236,53 @@ class InactiveKeyRestoreTest {
 
         assertEquals(2, merged.length())
     }
+
+    private fun recovered_vault(missing: String? = null): org.json.JSONObject {
+        fun texts(name: String) = org.json.JSONArray(
+            if (missing == name) listOf("${name}_a") else listOf("${name}_a", "${name}_b"),
+        )
+        fun keks(name: String) = org.json.JSONArray(
+            (if (missing == name) listOf("${name}_a") else listOf("${name}_a", "${name}_b"))
+                .map { org.json.JSONObject().put("k", it) },
+        )
+        val ratchet = org.json.JSONArray(
+            (if (missing == "ratchet_previous_keys") listOf("r1") else listOf("r1", "r2"))
+                .map { org.json.JSONObject().put("ratchet_identity_public", it) },
+        )
+        return org.json.JSONObject()
+            .put("previous_keys", texts("previous_keys"))
+            .put("legacy_identity_keys", texts("legacy_identity_keys"))
+            .put("ratchet_previous_keys", ratchet)
+            .put("legacy_keks", keks("legacy_keks"))
+            .put("set_aside_storage_keks", keks("set_aside_storage_keks"))
+    }
+
+    @Test
+    fun restored_keys_count_as_stored_when_the_server_holds_all_of_them() {
+        org.junit.Assert.assertTrue(holds_recovered_keys(recovered_vault(), recovered_vault()))
+        org.junit.Assert.assertFalse(holds_recovered_keys(null, recovered_vault()))
+    }
+
+    @Test
+    fun one_missing_entry_in_any_list_means_the_keys_are_not_stored() {
+        listOf(
+            "previous_keys",
+            "legacy_identity_keys",
+            "ratchet_previous_keys",
+            "legacy_keks",
+            "set_aside_storage_keks",
+        ).forEach { name ->
+            org.junit.Assert.assertFalse(name, holds_recovered_keys(recovered_vault(name), recovered_vault()))
+        }
+    }
+
+    @Test
+    fun a_storage_key_moved_aside_or_made_current_still_counts_as_stored() {
+        val stored = recovered_vault("legacy_keks").put("data_kek", "legacy_keks_b")
+        org.junit.Assert.assertTrue(holds_recovered_keys(stored, recovered_vault()))
+
+        val moved = recovered_vault("legacy_keks")
+        moved.getJSONArray("set_aside_storage_keks").put(org.json.JSONObject().put("k", "legacy_keks_b"))
+        org.junit.Assert.assertTrue(holds_recovered_keys(moved, recovered_vault()))
+    }
 }

@@ -158,6 +158,27 @@ private fun ratchet_entry_identity(entry: JSONObject): String? {
     return listOf(identity, text("ratchet_signed_prekey_public"), pq).joinToString("|")
 }
 
+fun holds_recovered_keys(stored: JSONObject?, written: JSONObject): Boolean {
+    if (stored == null) return false
+    fun <T : Any> entries(vault: JSONObject, name: String, read: (JSONArray, Int) -> T?): Set<T> {
+        val array = vault.optJSONArray(name) ?: return emptySet()
+        return (0 until array.length()).mapNotNull { read(array, it) }.toSet()
+    }
+    fun texts(vault: JSONObject, name: String) = entries(vault, name) { array, index -> array.optString(index) }
+    fun ratchets(vault: JSONObject) = entries(vault, "ratchet_previous_keys") { array, index ->
+        array.optJSONObject(index)?.let(::ratchet_entry_identity)
+    }
+    fun keks(vault: JSONObject, name: String) = entries(vault, name) { array, index ->
+        array.optJSONObject(index)?.optString("k", "")?.takeIf { it.isNotBlank() }
+    }
+    val set_aside = org.astermail.android.crypto.storage_rotation.SET_ASIDE_STORAGE_KEKS_FIELD
+    val stored_keks = keks(stored, "legacy_keks") + keks(stored, set_aside) + stored.optString("data_kek", "")
+    return listOf("previous_keys", "legacy_identity_keys").all { texts(stored, it).containsAll(texts(written, it)) } &&
+        ratchets(stored).containsAll(ratchets(written)) &&
+        keks(stored, set_aside).containsAll(keks(written, set_aside)) &&
+        stored_keks.containsAll(keks(written, "legacy_keks"))
+}
+
 fun merge_previous_ratchet_keys_reporting(
     existing: JSONArray?,
     recovered: List<JSONObject>,
