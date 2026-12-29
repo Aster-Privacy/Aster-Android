@@ -325,7 +325,7 @@ internal fun stats_folder_count(folder_id: String, stats: MailUserStatsResponse)
     return when (folder_id) {
         "inbox" -> distribution.inbox
         "archive" -> distribution.archived
-        "sent" -> distribution.sent
+        "sent" -> stats.sent_not_moved ?: distribution.sent
         "drafts" -> distribution.drafts
         "spam" -> distribution.spam
         "trash" -> distribution.trash

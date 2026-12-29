@@ -68,6 +68,7 @@ interface MailApi {
         direction: String? = null,
         pinned_first: Boolean? = null,
         is_read: Boolean? = null,
+        exclude_moved_sent: Boolean? = null,
     ): MailItemsListResponse
 
     suspend fun backfill_sender_alias(request: SenderAliasBackfillRequest): SenderAliasBackfillResponse
@@ -175,7 +176,7 @@ interface MailApi {
 
     suspend fun batch_attachment_meta(mail_item_ids: List<String>): BatchAttachmentMetaResponse
 
-    suspend fun add_label_to_item(item_id: String, label_token: String)
+    suspend fun add_label_to_item(item_id: String, label_token: String, moved_from_sent: Boolean? = null)
 
 
     suspend fun remove_label_from_item(item_id: String, label_token: String)
@@ -190,7 +191,7 @@ interface MailApi {
 }
 
 @kotlinx.serialization.Serializable
-data class AddLabelRequestBody(val folder_token: String)
+data class AddLabelRequestBody(val folder_token: String, val moved_from_sent: Boolean? = null)
 
 @kotlinx.serialization.Serializable
 data class AddTagRequestBody(val tag_token: String)
@@ -263,6 +264,7 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
         direction: String?,
         pinned_first: Boolean?,
         is_read: Boolean?,
+        exclude_moved_sent: Boolean?,
     ): MailItemsListResponse {
         val response = client.http.get("${client.base_url}$base/messages") {
             timeout {
@@ -291,6 +293,7 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
             direction?.let { parameter("direction", it) }
             pinned_first?.let { parameter("pinned_first", it) }
             is_read?.let { parameter("is_read", it) }
+            exclude_moved_sent?.let { parameter("exclude_moved_sent", it) }
         }
         return decode_or_throw(response)
     }
@@ -754,11 +757,11 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
         return decode_or_throw(response)
     }
 
-    override suspend fun add_label_to_item(item_id: String, label_token: String) {
+    override suspend fun add_label_to_item(item_id: String, label_token: String, moved_from_sent: Boolean?) {
         val response = client.http.post("${client.base_url}$base/messages/$item_id/labels") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
-            setBody(AddLabelRequestBody(folder_token = label_token))
+            setBody(AddLabelRequestBody(folder_token = label_token, moved_from_sent = moved_from_sent))
         }
         throw_if_error(response)
     }

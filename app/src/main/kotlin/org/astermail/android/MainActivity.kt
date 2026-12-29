@@ -1534,6 +1534,7 @@ private fun AsterNavHost() {
                 if (next != null) open_neighbor(next, 0) else pop_entry(nav_controller, entry)
             }
             MailDetailScreen(
+                from_search = nav_controller.previousBackStackEntry?.destination?.route?.startsWith(routes.search) == true,
                 email_id = email_id,
                 on_back = { pop_entry(nav_controller, entry) },
                 on_reply = { msg_id, ghost ->

@@ -325,6 +325,9 @@
     <string name="camera">Aparat</string>
     <string name="cloud">Chmura</string>
     <string name="send_from">Wyślij z</string>
+    <string name="from_search_or_type">Wyszukaj lub wpisz nowy adres</string>
+    <string name="from_new_address">Nowy adres</string>
+    <string name="from_invalid_typed_address">Wpisz prawidłowy adres w domenie %1$s</string>
     <string name="primary_account">Konto główne</string>
     <string name="alias">Alias</string>
     <string name="external_account">Konto zewnętrzne</string>

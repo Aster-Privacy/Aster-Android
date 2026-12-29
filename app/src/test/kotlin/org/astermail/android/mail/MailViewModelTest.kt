@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.verify
 import io.mockk.mockk
@@ -218,6 +219,67 @@ class MailViewModelTest {
         coVerify { repository.mark_all_read_scope("label:work_token") }
         io.mockk.unmockkStatic(Dispatchers::class)
         coVerify(exactly = 0) { repository.mark_read_bulk(any()) }
+    }
+
+    private fun sent_row(id: String, labels: List<String> = emptyList()) =
+        fake_inbox_page(1).items.first().copy(
+            id = id,
+            thread_token = "thread_$id",
+            labels = labels,
+            raw_item = MailItem(id = id, item_type = "sent"),
+        )
+
+    private fun TestScope.open_sent(supported: Boolean, rows: List<InboxItem>) {
+        every { repository.supports_sent_moves } returns supported
+        coEvery { repository.fetch_sent(any(), any(), any(), any(), any()) } returns
+            Result.success(InboxPage(rows, false, null, rows.size))
+        vm.load_inbox("sent", force = true)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a move from sent removes the row and undo returns it with the flag cleared`() = runTest {
+        open_sent(true, listOf(sent_row("plain"), sent_row("filed", listOf("home"))))
+        coEvery { repository.move_to_folder_bulk(any(), any(), any(), any()) } returns emptySet()
+        var undo: (() -> Unit)? = null
+        val collector = launch { vm.toast_events.collect { event -> event.on_undo?.let { undo = it } } }
+        runCurrent()
+
+        vm.move_to_folder_bulk(listOf("plain", "filed"), "work", "Work", with_undo = true)
+        advanceUntilIdle()
+
+        assertTrue(vm.inbox_state.value.items.isEmpty())
+        coVerify { repository.move_to_folder_bulk(listOf("plain", "filed"), "work", null, true) }
+
+        undo!!.invoke()
+        advanceUntilIdle()
+
+        coVerify { repository.add_label_bulk(listOf("filed"), "home", false) }
+        coVerify { repository.remove_label_bulk(listOf("plain", "filed"), "work") }
+        collector.cancel()
+    }
+
+    @Test
+    fun `a move from sent sends no new field when the server lacks support`() = runTest {
+        open_sent(false, listOf(sent_row("plain")))
+        coEvery { repository.move_to_folder_bulk(any(), any(), any(), any()) } returns emptySet()
+
+        vm.move_to_folder_bulk(listOf("plain"), "work", "Work")
+        advanceUntilIdle()
+
+        coVerify { repository.move_to_folder_bulk(listOf("plain"), "work", null, null) }
+    }
+
+    @Test
+    fun `a move made outside the sent view keeps the row in sent`() = runTest {
+        open_sent(true, listOf(sent_row("plain")))
+        coEvery { repository.move_to_folder_bulk(any(), any(), any(), any()) } returns emptySet()
+
+        vm.move_to_folder_bulk(listOf("plain"), "work", "Work", from_sent_view = false)
+        advanceUntilIdle()
+
+        coVerify { repository.move_to_folder_bulk(listOf("plain"), "work", null, null) }
+        assertEquals(listOf("plain"), vm.inbox_state.value.items.map { it.id })
     }
 
     @Test
@@ -3924,6 +3986,33 @@ class MailViewModelTest {
         clear_dispatcher_records()
         coVerify(exactly = 1) { repository.unarchive(listOf("id_2"), any(), any()) }
         coVerify(exactly = 1) { repository.add_label_bulk(listOf("id_2"), "year") }
+    }
+
+    @Test
+    fun `undo archive in a folder flags only the moved mail and not its conversation`() = runTest {
+        every { repository.supports_sent_moves } returns true
+        val moved = sent_row("moved", listOf("year")).let { it.copy(raw_item = it.raw_item.copy(moved_from_sent = true)) }
+        coEvery {
+            repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any())
+        } returns Result.success(InboxPage(listOf(moved, sent_row("other", listOf("year"))), false, null, 2))
+        coEvery { repository.archive(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.unarchive(any(), any(), any()) } returns Result.success(BulkScopeResponse(affected_count = 2))
+        coEvery { repository.remove_label_bulk(any(), any()) } returns emptySet()
+        coEvery { repository.add_label_bulk(any(), any(), any(), any()) } returns emptySet()
+        vm.load_inbox("label:year", force = true)
+        advanceUntilIdle()
+
+        vm.archive(listOf("moved", "other"), 2)
+        advanceUntilIdle()
+        vm.batch_action_state.value!!.on_undo!!.invoke()
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerifyOrder {
+            repository.add_label_bulk(listOf("moved", "other"), "year", null, null)
+            repository.add_label_bulk(listOf("moved"), "year", true, false)
+        }
+        coVerify(exactly = 2) { repository.add_label_bulk(any(), any(), any(), any()) }
     }
 
     @Test

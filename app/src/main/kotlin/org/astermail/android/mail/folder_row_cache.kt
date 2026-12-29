@@ -44,6 +44,7 @@ fun folder_cache_rows(
     val rows = ArrayList<FolderRowEntity>(minOf(items.size, limit))
     for (item in items) {
         if (rows.size >= limit) break
+        if (folder == "sent" && item.is_moved_out_of_sent) continue
         if (item.id.isBlank() || item.is_envelope_missing || item.is_decrypt_pending ||
             !seen.add(item.id)
         ) {
@@ -92,6 +93,7 @@ fun folder_cache_rows(
                 sender_verified_domain = item.raw_item.sender_verified_domain,
                 sender_verification = item.sender_verification,
                 has_unseen_reaction = item.has_unseen_reaction,
+                moved_from_sent = item.raw_item.moved_from_sent,
             ),
         )
     }
@@ -150,6 +152,7 @@ fun FolderRowEntity.to_inbox_item(): InboxItem = InboxItem(
         sender_verified = sender_verified,
         sender_verified_domain = sender_verified_domain,
         has_unseen_reaction = has_unseen_reaction.takeIf { it },
+        moved_from_sent = moved_from_sent,
         metadata = MailItemMetadata(
             is_read = is_read,
             is_starred = is_starred,

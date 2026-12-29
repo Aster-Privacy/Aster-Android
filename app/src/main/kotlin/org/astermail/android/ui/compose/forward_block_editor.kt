@@ -143,6 +143,14 @@ internal fun sanitize_forward_seed(html: String): String =
         ),
     )
 
+private val undirected_block_tag =
+    Regex("<(div|p|li|blockquote)(?![\\w-])(?![^>]*\\sdir\\s*=)([^>]*)>", RegexOption.IGNORE_CASE)
+
+internal fun clean_forward_editor_html(html: String): String =
+    undirected_block_tag.replace(strip_forward_editor_ink(html)) { match ->
+        "<${match.groupValues[1]} dir=\"auto\"${match.groupValues[2]}>"
+    }
+
 private class forward_editor_bridge(
     private val on_html: (String) -> Unit,
     private val on_height: (Int) -> Unit,
@@ -151,7 +159,7 @@ private class forward_editor_bridge(
 
     @android.webkit.JavascriptInterface
     fun push_html(html: String) {
-        val clean_html = strip_forward_editor_ink(html)
+        val clean_html = clean_forward_editor_html(html)
         main_handler.post { on_html(clean_html) }
     }
 
@@ -220,6 +228,9 @@ internal fun build_forward_editor_document(
         "color:#222222;word-wrap:break-word;overflow-wrap:anywhere;}" +
         "#aster_forward_editor img{max-width:100%;height:auto;}" +
         "#aster_forward_editor table{max-width:100%;}" +
+        "#aster_forward_editor,#aster_forward_editor div:not([dir]),#aster_forward_editor p:not([dir])," +
+        "#aster_forward_editor li:not([dir]),#aster_forward_editor blockquote:not([dir])" +
+        "{unicode-bidi:plaintext;text-align:start;}" +
         dark_link_hex?.let { forward_editor_dark_css(it) }.orEmpty() +
         "</style>" +
         "</head><body>" +

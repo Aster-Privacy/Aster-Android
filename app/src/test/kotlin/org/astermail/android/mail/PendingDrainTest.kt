@@ -30,6 +30,8 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.mail.BulkLabelRequest
+import org.astermail.android.api.mail.BulkLabelResponse
 import org.astermail.android.api.mail.BulkScopeResponse
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.storage.SessionKeyStore
@@ -186,5 +188,27 @@ class PendingDrainTest {
         coEvery { mail_api.bulk_action(any()) } throws ApiError.ServerError(405)
         assertEquals(PendingDrainOutcome.Done, repo.drain_pending_actions())
         assertEquals(listOf(1L), completed)
+    }
+
+    @Test
+    fun a_queued_restore_replays_the_thread_add_before_the_single_message_flag() = runTest {
+        val thread_add = PendingActionPayload(ids = listOf("m1", "m2"), token = "home")
+        val flag = PendingActionPayload(ids = listOf("m1"), token = "home", moved_from_sent = true, include_thread = false)
+        listOf(thread_add, flag).forEachIndexed { index, payload ->
+            val decoded = pending_action_json.decodeFromString(PendingActionPayload.serializer(), encode_pending_payload(payload))
+            rows.add(PendingMailAction(index + 1L, "account_a", PendingActionKind.add_label, decoded, System.currentTimeMillis(), 0))
+        }
+        val requests = mutableListOf<BulkLabelRequest>()
+        coEvery { mail_api.bulk_add_label(capture(requests)) } returns BulkLabelResponse("ok", 1)
+
+        repo.drain_pending_actions()
+
+        assertEquals(
+            listOf(
+                BulkLabelRequest(ids = listOf("m1", "m2"), label_token = "home", include_thread = true),
+                BulkLabelRequest(ids = listOf("m1"), label_token = "home", include_thread = false, moved_from_sent = true),
+            ),
+            requests,
+        )
     }
 }

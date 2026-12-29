@@ -257,17 +257,22 @@ object AddressIdentity {
         }
     }
 
+    private fun key_set_cache_key(source: AddressKeySource, form: String): String {
+        val material = listOf(
+            source.identity_jwk,
+            source.signed_prekey_jwk,
+            source.pq_identity_secret.orEmpty(),
+            source.pq_identity_seed.orEmpty(),
+        ).joinToString("\u0000")
+        val digest = RatchetCrypto.sha256(material.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) } + "|" + form
+    }
+
     fun derive_key_set(source: AddressKeySource, address_form: String): AddressKeySet? {
         val form = normalize(address_form)
         if (form.isEmpty()) return null
         val has_pq = !source.pq_identity_secret.isNullOrBlank() || !source.pq_identity_seed.isNullOrBlank()
-        val cache_key = listOf(
-            source.identity_public,
-            source.signed_prekey_public,
-            source.pq_identity_public.orEmpty(),
-            if (has_pq) "pq" else "",
-            form,
-        ).joinToString("|")
+        val cache_key = key_set_cache_key(source, form)
         synchronized(key_set_cache) {
             if (key_set_cache.containsKey(cache_key)) return key_set_cache[cache_key]
         }

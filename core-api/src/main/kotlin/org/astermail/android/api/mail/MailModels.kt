@@ -113,6 +113,7 @@ data class MailItem(
     val reactions: List<ReactionSummary>? = null,
     val has_unseen_reaction: Boolean? = null,
     val payload_unavailable: Boolean? = null,
+    val moved_from_sent: Boolean = false,
 )
 
 @Serializable
@@ -308,6 +309,7 @@ data class MailUserStatsResponse(
     val notifiable: Int? = null,
     val storage_used_bytes: Long = 0,
     val storage_total_bytes: Long = 0,
+    val sent_not_moved: Int? = null,
 )
 
 @Serializable
@@ -340,6 +342,7 @@ data class BulkLabelRequest(
     val ids: List<String>,
     val label_token: String,
     val include_thread: Boolean = false,
+    val moved_from_sent: Boolean? = null,
 )
 
 @Serializable
@@ -396,6 +399,7 @@ data class BulkScopeFilter(
     val is_snoozed: Boolean? = null,
     val label_token: String? = null,
     val tag_token: String? = null,
+    val exclude_moved_sent: Boolean? = null,
 )
 
 @Serializable

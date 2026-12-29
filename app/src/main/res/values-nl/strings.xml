@@ -325,6 +325,9 @@
     <string name="camera">Camera</string>
     <string name="cloud">Wolk</string>
     <string name="send_from">Verzenden vanaf</string>
+    <string name="from_search_or_type">Zoek of typ een nieuw adres</string>
+    <string name="from_new_address">Nieuw adres</string>
+    <string name="from_invalid_typed_address">Voer een geldig adres op %1$s in</string>
     <string name="primary_account">Primair account</string>
     <string name="alias">Alias</string>
     <string name="external_account">Externe account</string>

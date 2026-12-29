@@ -325,6 +325,9 @@
     <string name="camera">Kamera</string>
     <string name="cloud">Bulut</string>
     <string name="send_from">Gönderen</string>
+    <string name="from_search_or_type">Arayın veya yeni bir adres yazın</string>
+    <string name="from_new_address">Yeni adres</string>
+    <string name="from_invalid_typed_address">%1$s üzerinde geçerli bir adres girin</string>
     <string name="primary_account">Ana hesap</string>
     <string name="alias">Takma ad</string>
     <string name="external_account">Harici hesap</string>

@@ -325,6 +325,9 @@
     <string name="camera">カメラ</string>
     <string name="cloud">クラウド</string>
     <string name="send_from">送信元</string>
+    <string name="from_search_or_type">検索するか、新しいアドレスを入力</string>
+    <string name="from_new_address">新しいアドレス</string>
+    <string name="from_invalid_typed_address">%1$s の有効なアドレスを入力してください</string>
     <string name="primary_account">メインアカウント</string>
     <string name="alias">エイリアス</string>
     <string name="external_account">外部アカウント</string>
