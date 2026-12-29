@@ -195,7 +195,8 @@ fun sender_trust_for(
 
 fun trusted_sender_name(trust: SenderTrust?, raw_name: String, placeholder: String): String {
     if (trust == null) return raw_name.ifEmpty { placeholder }
-    return trust.name.ifEmpty { trust.address.ifEmpty { placeholder } }
+    val saved_name = if (trust.show_identity_marks) saved_contact_name(trust.address) else ""
+    return saved_name.ifEmpty { trust.name.ifEmpty { trust.address.ifEmpty { placeholder } } }
 }
 
 fun trusted_sender_name(message: SenderTrustMessage?, raw_name: String, placeholder: String): String =

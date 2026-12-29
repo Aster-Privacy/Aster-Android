@@ -133,7 +133,11 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterDivider
 import org.astermail.android.mail.MailViewModel
 import org.astermail.android.api.preferences.UserPreferences
+import org.astermail.android.security.SenderTrustContext
+import org.astermail.android.security.SenderTrustMessage
+import org.astermail.android.security.SenderTrustStore
 import org.astermail.android.security.safe_sender_name
+import org.astermail.android.security.saved_name_if_all_checked
 import org.astermail.android.security.trusted_sender_name
 import org.astermail.android.ui.icons.alias_at_icon
 
@@ -380,7 +384,9 @@ fun EmailRow(
         displayed_sender_name(email.display_sender_name, email.sender_name),
         stringResource(R.string.unknown),
     )
-    val outgoing_title = email.outgoing_recipients.takeIf { it.isNotEmpty() }?.let { names ->
+    val trust_context = current_sender_trust_context()
+    val named_email = remember(email, trust_context.contacts) { email.with_saved_recipients(trust_context) }
+    val outgoing_title = named_email.outgoing_recipients.takeIf { it.isNotEmpty() }?.let { names ->
         stringResource(R.string.sent_row_recipients, names.joinToString(", "))
     }
     val row_title = outgoing_title ?: shown_sender_name
@@ -481,7 +487,7 @@ fun EmailRow(
     ) {
         inbox_leading_slot(show_sender_pictures, is_selected, metrics.avatar_size) {
             val (avatar_name, avatar_email) = avatar_identity(
-                email,
+                named_email,
                 shown_sender_name,
                 displayed_sender_email(email.display_sender_email, email.sender_email),
             )
@@ -746,7 +752,8 @@ fun ThreadInboxRow(
     accessibility_actions: List<CustomAccessibilityAction> = emptyList(),
     on_avatar_click: (() -> Unit)? = null,
 ) {
-    val email = thread.newest
+    val trust_context = current_sender_trust_context()
+    val email = remember(thread.newest, trust_context.contacts) { thread.newest.with_saved_recipients(trust_context) }
     val colors = AsterMaterial.colors
     val haptics = LocalHapticFeedback.current
     val tap_guard = remember { row_tap_guard() }
@@ -780,6 +787,8 @@ fun ThreadInboxRow(
         newest_sender_email,
         single_plain_sender,
         trust != null,
+        thread.sender_checks,
+        trust_context,
     ) {
         vetted_participants(
             participants = thread.participants,
@@ -787,6 +796,8 @@ fun ThreadInboxRow(
             newest_email = newest_sender_email,
             single_sender = single_plain_sender,
             newest_vetted = trust != null,
+            sender_checks = thread.sender_checks,
+            context = trust_context,
         )
     }
     val read_fade_scale = local_read_fade_scale.current
@@ -823,7 +834,7 @@ fun ThreadInboxRow(
             sent_conversations.entries.map { it[thread.thread_id] }.distinctUntilChanged()
         }.collectAsStateWithLifecycle(sent_conversations.entries.value[thread.thread_id])
         val me_label = stringResource(R.string.sent_row_me)
-        senders?.let { sent_conversation_title(it, me_label) }
+        senders?.let { sent_conversation_title(it, me_label, trust_context) }
     } else {
         null
     }
@@ -1359,14 +1370,20 @@ internal fun vetted_participants(
     newest_email: String,
     single_sender: Boolean,
     newest_vetted: Boolean,
+    sender_checks: List<SenderTrustMessage> = emptyList(),
+    context: SenderTrustContext = SenderTrustStore.context.value,
 ): List<Pair<String, String>> {
     if (single_sender || participants.isEmpty()) return listOf(newest_name to newest_email)
     val newest_key = newest_email.trim().lowercase()
+    val checks = sender_checks.groupBy {
+        displayed_sender_email(it.display_sender_email, it.sender_email.orEmpty()).trim().lowercase()
+    }
     return participants.map { (name, address) ->
         if (newest_vetted && newest_key.isNotEmpty() && address.trim().lowercase() == newest_key) {
             newest_name to address
         } else {
-            safe_sender_name(name, address) to address
+            saved_name_if_all_checked(checks[address.trim().lowercase()].orEmpty(), context)
+                .ifEmpty { safe_sender_name(name, address) } to address
         }
     }
 }

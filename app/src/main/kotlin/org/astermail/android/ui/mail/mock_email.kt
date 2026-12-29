@@ -75,6 +75,7 @@ data class Email(
     val has_unseen_reaction: Boolean = false,
     val is_trashed: Boolean = false,
     val outgoing_recipients: List<String> = emptyList(),
+    val outgoing_addresses: List<String> = emptyList(),
     val is_placeholder: Boolean = false,
     val outgoing_avatar: Pair<String, String>? = null,
 )
@@ -103,6 +104,7 @@ data class ThreadRow(
     val participants: List<Pair<String, String>> = emptyList(),
     val folder_chip: list_folder_chip? = null,
     val has_unseen_reaction: Boolean = false,
+    val sender_checks: List<SenderTrustMessage> = emptyList(),
 )
 
 fun thread_open_target_id(thread: ThreadRow): String = thread.newest.id
@@ -198,6 +200,7 @@ fun group_by_thread(
                 participants = distinct_participants,
                 folder_chip = newest.folder_chip,
                 has_unseen_reaction = msgs.any { it.has_unseen_reaction },
+                sender_checks = if (distinct_participants.size > 1) msgs.mapNotNull { it.trust_message } else emptyList(),
             ),
         )
     }
@@ -537,6 +540,7 @@ fun inbox_item_to_email(
             item.to_addresses,
             null,
         ),
+        outgoing_addresses = item.recipient_addresses,
         is_placeholder = org.astermail.android.mail.is_placeholder_row(item),
         outgoing_avatar = outgoing_row_avatar(
             item.raw_item.item_type ?: item.raw_item.metadata?.item_type,

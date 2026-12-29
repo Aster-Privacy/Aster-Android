@@ -482,6 +482,10 @@ class MailPollingWorker(
                 context,
                 runCatching { repo.cached_avatar_preferences() }.getOrNull(),
             )
+            warm_saved_names(org.astermail.android.security.SenderTrustStore::contacts_ready) {
+                entry?.notification_contacts()?.get()?.warm_sender_trust() ?: false
+            }
+            val sender_name = resolve_sender(fresh).ifBlank { resolved_sender }
             val avatar_budget = NotificationAvatarBudget()
             prepare_sender_avatars(
                 settings = avatar_settings,
@@ -502,12 +506,12 @@ class MailPollingWorker(
             )
             val posted = post_message_notification(
                 item_id = fresh.id,
-                sender = resolved_sender,
+                sender = sender_name,
                 subject = shown_subject(fresh, subject),
                 preview = preview,
                 message_id = message_id,
                 silent = silent,
-                large_icon = sender_large_icon(fresh, resolved_sender, avatar_settings, avatar_budget, content_hidden),
+                large_icon = sender_large_icon(fresh, sender_name, avatar_settings, avatar_budget, content_hidden),
                 arrived_at_ms = item_arrived_ms(fresh),
                 sender_email = fresh.sender_email,
                 system_mail = org.astermail.android.mail.is_system_mail(
@@ -630,6 +634,9 @@ class MailPollingWorker(
                 is_item_in_muted_category(target, muted_notification_categories(context), active_category_tabs(context))
             ) {
                 return true
+            }
+            warm_saved_names(org.astermail.android.security.SenderTrustStore::contacts_ready) {
+                entry.notification_contacts().get().warm_sender_trust()
             }
             notify_lock.withLock {
                 if (current_account_tag(context) != account_tag) return true

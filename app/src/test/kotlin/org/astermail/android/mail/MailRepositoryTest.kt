@@ -5690,6 +5690,18 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `clear_account_data forgets the saved contact names`() = runTest {
+        org.astermail.android.security.SenderTrustStore.set_contacts(
+            listOf(org.astermail.android.security.SenderTrustContact("Robin Vale", listOf("robin@example.com"))),
+        )
+
+        repo.clear_account_data()
+
+        assertEquals("", org.astermail.android.security.saved_contact_name("robin@example.com"))
+        assertFalse(org.astermail.android.security.SenderTrustStore.contacts_ready())
+    }
+
+    @Test
     fun `clear_account_data wipes the persistent ratchet plaintext cache`() = runTest {
         repo.clear_account_data()
 

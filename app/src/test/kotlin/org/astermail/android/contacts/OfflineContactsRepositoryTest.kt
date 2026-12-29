@@ -48,6 +48,8 @@ import org.astermail.android.contacts.sync.REVISION_CONFLICT_CODE
 import org.astermail.android.mail.PendingActionKind
 import org.astermail.android.mail.PendingMailAction
 import org.astermail.android.mail.PendingMailActionQueue
+import org.astermail.android.security.SenderTrustStore
+import org.astermail.android.security.saved_contact_name
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.actions.PendingMailActionDao
 import org.astermail.android.storage.actions.PendingMailActionEntity
@@ -295,6 +297,53 @@ class OfflineContactsRepositoryTest {
 
         assertEquals(setOf("Alice Smith", "Bob Jones"), contacts.map { it.name }.toSet())
         coVerify(exactly = 1) { contacts_api.list_contacts(any(), any(), any()) }
+    }
+
+    @Test
+    fun `saved names stay when contacts change while locked`() = runBlocking {
+        SenderTrustStore.clear()
+        seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org"))
+        assertEquals("Alice Smith", saved_contact_name("alice@astermail.org"))
+
+        every { session_key_store.get_data_kek() } returns null
+        every { session_key_store.get_passphrase() } returns null
+        repo.fetch_contacts()
+
+        assertEquals("Alice Smith", saved_contact_name("alice@astermail.org"))
+        assertEquals(false, repo.refresh_saved_names_from_server())
+        SenderTrustStore.clear()
+    }
+
+    @Test
+    fun `names wait until the contacts can be read`() = runBlocking {
+        SenderTrustStore.clear()
+        serve(item("c_1", "Alice", "Smith", "alice@astermail.org"))
+
+        without_readable_keys { assertEquals(false, repo.warm_sender_trust()) }
+
+        assertEquals(true, repo.warm_sender_trust())
+        assertEquals("Alice Smith", saved_contact_name("alice@astermail.org"))
+        SenderTrustStore.clear()
+    }
+
+    @Test
+    fun `a contact deleted during a refresh does not come back`() = runBlocking {
+        val alice = item("c_1", "Alice", "Smith", "alice@astermail.org")
+        seed_online(alice)
+        coEvery { contacts_api.delete_contact(any()) } returns DeleteContactResponse(success = true, deleted_count = 1)
+        var calls = 0
+        coEvery { contacts_api.list_contacts(any(), any(), any()) } coAnswers {
+            calls += 1
+            if (calls == 1) repo.delete_contact("c_1").getOrThrow()
+            ListContactsResponse(
+                items = if (calls == 1) listOf(alice) else emptyList(),
+                has_more = false,
+                next_cursor = null,
+            )
+        }
+
+        assertEquals(emptyList<String>(), repo.fetch_contacts().getOrThrow().map { it.name })
+        assertEquals(2, calls)
     }
 
     @Test

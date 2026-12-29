@@ -70,6 +70,7 @@ object ContactSyncAccounts {
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
+    val local_changed: SharedFlow<Unit> = local_changes
     private val remote_updates = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,

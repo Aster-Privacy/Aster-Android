@@ -543,6 +543,7 @@ data class InboxItem(
     val display_sender_email: String? = null,
     val to_addresses: List<String> = emptyList(),
     val recipient_names: List<String> = emptyList(),
+    val recipient_addresses: List<String> = emptyList(),
     val routing_token: String? = null,
     val is_undecryptable: Boolean = false,
     val raw_item: MailItem,
@@ -3464,6 +3465,8 @@ class MailRepository @Inject constructor(
         learned_own_by_account.clear()
         registered_own_addresses = emptySet()
         address_directory_provider?.get()?.clear()
+        org.astermail.android.security.SenderTrustStore.clear_contacts()
+        org.astermail.android.contacts.ContactPhotoDirectory.clear()
     }
 
     suspend fun fetch_inbox(
@@ -5872,6 +5875,9 @@ class MailRepository @Inject constructor(
             } ?: emptyList(),
             recipient_names = envelope?.let {
                 org.astermail.android.ui.mail.envelope_recipient_names(it.to, get_user_email())
+            } ?: emptyList(),
+            recipient_addresses = envelope?.let {
+                org.astermail.android.ui.mail.envelope_recipient_addresses(it.to, get_user_email())
             } ?: emptyList(),
             routing_token = if (item.item_type == "received") {
                 item.routing_token?.takeIf { it.isNotBlank() }

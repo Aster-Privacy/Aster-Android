@@ -206,6 +206,21 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                 .fromApplication(this, ImageLoaderEntryPoint::class.java)
                 .contacts_repository()
             org.astermail.android.contacts.ContactPhotoDirectory.install { contacts_repository.get() }
+            kotlinx.coroutines.CoroutineScope(
+                kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+            ).launch {
+                org.astermail.android.contacts.keep_saved_names_current(
+                    local_changes = org.astermail.android.contacts.sync.ContactSyncAccounts.local_changed,
+                    remote_changes = org.astermail.android.contacts.sync.ContactSyncAccounts.remote_updated,
+                    keys_changes = kotlinx.coroutines.flow.flow {
+                        org.astermail.android.storage.SecurePrefs.warm_complete.first { it }
+                        contacts_repository.get().names_wanted().collect { emit(it) }
+                    },
+                    refresh_from_cache = { contacts_repository.get().refresh_saved_names() },
+                    refresh_from_server = { contacts_repository.get().refresh_saved_names_from_server() },
+                    warm = { contacts_repository.get().warm_sender_trust() },
+                )
+            }
         }
         runCatching {
             org.astermail.android.mail.DemoPhishingContentHolder.shared = org.astermail.android.mail.DemoPhishingContent(

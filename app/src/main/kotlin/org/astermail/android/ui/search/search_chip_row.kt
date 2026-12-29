@@ -125,7 +125,7 @@ internal fun collect_recipient_people(items: List<InboxItem>, limit: Int = 200):
             val existing = by_email[email]
 
             by_email[email] = existing?.copy(count = existing.count + 1)
-                ?: ChipPerson("", email, 1)
+                ?: ChipPerson(org.astermail.android.security.saved_contact_name(email), email, 1)
         }
     }
 

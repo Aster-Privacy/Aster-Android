@@ -115,8 +115,12 @@ internal fun slot_sentence(resource: Int, vararg values: String): AnnotatedStrin
 }
 
 @Composable
+fun current_sender_trust_context(): org.astermail.android.security.SenderTrustContext =
+    local_sender_trust_context.current ?: collected_sender_trust_context()
+
+@Composable
 fun remember_sender_trust(message: SenderTrustMessage?): SenderTrust? {
-    val context = local_sender_trust_context.current ?: collected_sender_trust_context()
+    val context = current_sender_trust_context()
     return remember(message, context) { sender_trust_for(message, context) }
 }
 

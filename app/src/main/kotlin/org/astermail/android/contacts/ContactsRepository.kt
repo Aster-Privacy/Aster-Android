@@ -30,8 +30,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -172,12 +174,26 @@ class ContactsRepository @Inject constructor(
 
     suspend fun <T> with_op_lock(block: suspend () -> T): T = local_ops_mutex.withLock { block() }
 
+    private fun can_read_contacts(): Boolean {
+        val passphrase = session_key_store.get_passphrase() ?: return false
+        passphrase.fill(0)
+        return true
+    }
+
+    fun names_wanted(): Flow<Unit> = merge(
+        session_key_store.account_keys_ready_events(),
+        session_key_store.key_material_events(),
+        SenderTrustStore.contacts_loaded.filter { loaded -> !loaded },
+    ).map { }
+
     suspend fun fetch_contacts(group_id: String? = null): Result<List<Contact>> {
+        val was_readable = can_read_contacts()
         val trust_generation = SenderTrustStore.current_generation()
         return runCatching {
-            load_contacts(group_id)
+            load_settled_contacts(group_id)
         }.onSuccess { contacts ->
-            if (group_id == null) {
+            val same_session = SenderTrustStore.current_generation() == trust_generation
+            if (group_id == null && same_session && (was_readable || contacts.isNotEmpty())) {
                 val photo_entries = withContext(default_dispatcher) {
                     contacts.mapNotNull { contact_photo_entry(it) }
                 }
@@ -185,6 +201,12 @@ class ContactsRepository @Inject constructor(
                 publish_trust_contacts(contacts, trust_generation)
             }
         }
+    }
+
+    private suspend fun load_settled_contacts(group_id: String?): List<Contact> {
+        val writes_before = cache_writes.get()
+        val loaded = load_contacts(group_id)
+        return if (cache_writes.get() == writes_before) loaded else load_contacts(group_id)
     }
 
     private fun publish_trust_contacts(contacts: List<Contact>, trust_generation: Long) {
@@ -196,8 +218,24 @@ class ContactsRepository @Inject constructor(
         )
     }
 
+    suspend fun refresh_saved_names(): Boolean {
+        if (!can_read_contacts()) return false
+        val trust_generation = SenderTrustStore.current_generation()
+        val contacts = cached_contacts_snapshot() ?: return false
+        if (contacts.isEmpty() && !SenderTrustStore.contacts_ready()) return true
+        publish_trust_contacts(contacts, trust_generation)
+        return true
+    }
+
+    suspend fun refresh_saved_names_from_server(): Boolean {
+        if (!can_read_contacts()) return false
+        fetch_contacts().getOrThrow()
+        return true
+    }
+
     suspend fun warm_sender_trust(): Boolean {
         if (SenderTrustStore.contacts_ready()) return true
+        if (!can_read_contacts()) return false
         val account = current_account() ?: return false
         val dao = cache_dao() ?: return false
         val trust_generation = SenderTrustStore.current_generation()
@@ -209,6 +247,7 @@ class ContactsRepository @Inject constructor(
             else -> return false
         }
         if (current_account() != account) return false
+        if (contacts.isEmpty() && dao.get_for_account(account).isNotEmpty()) return false
         val photo_entries = withContext(default_dispatcher) {
             contacts.mapNotNull { contact_photo_entry(it) }
         }

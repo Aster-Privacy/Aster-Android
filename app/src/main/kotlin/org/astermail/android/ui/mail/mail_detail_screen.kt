@@ -4173,7 +4173,12 @@ internal fun expanded_message(
                             Text(
                                 text = stringResource(
                                     R.string.to_label_prefix,
-                                    header_recipient_summary(msg.to_label, msg.to_addresses, msg.cc_addresses),
+                                    header_recipient_summary(
+                                        msg.to_label,
+                                        msg.to_addresses,
+                                        msg.cc_addresses,
+                                        current_sender_trust_context(),
+                                    ),
                                 ),
                                 color = colors.text_muted,
                                 fontSize = 12.sp,
@@ -11168,9 +11173,12 @@ private fun pending_reply_card(
     modifier: Modifier = Modifier,
 ) {
     val colors = AsterMaterial.colors
-    val recipients = (reply.to_addresses + reply.cc_addresses).ifEmpty {
-        listOfNotNull(reply.to_label.takeIf { it.isNotBlank() })
-    }
+    val recipients = header_recipient_summary(
+        reply.to_label,
+        reply.to_addresses,
+        reply.cc_addresses,
+        current_sender_trust_context(),
+    )
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
@@ -11180,7 +11188,7 @@ private fun pending_reply_card(
     ) {
         if (recipients.isNotEmpty()) {
             Text(
-                text = stringResource(R.string.to_label_prefix, recipients.joinToString(", ")),
+                text = stringResource(R.string.to_label_prefix, recipients),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.text_muted,
                 maxLines = 1,

@@ -23,6 +23,7 @@ package org.astermail.android.ui.search
 
 import org.astermail.android.mail.InboxItem
 import org.astermail.android.mail.strip_leading_css
+import org.astermail.android.security.saved_contact_name
 import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
@@ -488,12 +489,17 @@ private fun sender_fields(item: InboxItem): List<String?> = listOf(
     item.sender_email,
     item.display_sender_name,
     item.display_sender_email,
+    saved_contact_name(item.sender_email),
+    saved_contact_name(item.display_sender_email),
 )
 
 private fun sender_addresses(item: InboxItem): List<String?> =
     listOf(item.sender_email, item.display_sender_email)
 
-private fun recipient_fields(item: InboxItem): List<String?> = item.to_addresses + item.received_on
+private fun recipient_addresses(item: InboxItem): List<String?> = item.to_addresses + item.received_on
+
+private fun recipient_fields(item: InboxItem): List<String?> =
+    recipient_addresses(item).let { addresses -> addresses + addresses.map { saved_contact_name(it) } }
 
 private fun matches_person(
     value: String,
@@ -520,11 +526,11 @@ private fun matches_folder(item: InboxItem, value: String, labels: SearchLabelIn
 
 private fun operator_result(item: InboxItem, op: SearchOperator, env: SearchEnv): Boolean? = when (op.key) {
     "from" -> matches_person(op.value, sender_fields(item), sender_addresses(item))
-    "to" -> matches_person(op.value, recipient_fields(item), recipient_fields(item))
+    "to" -> matches_person(op.value, recipient_fields(item), recipient_addresses(item))
     "contact" -> matches_person(
         op.value,
         sender_fields(item) + recipient_fields(item),
-        sender_addresses(item) + recipient_fields(item),
+        sender_addresses(item) + recipient_addresses(item),
     )
     "subject" -> fold_text(item.subject).contains(fold_text(op.value))
     "has" -> when {

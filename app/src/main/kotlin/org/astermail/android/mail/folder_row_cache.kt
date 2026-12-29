@@ -256,6 +256,11 @@ fun carry_decrypted_content(item: InboxItem, previous: InboxItem?): InboxItem {
         display_sender_email = previous.display_sender_email,
         to_addresses = previous.to_addresses,
         recipient_names = previous.recipient_names.ifEmpty { item.recipient_names },
+        recipient_addresses = if (previous.recipient_names.isEmpty()) {
+            item.recipient_addresses
+        } else {
+            previous.recipient_addresses
+        },
         sender_verification = previous.sender_verification,
         is_encrypted = if (item.is_envelope_missing) previous.is_encrypted else item.is_encrypted,
         is_undecryptable = false,

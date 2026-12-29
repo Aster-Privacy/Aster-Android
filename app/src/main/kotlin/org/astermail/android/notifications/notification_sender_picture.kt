@@ -36,6 +36,8 @@ import okhttp3.Interceptor
 import org.astermail.android.api.BuildConfig as ApiBuildConfig
 import org.astermail.android.mail.is_aster_domain
 import org.astermail.android.security.SenderTrustMessage
+import org.astermail.android.security.checked_saved_name
+import org.astermail.android.security.saved_contact_name
 
 internal enum class SenderPictureSource { Inline, AsterHost, CachedOnly }
 
@@ -168,6 +170,20 @@ internal fun avatar_prefetch_email(message: SenderTrustMessage?, shown_email: St
     val lower = shown_email.trim().lowercase(Locale.ROOT)
     if (!lower.contains('@') || !is_aster_domain(lower.substringAfter('@', ""))) return null
     return lower
+}
+
+internal suspend fun warm_saved_names(ready: () -> Boolean, warm: suspend () -> Boolean) {
+    if (runCatching { ready() }.getOrDefault(false)) return
+    within_avatar_budget(NotificationAvatarBudget()) { warm() }
+}
+
+internal fun push_sender_name(message: SenderTrustMessage?, fallback: String): String =
+    checked_saved_name(message).ifEmpty { fallback }
+
+internal fun push_needs_sender_check(message: SenderTrustMessage?, shown_name: String, shown_email: String): Boolean {
+    if (message != null) return false
+    val saved_name = saved_contact_name(shown_email)
+    return saved_name.isNotEmpty() && saved_name != shown_name.trim()
 }
 
 internal fun push_trust_message(
