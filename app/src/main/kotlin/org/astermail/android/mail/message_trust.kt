@@ -47,8 +47,13 @@ const val MESSAGE_TRUST_HEADER = "x-aster-trust"
 private const val MAX_TRUST_REASONS = 4
 
 fun parse_message_trust(raw_headers: List<Pair<String, String>>): MessageTrust? {
-    val value = raw_headers.firstOrNull { it.first.trim().equals(MESSAGE_TRUST_HEADER, ignoreCase = true) }?.second
-        ?: return null
+    val found = raw_headers
+        .filter { it.first.trim().equals(MESSAGE_TRUST_HEADER, ignoreCase = true) }
+        .mapNotNull { parse_trust_value(it.second) }
+    return found.firstOrNull { it.verdict == TrustVerdict.phishing } ?: found.firstOrNull()
+}
+
+private fun parse_trust_value(value: String): MessageTrust? {
     val fields = value.split(';').mapNotNull { part ->
         val key = part.substringBefore('=', "").trim().lowercase()
         if (key.isEmpty()) null else key to part.substringAfter('=').trim()
