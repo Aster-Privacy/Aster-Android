@@ -5518,8 +5518,8 @@ class MailViewModel @Inject constructor(
                 }
             }
             val restore: suspend () -> Unit = {
-                restores.forEach {
-                    failed.addAll(repository.add_label_bulk(it.ids, it.label_token, it.moved_from_sent))
+                folder_restore_steps(restores).forEach {
+                    failed.addAll(repository.add_label_bulk(it.ids, it.label_token, it.moved_from_sent, it.include_thread))
                 }
             }
             if (tracks_sent_moves) {
@@ -6162,11 +6162,15 @@ class MailViewModel @Inject constructor(
         } else {
             emptySet<String>()
         }
-        ids.groupBy { if (it in moved_ids) true else null }.forEach { (moved_from_sent, group) ->
-            if (message_scope) {
-                group.forEach { repository.add_label_to_item(it, label_token, moved_from_sent) }
-            } else {
-                repository.add_label_bulk(group, label_token, moved_from_sent)
+        val restores = ids.groupBy { if (it in moved_ids) true else null }
+            .map { (moved_from_sent, group) -> folder_restore(label_token, moved_from_sent, group) }
+        if (message_scope) {
+            restores.forEach { restore ->
+                restore.ids.forEach { repository.add_label_to_item(it, label_token, restore.moved_from_sent) }
+            }
+        } else {
+            folder_restore_steps(restores).forEach {
+                repository.add_label_bulk(it.ids, label_token, it.moved_from_sent, it.include_thread)
             }
         }
         invalidate_caches(listOf("archive", "label:$label_token"))

@@ -59,3 +59,24 @@ fun folder_move_undo_restores(
     }.groupBy({ it.first to it.second }, { it.third })
         .map { (key, group) -> folder_restore(key.first, key.second, group) }
 }
+
+data class folder_restore_step(
+    val label_token: String,
+    val moved_from_sent: Boolean?,
+    val include_thread: Boolean?,
+    val ids: List<String>,
+)
+
+fun folder_restore_steps(restores: List<folder_restore>): List<folder_restore_step> {
+    if (restores.none { it.moved_from_sent == true }) {
+        return restores.map { folder_restore_step(it.label_token, it.moved_from_sent, null, it.ids) }
+    }
+    val thread_steps = restores.groupBy { it.label_token }
+        .map { (label_token, group) -> folder_restore_step(label_token, null, null, group.flatMap { it.ids }) }
+    val message_steps = restores.filter { it.moved_from_sent != null }
+        .map { folder_restore_step(it.label_token, it.moved_from_sent, false, it.ids) }
+    return thread_steps + message_steps
+}
+
+fun is_sent_view_reader(email_id: String, current_folder: String, listed: List<InboxItem>, from_search: Boolean): Boolean =
+    !from_search && current_folder == "sent" && listed.any { it.id == email_id }

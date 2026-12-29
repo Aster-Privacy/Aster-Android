@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.verify
 import io.mockk.mockk
@@ -3968,6 +3969,33 @@ class MailViewModelTest {
         clear_dispatcher_records()
         coVerify(exactly = 1) { repository.unarchive(listOf("id_2"), any(), any()) }
         coVerify(exactly = 1) { repository.add_label_bulk(listOf("id_2"), "year") }
+    }
+
+    @Test
+    fun `undo archive in a folder flags only the moved mail and not its conversation`() = runTest {
+        every { repository.supports_sent_moves } returns true
+        val moved = sent_row("moved", listOf("year")).let { it.copy(raw_item = it.raw_item.copy(moved_from_sent = true)) }
+        coEvery {
+            repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any())
+        } returns Result.success(InboxPage(listOf(moved, sent_row("other", listOf("year"))), false, null, 2))
+        coEvery { repository.archive(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.unarchive(any(), any(), any()) } returns Result.success(BulkScopeResponse(affected_count = 2))
+        coEvery { repository.remove_label_bulk(any(), any()) } returns emptySet()
+        coEvery { repository.add_label_bulk(any(), any(), any(), any()) } returns emptySet()
+        vm.load_inbox("label:year", force = true)
+        advanceUntilIdle()
+
+        vm.archive(listOf("moved", "other"), 2)
+        advanceUntilIdle()
+        vm.batch_action_state.value!!.on_undo!!.invoke()
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerifyOrder {
+            repository.add_label_bulk(listOf("moved", "other"), "year", null, null)
+            repository.add_label_bulk(listOf("moved"), "year", true, false)
+        }
+        coVerify(exactly = 2) { repository.add_label_bulk(any(), any(), any(), any()) }
     }
 
     @Test

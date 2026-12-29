@@ -81,6 +81,7 @@ data class PendingActionPayload(
     val folder: String? = null,
     val value: String? = null,
     val moved_from_sent: Boolean? = null,
+    val include_thread: Boolean? = null,
     val key: String? = null,
     val content: String? = null,
     val nonce: String? = null,
