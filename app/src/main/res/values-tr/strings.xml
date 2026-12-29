@@ -1381,6 +1381,7 @@
     <string name="alias_not_available">Bu takma ad zaten kullanımda.</string>
     <string name="alias_check_failed">Kullanılabilirlik kontrol edilemedi. Yine de oluşturmayı deneyebilirsiniz.</string>
     <string name="csrf_unavailable">Bu oturum doğrulanamıyor. Tekrar giriş yapın.</string>
+    <string name="received">Alındı</string>
     <string name="received_on_label">Alındığı adres</string>
     <string name="forwarded_by_label">Yönlendiren</string>
     <string name="forwarded_via_domain">%1$s üzerinden</string>

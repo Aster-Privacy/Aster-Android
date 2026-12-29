@@ -403,6 +403,7 @@
     <string name="couldnt_unsnooze">स्नूज़ नहीं हटाया जा सका</string>
     <string name="failed_to_archive">आर्काइव नहीं हो सका</string>
     <string name="to_label_prefix">%s को</string>
+    <string name="received">मिला</string>
     <string name="received_on_label">मिलने की तारीख</string>
     <string name="forwarded_by_label">द्वारा अग्रेषित</string>
     <string name="forwarded_via_domain">%1$s के ज़रिए</string>

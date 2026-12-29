@@ -4324,7 +4324,8 @@ internal fun expanded_message(
                 ),
                 tracking_pixel_count = tracker_report.pixel_count,
                 tracking_link_count = tracker_report.cleaned_link_count,
-                date_text = msg.timestamp.format_full_datetime(),
+                date_text = msg.timestamp.format_exact_datetime(),
+                date_label = stringResource(message_date_label(msg.item_type)),
                 received_on = received_on,
                 authentication = auth_summary?.let { summary ->
                     stringResource(
@@ -6082,6 +6083,12 @@ private fun message_detail_row(label: String, value: String) {
     }
 }
 
+internal fun message_date_label(item_type: String?): Int = when (item_type) {
+    "sent" -> R.string.sent
+    "received" -> R.string.received
+    else -> R.string.date
+}
+
 @Composable
 private fun message_details_dialog(
     message: ThreadMessage?,
@@ -6132,9 +6139,8 @@ private fun message_details_dialog(
                     message_detail_row(stringResource(R.string.received_on_label), it)
                 }
                 message_detail_row(
-                    stringResource(R.string.date),
-                    java.text.SimpleDateFormat("EEE, d MMM yyyy HH:mm:ss Z", java.util.Locale.US)
-                        .format(java.util.Date(message.timestamp)),
+                    stringResource(message_date_label(message.item_type)),
+                    message.timestamp.format_exact_datetime(),
                 )
                 if (subject.isNotBlank()) {
                     message_detail_row(stringResource(R.string.subject_label), subject)
@@ -6234,6 +6240,7 @@ internal fun message_details_panel(
     cc_recipients: List<String> = emptyList(),
     bcc_recipients: List<String> = emptyList(),
     forwarded_by: String? = null,
+    date_label: String = stringResource(R.string.date),
 ) {
     val colors = AsterMaterial.colors
     val panel_context = LocalContext.current
@@ -6307,7 +6314,7 @@ internal fun message_details_panel(
                 )
             }
         }
-        detail_meta_row(label = stringResource(R.string.date), value = date_text)
+        detail_meta_row(label = date_label, value = date_text)
         detail_meta_row(
             label = stringResource(R.string.encryption),
             value = encryption_value,

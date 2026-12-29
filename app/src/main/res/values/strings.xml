@@ -479,6 +479,7 @@
     <string name="couldnt_unsnooze">Couldn\'t unsnooze</string>
     <string name="failed_to_archive">Couldn\'t archive</string>
     <string name="to_label_prefix">to %s</string>
+    <string name="received">Received</string>
     <string name="received_on_label">Received on</string>
     <string name="forwarded_by_label">Forwarded by</string>
     <string name="forwarded_via_domain">via %1$s</string>

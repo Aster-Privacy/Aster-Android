@@ -1381,6 +1381,7 @@
     <string name="alias_not_available">Deze alias is al in gebruik.</string>
     <string name="alias_check_failed">Beschikbaarheid kon niet worden gecontroleerd. Je kunt de alias toch proberen aan te maken.</string>
     <string name="csrf_unavailable">Deze sessie kan niet worden geverifieerd. Log opnieuw in.</string>
+    <string name="received">Ontvangen</string>
     <string name="received_on_label">Ontvangen op</string>
     <string name="forwarded_by_label">Doorgestuurd door</string>
     <string name="forwarded_via_domain">via %1$s</string>

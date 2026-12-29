@@ -1376,6 +1376,7 @@
     <string name="alias_not_available">このエイリアスは既に使用されています。</string>
     <string name="alias_check_failed">空き状況を確認できませんでした。作成を試すことはできます。</string>
     <string name="csrf_unavailable">このセッションを確認できません。もう一度サインインしてください。</string>
+    <string name="received">受信済み</string>
     <string name="received_on_label">受信アドレス</string>
     <string name="forwarded_by_label">転送元</string>
     <string name="forwarded_via_domain">%1$s 経由</string>
