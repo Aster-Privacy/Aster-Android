@@ -3057,6 +3057,7 @@ class MailViewModel @Inject constructor(
                             materialize_draft_attachments(
                                 draft_attachments_dir(context.cacheDir, item.id),
                                 envelope?.draft_attachments.orEmpty(),
+                                repository::seal_draft_file,
                             )
                         }.getOrDefault(emptyList()),
                     )
@@ -8021,6 +8022,8 @@ class MailViewModel @Inject constructor(
         outside_recipients: List<String>,
     ): Map<String, org.astermail.android.crypto.RecipientLockStatus> =
         repository.recipient_lock_statuses(outside_recipients)
+
+    fun open_draft_file(path: String?, stored: ByteArray): ByteArray = repository.open_draft_file(path, stored)
 
     fun prefetch_external_key_trust(recipients: List<String>) =
         repository.prefetch_external_key_trust(recipients)

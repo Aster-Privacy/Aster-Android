@@ -947,6 +947,7 @@ class MailRepository @Inject constructor(
         org.astermail.android.di.database_open_gate.await("message bodies", message_body_dao_provider)
 
     suspend fun cached_message_body(id: String): Pair<String, String?>? = withContext(Dispatchers.IO) {
+        if (is_message_expired(message_expiries[id], System.currentTimeMillis())) return@withContext null
         val row = runCatching { message_body_dao().get(id) }.getOrNull() ?: return@withContext null
         if (row.body_text.isBlank() && row.body_html.isNullOrBlank()) return@withContext null
         if (is_cached_pgp_placeholder(row.body_text, row.body_html)) null else row.body_text to row.body_html
@@ -977,6 +978,12 @@ class MailRepository @Inject constructor(
             val parsed = runCatching {
                 thread_snapshot_json.decodeFromString<List<thread_snapshot_message>>(row.payload)
             }.getOrNull() ?: return@withContext null
+            val now = System.currentTimeMillis()
+            val expired = parsed.filter { is_message_expired(it.expires_at ?: message_expiries[it.id], now) }
+            if (expired.isNotEmpty()) {
+                forget_deleted_messages(expired.map { it.id })
+                return@withContext null
+            }
             parsed.map { thread_message_of(it) }
                 .takeIf { messages ->
                     messages.isNotEmpty() &&
@@ -1082,7 +1089,7 @@ class MailRepository @Inject constructor(
     ) {
         if (messages.isEmpty() || messages.any { it.is_undecryptable || it.is_body_pending || it.is_pgp_placeholder }) return
         val payload = runCatching {
-            thread_snapshot_json.encodeToString(messages.map { thread_snapshot_of(it) })
+            thread_snapshot_json.encodeToString(messages.map { thread_snapshot_of(it).copy(expires_at = message_expiries[it.id]) })
         }.getOrNull() ?: return
         val cached_at = System.currentTimeMillis()
         runCatching {
@@ -1117,6 +1124,7 @@ class MailRepository @Inject constructor(
             runCatching { message_body_dao().delete_by_ids(chunk) }
         }
         runCatching { ratchet_plaintext_cache.remove(ids) }
+        app_scope.launch { runCatching { ratchet_decryptor.forget_server_copies(ids) } }
     }
 
     suspend fun store_body_index(messages: List<ThreadMessageDecrypted>, processed_ids: Collection<String> = emptyList()) {
@@ -1930,6 +1938,14 @@ class MailRepository @Inject constructor(
             decode = { runCatching { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }.getOrNull() },
         )
         OutboxFileCipher { key_store.key() }
+    }
+
+    internal fun seal_draft_file(name: String, plaintext: ByteArray): ByteArray =
+        outbox_file_cipher.seal(name, plaintext)
+
+    fun open_draft_file(path: String?, stored: ByteArray): ByteArray {
+        if (!is_draft_attachment_path(context.cacheDir, path)) return stored
+        return outbox_file_cipher.open(java.io.File(path!!).name, stored)
     }
 
     private fun stage_outbox_attachments(
@@ -5659,11 +5675,18 @@ class MailRepository @Inject constructor(
         return replace_refilled_items(listOf(item), mapOf(item.id to decrypted)).first()
     }
 
+    private val message_expiries = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun note_message_expiries(items: List<MailItem>) {
+        items.forEach { item -> item.expires_at?.takeIf { it.isNotBlank() }?.let { message_expiries[item.id] = it } }
+    }
+
     private suspend fun decrypt_items_batch(
         source: List<MailItem>,
         backfill_budget_ms: Long = 0L,
         body_rows: java.util.concurrent.ConcurrentHashMap<String, MessageBodyIndexEntity>? = null,
     ): DecryptBatch {
+        note_message_expiries(source)
         val snapshot = DecryptBatchSnapshot(legacy_retired = session_key_store.mail_legacy_retired())
         return withContext(Dispatchers.IO + decrypt_batch_snapshot.asContextElement(snapshot)) {
             val items = if (backfill_budget_ms > 0L) {

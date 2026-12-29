@@ -173,6 +173,23 @@ class MessageEscrow @Inject constructor(
         )
     }
 
+    suspend fun forget(message_ids: Collection<String>) {
+        val gone = message_ids.filter { it.isNotBlank() }.toSet()
+        if (gone.isEmpty()) return
+        val row_keys = ArrayList<String>()
+        var cursor: String? = null
+        var pages = 0
+        while (pages < max_forget_pages) {
+            pages++
+            val page = ratchet_api.list_plaintext_escrows(cursor) ?: break
+            page.entries
+                .map { it.message_id }
+                .filterTo(row_keys) { it.removePrefix(bound_key_prefix).substringBefore(':') in gone }
+            cursor = page.next_cursor ?: break
+        }
+        row_keys.chunked(forget_batch).forEach { ratchet_api.delete_plaintext_escrows(it) }
+    }
+
     suspend fun fetch(dedupe_key: String): String? {
         if (dedupe_key.isBlank()) return null
         return fetch_older(dedupe_key, state_store.copy_history(dedupe_key) ?: return null)
@@ -273,6 +290,8 @@ class MessageEscrow @Inject constructor(
         private const val nonce_length = 12
         private const val escrow_salt = "Aster_Mail_Plaintext_Escrow"
         private const val escrow_info = "plaintext_escrow_key"
+        private const val max_forget_pages = 10
+        private const val forget_batch = 500
         private const val aad_prefix = "aster.escrow.v2\u0000"
         private const val bound_aad_prefix = "aster.escrow.v3\u0000"
         private const val bound_key_prefix = "v3:"

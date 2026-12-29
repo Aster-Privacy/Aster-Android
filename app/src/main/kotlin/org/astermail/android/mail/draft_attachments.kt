@@ -159,9 +159,15 @@ internal fun safe_draft_file_name(index: Int, name: String): String {
 internal fun draft_attachments_dir(cache_dir: java.io.File, draft_id: String): java.io.File =
     java.io.File(cache_dir, "draft_attachments/${safe_draft_file_name(0, draft_id)}")
 
+internal fun is_draft_attachment_path(cache_dir: java.io.File, path: String?): Boolean =
+    path != null && java.io.File(path).canonicalPath.startsWith(
+        java.io.File(cache_dir, "draft_attachments").canonicalPath + java.io.File.separator,
+    )
+
 internal fun materialize_draft_attachments(
     dir: java.io.File,
     attachments: List<ExternalAttachmentPayload>,
+    seal: (String, ByteArray) -> ByteArray,
 ): List<DraftAttachmentFile> {
     if (dir.exists()) dir.deleteRecursively()
     if (attachments.isEmpty()) return emptyList()
@@ -170,7 +176,7 @@ internal fun materialize_draft_attachments(
         runCatching {
             val bytes = android.util.Base64.decode(att.data, android.util.Base64.DEFAULT)
             val file = java.io.File(dir, safe_draft_file_name(index, att.filename))
-            file.writeBytes(bytes)
+            file.writeBytes(seal(file.name, bytes))
             DraftAttachmentFile(
                 path = file.absolutePath,
                 name = att.filename,

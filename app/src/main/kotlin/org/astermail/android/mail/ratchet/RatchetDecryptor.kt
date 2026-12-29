@@ -202,6 +202,10 @@ class RatchetDecryptor @Inject constructor(
             ?: RATCHET_UNDECRYPTABLE_SENTINEL
     }
 
+    suspend fun forget_server_copies(message_ids: Collection<String>) {
+        escrow.forget(message_ids)
+    }
+
     fun take_authentication_failure(message_id: String): Boolean = authentication_failed_ids.remove(message_id)
 
     private suspend fun open_from_escrow(

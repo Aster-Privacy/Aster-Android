@@ -606,12 +606,7 @@ internal fun code_step(
         placeholder = stringResource(R.string.recovery_code_placeholder),
         error_text = visible_error,
         enabled = !is_loading,
-        keyboard_options = KeyboardOptions(
-            keyboardType = KeyboardType.Password,
-            capitalization = KeyboardCapitalization.Characters,
-            autoCorrectEnabled = false,
-            imeAction = ImeAction.Done,
-        ),
+        keyboard_options = code_keyboard_options(KeyboardCapitalization.Characters),
         keyboard_actions = KeyboardActions(
             onDone = { if (code.isNotBlank() && !is_loading) on_verify(code) },
         ),

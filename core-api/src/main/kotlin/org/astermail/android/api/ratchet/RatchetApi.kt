@@ -288,6 +288,17 @@ data class PlaintextEscrowEntry(
 )
 
 @Serializable
+data class PlaintextEscrowPage(
+    val entries: List<PlaintextEscrowEntry> = emptyList(),
+    val next_cursor: String? = null,
+)
+
+@Serializable
+data class DeletePlaintextEscrowsRequest(
+    val message_ids: List<String>,
+)
+
+@Serializable
 data class StoredPlaintextEscrowResponse(
     val durable: Boolean = false,
 )
@@ -356,6 +367,8 @@ interface RatchetApi {
     suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? = null
     suspend fun put_lane_key(request: UploadLaneKeyRequest): Boolean = false
     suspend fun fetch_plaintext_escrow(message_id: String): PlaintextEscrowEntry? = null
+    suspend fun list_plaintext_escrows(cursor: String?): PlaintextEscrowPage? = null
+    suspend fun delete_plaintext_escrows(message_ids: List<String>): Boolean = false
     suspend fun fetch_ec_prekey_status(): EcPrekeyStatusResponse? = null
     suspend fun fetch_stored_key_readiness(): Boolean = false
     suspend fun upload_ec_prekeys(request: UploadEcPrekeysRequest): Boolean = false
@@ -603,6 +616,22 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)
+        }
+        return response.status.value in 200..299
+    }
+
+    override suspend fun list_plaintext_escrows(cursor: String?): PlaintextEscrowPage? {
+        val next = cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        val response = client.http.get("${client.base_url}/api/crypto/v1/ratchet/plaintexts?paged=true&limit=500$next")
+        if (response.status.value !in 200..299) return null
+        return try { response.body<PlaintextEscrowPage>() } catch (_: Throwable) { null }
+    }
+
+    override suspend fun delete_plaintext_escrows(message_ids: List<String>): Boolean {
+        val response = client.http.post("${client.base_url}/api/crypto/v1/ratchet/plaintexts/delete") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(DeletePlaintextEscrowsRequest(message_ids))
         }
         return response.status.value in 200..299
     }

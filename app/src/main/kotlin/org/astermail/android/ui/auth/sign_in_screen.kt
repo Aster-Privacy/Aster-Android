@@ -749,11 +749,11 @@ internal fun TotpVerifyScreen(
                                 } else {
                                     stringResource(R.string.totp_code_label)
                                 },
-                                keyboard_options = KeyboardOptions(
-                                    keyboardType = if (use_backup) KeyboardType.Password else KeyboardType.Number,
-                                    autoCorrectEnabled = false,
-                                    imeAction = ImeAction.Done,
-                                ),
+                                keyboard_options = if (use_backup) {
+                                    code_keyboard_options()
+                                } else {
+                                    KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)
+                                },
                                 keyboard_actions = KeyboardActions(
                                     onDone = { submit_code() },
                                 ),
