@@ -2077,6 +2077,7 @@
     <string name="alias_not_available">Cet alias est déjà pris.</string>
     <string name="alias_check_failed">Impossible de vérifier la disponibilité. Vous pouvez quand même essayer de le créer.</string>
     <string name="csrf_unavailable">Impossible de vérifier cette session. Reconnectez-vous.</string>
+    <string name="received">Reçu</string>
     <string name="received_on_label">Reçu sur</string>
     <string name="forwarded_by_label">Transféré par</string>
     <string name="forwarded_via_domain">via %1$s</string>

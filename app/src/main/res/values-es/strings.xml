@@ -1385,6 +1385,7 @@
     <string name="alias_not_available">Este alias ya está en uso.</string>
     <string name="alias_check_failed">No se pudo comprobar la disponibilidad. Aun así puedes intentar crearlo.</string>
     <string name="csrf_unavailable">No se puede verificar esta sesión. Vuelve a iniciar sesión.</string>
+    <string name="received">Recibido</string>
     <string name="received_on_label">Recibido en</string>
     <string name="forwarded_by_label">Reenviado por</string>
     <string name="forwarded_via_domain">vía %1$s</string>

@@ -1391,6 +1391,7 @@
     <string name="alias_not_available">Ten alias jest już zajęty.</string>
     <string name="alias_check_failed">Nie udało się sprawdzić dostępności. Nadal możesz spróbować go utworzyć.</string>
     <string name="csrf_unavailable">Nie można zweryfikować tej sesji. Zaloguj się ponownie.</string>
+    <string name="received">Odebrano</string>
     <string name="received_on_label">Odebrano na</string>
     <string name="forwarded_by_label">Przekazane przez</string>
     <string name="forwarded_via_domain">przez %1$s</string>

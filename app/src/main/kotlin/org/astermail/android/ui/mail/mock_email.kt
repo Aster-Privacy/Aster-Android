@@ -1023,6 +1023,23 @@ fun Long.format_full_datetime(): String {
     return full_datetime_format().format(Date(this))
 }
 
+internal fun exact_date_pattern(locale: Locale, use_24h: Boolean, preference: String?): String {
+    val date = date_pattern_for(preference, "yMMMd")
+        ?: return android.text.format.DateFormat.getBestDateTimePattern(
+            locale,
+            if (use_24h) "yMMMdHmsz" else "yMMMdhmsz",
+        )
+    return date + if (use_24h) " HH:mm:ss z" else " h:mm:ss a z"
+}
+
+fun Long.format_exact_datetime(): String {
+    val locale = Locale.getDefault()
+    val pattern = exact_date_pattern(locale, AsterTimePreferences.use_24h, AsterTimePreferences.account_date_format)
+    val format = SimpleDateFormat(pattern, locale)
+    AsterTimePreferences.time_zone?.let { format.timeZone = it }
+    return format.format(Date(this))
+}
+
 fun Long.format_long_date(): String {
     return long_date_format().format(Date(this))
 }

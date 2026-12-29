@@ -1382,6 +1382,7 @@
     <string name="alias_not_available">Dieser Alias ist bereits vergeben.</string>
     <string name="alias_check_failed">Verfügbarkeit konnte nicht geprüft werden. Sie können dennoch versuchen, ihn zu erstellen.</string>
     <string name="csrf_unavailable">Diese Sitzung kann nicht überprüft werden. Melden Sie sich erneut an.</string>
+    <string name="received">Empfangen</string>
     <string name="received_on_label">Empfangen an</string>
     <string name="forwarded_by_label">Weitergeleitet von</string>
     <string name="forwarded_via_domain">über %1$s</string>

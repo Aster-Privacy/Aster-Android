@@ -1376,6 +1376,7 @@
     <string name="alias_not_available">此别名已被占用。</string>
     <string name="alias_check_failed">无法检查可用性。您仍然可以尝试创建。</string>
     <string name="csrf_unavailable">无法验证此会话。请重新登录。</string>
+    <string name="received">已接收</string>
     <string name="received_on_label">接收地址</string>
     <string name="forwarded_by_label">转发方</string>
     <string name="forwarded_via_domain">通过 %1$s</string>
