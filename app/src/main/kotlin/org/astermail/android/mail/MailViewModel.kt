@@ -6504,6 +6504,15 @@ class MailViewModel @Inject constructor(
     }
 
     private fun report_toast_message(toast_res: Int, reported_count: Int?): String {
+        val message = report_toast_text(toast_res, reported_count)
+        if (toast_res != R.string.reported_as_phishing) return message
+        return "$message - ${context.getString(R.string.report_phishing_shares)}"
+    }
+
+    private fun not_spam_toast_message(): String =
+        "${context.getString(R.string.moved_to_inbox)} - ${context.getString(R.string.not_spam_shares)}"
+
+    private fun report_toast_text(toast_res: Int, reported_count: Int?): String {
         if (reported_count == null) return context.getString(toast_res)
         val plural_res = if (toast_res == R.string.reported_as_phishing) {
             R.plurals.reported_as_phishing_count
@@ -6549,12 +6558,13 @@ class MailViewModel @Inject constructor(
         _trust_links_enabled_ids.update { it + item_id }
     }
 
-    fun mark_not_phishing(item_id: String, sender_email: String, body_html: String?) {
+    fun mark_not_phishing(item_id: String, sender_email: String, body_html: String?, is_external: Boolean) {
         _trust_dismissed_ids.update { it + item_id }
-        send_phishing_verdict("not_phishing", sender_email, body_html)
+        send_phishing_verdict("not_phishing", sender_email, body_html, is_external)
     }
 
-    fun send_phishing_verdict(verdict: String, sender_email: String, body_html: String?) {
+    fun send_phishing_verdict(verdict: String, sender_email: String, body_html: String?, is_external: Boolean) {
+        if (!is_external) return
         val hosts = phishing_report_hosts(body_html)
         viewModelScope.launch { repository.send_phishing_verdict(verdict, hosts, sender_email) }
     }
@@ -6595,10 +6605,10 @@ class MailViewModel @Inject constructor(
                             viewModelScope.launch { repository.remove_spam_senders(sender_emails) }
                         val respam = respam_plan(item_ids, system_ids, known_items, sender_emails)
                         if (respam.ids.isEmpty()) {
-                            emit_toast(context.getString(R.string.moved_to_inbox))
+                            emit_toast(not_spam_toast_message())
                         } else {
                             emit_toast_undo(
-                                context.getString(R.string.moved_to_inbox),
+                                not_spam_toast_message(),
                                 context.getString(R.string.undo),
                             ) {
                                 put_messages_back_in_thread(thread_before, respam.ids)
