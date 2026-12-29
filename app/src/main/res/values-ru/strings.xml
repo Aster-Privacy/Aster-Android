@@ -983,7 +983,12 @@
     <string name="ext_disconnect_delete_messages">Также удалить импортированные сообщения</string>
     <string name="ext_error_load_failed">Не удалось загрузить связанные аккаунты. Потяните для повтора.</string>
     <string name="ext_error_oauth_failed">Не удалось начать вход. Проверьте соединение и повторите попытку.</string>
-    <string name="ext_error_manual_failed">Не удалось сохранить аккаунт. Проверьте хост, порт и учётные данные.</string>
+    <string name="ext_error_manual_failed">Не удалось сохранить аккаунт. Повторите попытку.</string>
+    <string name="ext_error_manual_duplicate">Этот аккаунт уже добавлен. Чтобы изменить его, откройте его в списке.</string>
+    <string name="ext_error_manual_network">Не удалось связаться с Aster. Проверьте подключение к интернету и повторите попытку.</string>
+    <string name="ext_error_manual_rate_limited">Слишком много попыток. Подождите несколько минут и повторите попытку.</string>
+    <string name="ext_error_manual_rejected">Не удалось сохранить аккаунт: %1$s</string>
+    <string name="ext_error_manual_server">Aster не удалось сохранить аккаунт (ошибка %1$s). Повторите попытку через несколько минут.</string>
     <string name="ext_error_no_session">Сеанс истёк. Чтобы продолжить, выйдите и войдите снова.</string>
     <string name="ext_error_sync_failed">Не удалось синхронизировать. Проверьте учётные данные аккаунта и повторите попытку.</string>
     <string name="ext_manual_saved">Аккаунт добавлен. Начинается синхронизация…</string>
@@ -2855,6 +2860,7 @@
     <string name="link_device_error_unavailable">Привязка устройств сейчас недоступна. Повторите попытку позже.</string>
     <string name="link_device_error_failed">Не удалось привязать устройство. Повторите попытку.</string>
     <string name="alias_locked_title">Заблокирован из-за смены пароля</string>
+    <string name="alias_original_address_note">Ваш первоначальный адрес. Он всегда включён и не учитывается в лимите псевдонимов.</string>
     <string name="alias_locked_body">Этот псевдоним по-прежнему получает почту, но его название зашифровано прежним паролем, поэтому это устройство не может его прочитать. Если вы помните адрес, название можно восстановить.</string>
     <string name="alias_restore_action">Восстановить псевдоним</string>
     <string name="alias_restore_prompt">Введите адрес. Aster сверит его с этим псевдонимом, прежде чем восстановить название.</string>
@@ -3590,7 +3596,7 @@
     <string name="address_change_password_title">Подтвердите, что это вы</string>
     <string name="address_change_password_body">Чтобы продолжить, введите пароль.</string>
     <string name="address_change_code_title">Введите код подтверждения</string>
-    <string name="address_change_code_body">Найдите 6-значный код в %1$s. Он действует 15 минут.</string>
+    <string name="address_change_code_body">6-значный код находится во входящих %1$s. Он действует 15 минут.</string>
     <string name="address_change_resend">Отправить новый код</string>
     <string name="address_change_resend_in">Повторная отправка через %1$d с</string>
     <string name="address_change_code_resent">Aster Mail отправил новый код.</string>

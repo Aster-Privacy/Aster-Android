@@ -408,6 +408,16 @@ class GuardSetupViewModelTest {
     }
 
     @Test
+    fun a_join_the_server_refuses_for_lack_of_an_approver_stops_offering_it() = runTest(dispatcher) {
+        val api = api(on_status())
+        coEvery { api.join(any()) } throws ApiError.Conflict("none", "GUARD_NO_APPROVER")
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        vm.run_join(soft_signer())
+        assertEquals(guard_setup_step.no_approver, vm.state.value.step)
+    }
+
+    @Test
     fun guard_disabled_hides_the_wizard() = runTest(dispatcher) {
         val api = api()
         coEvery { api.status() } throws ApiError.NotFoundError

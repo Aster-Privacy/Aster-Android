@@ -572,13 +572,7 @@ internal fun TotpVerifyScreen(
     val key_state by (key_session?.state ?: idle_key_state).collectAsStateWithLifecycle()
     val security_key_available = passkey_available && key_session != null && key_transports.any
     var method by rememberSaveable {
-        mutableStateOf(
-            when {
-                passkey_available -> second_factor_ui_method_passkey
-                totp_available -> second_factor_ui_method_totp
-                else -> second_factor_ui_method_backup
-            },
-        )
+        mutableStateOf(default_second_factor_method(totp_available, passkey_available))
     }
     val use_backup = method == second_factor_ui_method_backup
     val use_passkey = method == second_factor_ui_method_passkey
@@ -1021,6 +1015,12 @@ private const val second_factor_ui_method_security_key = "security_key"
 private const val security_key_max_pin_input = 63
 private const val second_factor_ui_method_totp = "totp"
 private const val second_factor_ui_method_backup = "backup"
+
+internal fun default_second_factor_method(totp_available: Boolean, passkey_available: Boolean): String = when {
+    totp_available -> second_factor_ui_method_totp
+    passkey_available -> second_factor_ui_method_passkey
+    else -> second_factor_ui_method_backup
+}
 
 private const val recovery_code_prefix = "ASTER"
 private const val max_code_input_length = 32

@@ -983,7 +983,12 @@
     <string name="ext_disconnect_delete_messages">Usuń również zaimportowane wiadomości</string>
     <string name="ext_error_load_failed">Nie udało się wczytać połączonych kont. Pociągnij, aby spróbować ponownie.</string>
     <string name="ext_error_oauth_failed">Nie udało się rozpocząć logowania. Sprawdź połączenie i spróbuj ponownie.</string>
-    <string name="ext_error_manual_failed">Nie udało się zapisać konta. Sprawdź host, port i dane uwierzytelniające.</string>
+    <string name="ext_error_manual_failed">Nie udało się zapisać konta. Spróbuj ponownie.</string>
+    <string name="ext_error_manual_duplicate">To konto jest już dodane. Aby je zmienić, edytuj je na liście.</string>
+    <string name="ext_error_manual_network">Nie można połączyć się z Aster. Sprawdź połączenie z internetem i spróbuj ponownie.</string>
+    <string name="ext_error_manual_rate_limited">Zbyt wiele prób. Poczekaj kilka minut i spróbuj ponownie.</string>
+    <string name="ext_error_manual_rejected">Nie udało się zapisać konta: %1$s</string>
+    <string name="ext_error_manual_server">Aster nie mógł zapisać konta (błąd %1$s). Spróbuj ponownie za kilka minut.</string>
     <string name="ext_error_no_session">Twoja sesja wygasła. Aby kontynuować, wyloguj się i zaloguj ponownie.</string>
     <string name="ext_error_sync_failed">Synchronizacja nie powiodła się. Sprawdź dane logowania konta i spróbuj ponownie.</string>
     <string name="ext_manual_saved">Dodano konto. Rozpoczynanie synchronizacji…</string>
@@ -2855,6 +2860,7 @@
     <string name="link_device_error_unavailable">Łączenie urządzeń jest teraz niedostępne. Spróbuj później.</string>
     <string name="link_device_error_failed">Nie udało się połączyć urządzenia. Spróbuj ponownie.</string>
     <string name="alias_locked_title">Zablokowany po zmianie hasła</string>
+    <string name="alias_original_address_note">Twój pierwotny adres. Jest zawsze włączony i nie wlicza się do limitu aliasów.</string>
     <string name="alias_locked_body">Ten alias nadal odbiera pocztę, ale jego etykieta została zaszyfrowana poprzednim hasłem, więc to urządzenie nie może jej odczytać. Jeśli pamiętasz adres, możesz odzyskać etykietę.</string>
     <string name="alias_restore_action">Odzyskaj ten alias</string>
     <string name="alias_restore_prompt">Wpisz adres. Aster porówna go z tym aliasem przed odzyskaniem etykiety.</string>
@@ -3590,7 +3596,7 @@
     <string name="address_change_password_title">Potwierdź, że to Ty</string>
     <string name="address_change_password_body">Aby kontynuować, wprowadź hasło.</string>
     <string name="address_change_code_title">Wprowadź kod potwierdzający</string>
-    <string name="address_change_code_body">Sprawdź %1$s i znajdź 6-cyfrowy kod. Wygasa po 15 minutach.</string>
+    <string name="address_change_code_body">6-cyfrowy kod jest w skrzynce odbiorczej %1$s. Wygasa za 15 minut.</string>
     <string name="address_change_resend">Wyślij nowy kod</string>
     <string name="address_change_resend_in">Możesz wysłać ponownie za %1$d s</string>
     <string name="address_change_code_resent">Aster Mail wysłał nowy kod.</string>

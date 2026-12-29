@@ -1492,7 +1492,12 @@
     <string name="ext_disconnect_delete_messages">Also delete imported messages</string>
     <string name="ext_error_load_failed">Couldn\'t load your linked accounts. Pull to retry.</string>
     <string name="ext_error_oauth_failed">Couldn\'t start sign-in. Check your connection and try again.</string>
-    <string name="ext_error_manual_failed">Couldn\'t save the account. Verify the host, port, and credentials.</string>
+    <string name="ext_error_manual_failed">Couldn\'t save the account. Try again.</string>
+    <string name="ext_error_manual_duplicate">You already added this account. To change it, edit it in the list.</string>
+    <string name="ext_error_manual_network">Couldn\'t reach Aster. Check your internet connection and try again.</string>
+    <string name="ext_error_manual_rate_limited">Too many attempts. Wait a few minutes, and then try again.</string>
+    <string name="ext_error_manual_rejected">Couldn\'t save the account: %1$s</string>
+    <string name="ext_error_manual_server">Aster couldn\'t save the account (error %1$s). Try again in a few minutes.</string>
     <string name="ext_error_no_session">Your session expired. To continue, sign out and sign in again.</string>
     <string name="ext_error_delete_failed">Couldn\'t remove that account. Check your connection and try again.</string>
     <string name="ext_error_sync_failed">Sync failed. Check the account\'s credentials and try again.</string>
@@ -3080,6 +3085,7 @@
     <string name="link_device_error_codes_not_confirmed">This doesn\'t match the device for this linking code. Compare each character with the app that you\'re linking, then try again. If it still doesn\'t match, don\'t link the device.</string>
     <string name="link_device_error_fingerprint_mismatch">That code doesn\'t match your new device. Check the code on your new device and enter it again. If it still doesn\'t match, tap Cancel.</string>
     <string name="alias_locked_title">Locked by a password change</string>
+    <string name="alias_original_address_note">Your original address. It\'s always on and doesn\'t count toward your alias limit.</string>
     <string name="alias_locked_body">This alias still receives mail, but its label was encrypted with your previous password, so this device can’t read it. If you remember the address, you can restore the label.</string>
     <string name="alias_restore_action">Restore this alias</string>
     <string name="alias_restore_prompt">Enter the address. Aster checks it against this alias before restoring the label.</string>
@@ -3583,7 +3589,7 @@
     <string name="address_change_password_title">Confirm it is you</string>
     <string name="address_change_password_body">To continue, enter your password.</string>
     <string name="address_change_code_title">Enter your confirmation code</string>
-    <string name="address_change_code_body">Check %1$s for a 6-digit code. It expires in 15 minutes.</string>
+    <string name="address_change_code_body">Your 6-digit code is in the inbox for %1$s. It expires in 15 minutes.</string>
     <string name="address_change_resend">Send a new code</string>
     <string name="address_change_resend_in">You can resend in %1$ds</string>
     <string name="address_change_code_resent">Aster Mail sent a new code.</string>

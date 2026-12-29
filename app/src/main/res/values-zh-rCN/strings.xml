@@ -983,7 +983,12 @@
     <string name="ext_disconnect_delete_messages">同时删除从此账户导入的邮件</string>
     <string name="ext_error_load_failed">无法加载已链接的账户。下拉以重试。</string>
     <string name="ext_error_oauth_failed">无法开始登录。请检查网络连接后重试。</string>
-    <string name="ext_error_manual_failed">无法保存账户。请检查主机、端口和凭据。</string>
+    <string name="ext_error_manual_failed">无法保存账户。请重试。</string>
+    <string name="ext_error_manual_duplicate">你已添加过此账户。如需更改，请在列表中编辑。</string>
+    <string name="ext_error_manual_network">无法连接到 Aster。请检查网络连接后重试。</string>
+    <string name="ext_error_manual_rate_limited">尝试次数过多。请等待几分钟后重试。</string>
+    <string name="ext_error_manual_rejected">无法保存账户：%1$s</string>
+    <string name="ext_error_manual_server">Aster 无法保存该账户（错误 %1$s）。请几分钟后重试。</string>
     <string name="ext_error_no_session">会话已过期。请退出登录后重新登录以继续。</string>
     <string name="ext_error_sync_failed">同步失败。请检查账户凭据后重试。</string>
     <string name="ext_manual_saved">已添加账户。正在开始同步…</string>
@@ -2799,6 +2804,7 @@
     <string name="link_device_error_unavailable">目前无法关联设备。请稍后再试。</string>
     <string name="link_device_error_failed">无法关联该设备。请重试。</string>
     <string name="alias_locked_title">因更改密码而锁定</string>
+    <string name="alias_original_address_note">你的原始地址。它始终启用，且不计入别名数量上限。</string>
     <string name="alias_locked_body">此别名仍可接收邮件，但它的标签使用您以前的密码加密，因此本设备无法读取。如果您还记得该地址，可以恢复标签。</string>
     <string name="alias_restore_action">恢复此别名</string>
     <string name="alias_restore_prompt">输入地址。Aster 会先与此别名核对，然后恢复标签。</string>
@@ -3505,7 +3511,7 @@
     <string name="address_change_password_title">确认是您本人</string>
     <string name="address_change_password_body">若要继续，请输入密码。</string>
     <string name="address_change_code_title">输入确认码</string>
-    <string name="address_change_code_body">请在 %1$s 中查看 6 位数确认码。它将在 15 分钟后失效。</string>
+    <string name="address_change_code_body">6 位验证码已发送到 %1$s 的收件箱。验证码将在 15 分钟后失效。</string>
     <string name="address_change_resend">发送新验证码</string>
     <string name="address_change_resend_in">%1$d 秒后可重新发送</string>
     <string name="address_change_code_resent">Aster Mail 已发送新的验证码。</string>

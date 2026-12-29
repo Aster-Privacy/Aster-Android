@@ -1035,7 +1035,12 @@
     <string name="ext_disconnect_delete_messages">Supprimer les messages importés</string>
     <string name="ext_error_load_failed">Impossible de charger vos comptes liés. Tirez pour réessayer.</string>
     <string name="ext_error_oauth_failed">Impossible de démarrer la connexion. Vérifiez votre réseau et réessayez.</string>
-    <string name="ext_error_manual_failed">Impossible d\'enregistrer le compte. Vérifiez l\'hôte, le port et les identifiants.</string>
+    <string name="ext_error_manual_failed">Impossible d\'enregistrer le compte. Réessayez.</string>
+    <string name="ext_error_manual_duplicate">Vous avez déjà ajouté ce compte. Pour le modifier, ouvrez-le dans la liste.</string>
+    <string name="ext_error_manual_network">Impossible de joindre Aster. Vérifiez votre connexion Internet et réessayez.</string>
+    <string name="ext_error_manual_rate_limited">Trop de tentatives. Patientez quelques minutes, puis réessayez.</string>
+    <string name="ext_error_manual_rejected">Impossible d\'enregistrer le compte : %1$s</string>
+    <string name="ext_error_manual_server">Aster n\'a pas pu enregistrer le compte (erreur %1$s). Réessayez dans quelques minutes.</string>
     <string name="ext_error_no_session">Votre session a expiré. Pour continuer, déconnectez-vous puis reconnectez-vous.</string>
     <string name="ext_error_sync_failed">Échec de la synchronisation. Vérifiez les identifiants du compte et réessayez.</string>
     <string name="ext_manual_saved">Compte ajouté. Synchronisation en cours…</string>
@@ -2863,6 +2868,7 @@
     <string name="link_device_error_unavailable">L\'association d\'appareils est indisponible pour le moment. Réessayez plus tard.</string>
     <string name="link_device_error_failed">L\'appareil n\'a pas pu être associé. Réessayez.</string>
     <string name="alias_locked_title">Verrouillé par un changement de mot de passe</string>
+    <string name="alias_original_address_note">Votre adresse d\'origine. Elle est toujours active et ne compte pas dans votre limite d\'alias.</string>
     <string name="alias_locked_body">Cet alias reçoit toujours des messages, mais son libellé a été chiffré avec votre mot de passe précédent, cet appareil ne peut donc pas le lire. Si vous vous souvenez de l\'adresse, vous pouvez restaurer le libellé.</string>
     <string name="alias_restore_action">Restaurer cet alias</string>
     <string name="alias_restore_prompt">Saisissez l’adresse. Aster la compare à cet alias avant de restaurer le libellé.</string>
@@ -3587,7 +3593,7 @@
     <string name="address_change_password_title">Confirmez qu\'il s\'agit bien de vous</string>
     <string name="address_change_password_body">Pour continuer, saisissez votre mot de passe.</string>
     <string name="address_change_code_title">Saisissez votre code de confirmation</string>
-    <string name="address_change_code_body">Cherchez un code à 6 chiffres dans %1$s. Il expire dans 15 minutes.</string>
+    <string name="address_change_code_body">Votre code à 6 chiffres se trouve dans la boîte de réception de %1$s. Il expire dans 15 minutes.</string>
     <string name="address_change_resend">Envoyer un nouveau code</string>
     <string name="address_change_resend_in">Renvoi possible dans %1$d s</string>
     <string name="address_change_code_resent">Aster Mail a envoyé un nouveau code.</string>

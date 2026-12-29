@@ -31,7 +31,7 @@ const script_path = fileURLToPath(
 
 const source = readFileSync(script_path, "utf8");
 
-function load_engine({ fail = false } = {}) {
+function load_engine({ fail = false, translate } = {}) {
   const events = { detect: [], status: [], result: [] };
   const translated_inputs = [];
   const console_calls = [];
@@ -49,6 +49,7 @@ function load_engine({ fail = false } = {}) {
       async translate({ text }) {
         if (fail) throw new Error("model missing for " + text);
         translated_inputs.push(text);
+        if (translate) return { target: { text: translate(text) } };
         return { target: { text: "[" + text + "]" } };
       }
     },
@@ -175,4 +176,48 @@ test("japanese parts written only in kanji are still translated", async () => {
   await api.translate_texts(JSON.stringify(["本日はお知らせがあります。", address]), "ja", "en", "s7:1");
 
   assert.notEqual(events.result[0].segments[1], address);
+});
+
+const trimming_engine = (text) => "EN " + text.trim();
+
+const SPANISH_STEPS = "Para activar la cuenta siga estos pasos:\n1. Abra la configuración de su cuenta.\n2. Seleccione Seguridad \u2192 Contraseña.\n3. Visite https://example.com/activar para terminar.";
+
+async function translate_one(api, events, text) {
+  await api.translate_texts(JSON.stringify([text]), "es", "en", "s8:1");
+  return events.result[0]?.segments[0];
+}
+
+test("line breaks between sentences survive translation", async () => {
+  const { api, events } = load_engine({ translate: trimming_engine });
+
+  const output = await translate_one(api, events, SPANISH_STEPS);
+
+  assert.equal(output.split("\n").length, 4);
+  assert.ok(output.split(/\s+/).some((word) => word === "https://example.com/activar"));
+});
+
+test("a sentence that loses its link does not leave the rest untranslated", async () => {
+  const { api, events } = load_engine({
+    translate: (text) => (text.includes("ZQX") ? "Visit to finish." : trimming_engine(text)),
+  });
+
+  const output = await translate_one(api, events, SPANISH_STEPS);
+
+  assert.ok(output.startsWith("EN Para activar"));
+  assert.ok(output.includes("Visite https://example.com/activar para terminar."));
+});
+
+test("one sentence the engine rejects does not fail the whole message", async () => {
+  const { api, events } = load_engine({
+    translate: (text) => {
+      if (text.includes("\u2192")) throw new Error("rejected");
+      return trimming_engine(text);
+    },
+  });
+
+  const output = await translate_one(api, events, SPANISH_STEPS);
+
+  assert.equal(events.status.at(-1).state, "translated");
+  assert.ok(output.includes("EN Para activar"));
+  assert.ok(output.includes("Seleccione Seguridad \u2192 Contraseña."));
 });

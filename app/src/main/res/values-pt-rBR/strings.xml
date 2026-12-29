@@ -982,7 +982,12 @@
     <string name="ext_disconnect_delete_messages">Excluir também as mensagens importadas</string>
     <string name="ext_error_load_failed">Não foi possível carregar suas contas vinculadas. Puxe para tentar novamente.</string>
     <string name="ext_error_oauth_failed">Não foi possível iniciar o login. Verifique sua conexão e tente novamente.</string>
-    <string name="ext_error_manual_failed">Não foi possível salvar a conta. Verifique o host, porta e credenciais.</string>
+    <string name="ext_error_manual_failed">Não foi possível salvar a conta. Tente novamente.</string>
+    <string name="ext_error_manual_duplicate">Você já adicionou esta conta. Para alterá-la, edite-a na lista.</string>
+    <string name="ext_error_manual_network">Não foi possível acessar a Aster. Verifique sua conexão com a internet e tente novamente.</string>
+    <string name="ext_error_manual_rate_limited">Muitas tentativas. Aguarde alguns minutos e tente novamente.</string>
+    <string name="ext_error_manual_rejected">Não foi possível salvar a conta: %1$s</string>
+    <string name="ext_error_manual_server">A Aster não conseguiu salvar a conta (erro %1$s). Tente novamente em alguns minutos.</string>
     <string name="ext_error_no_session">Sua sessão expirou. Para continuar, saia e entre novamente.</string>
     <string name="ext_error_sync_failed">Falha na sincronização. Verifique as credenciais da conta e tente novamente.</string>
     <string name="ext_manual_saved">Conta adicionada. Sincronização iniciando…</string>
@@ -2833,6 +2838,7 @@
     <string name="link_device_error_unavailable">A vinculação de dispositivos está indisponível agora. Tente mais tarde.</string>
     <string name="link_device_error_failed">Não foi possível vincular o dispositivo. Tente de novo.</string>
     <string name="alias_locked_title">Bloqueado por uma alteração de senha</string>
+    <string name="alias_original_address_note">Seu endereço original. Ele fica sempre ativo e não conta para o limite de aliases.</string>
     <string name="alias_locked_body">Este alias continua recebendo e-mails, mas o rótulo foi criptografado com a senha anterior, então este dispositivo não consegue lê-lo. Se você se lembrar do endereço, pode restaurar o rótulo.</string>
     <string name="alias_restore_action">Restaurar este alias</string>
     <string name="alias_restore_prompt">Digite o endereço. O Aster compara com este alias antes de restaurar o rótulo.</string>
@@ -3557,7 +3563,7 @@
     <string name="address_change_password_title">Confirme que é você</string>
     <string name="address_change_password_body">Para continuar, digite sua senha.</string>
     <string name="address_change_code_title">Digite seu código de confirmação</string>
-    <string name="address_change_code_body">Procure um código de 6 dígitos em %1$s. Ele expira em 15 minutos.</string>
+    <string name="address_change_code_body">Seu código de 6 dígitos está na caixa de entrada de %1$s. Ele expira em 15 minutos.</string>
     <string name="address_change_resend">Enviar um novo código</string>
     <string name="address_change_resend_in">Você pode reenviar em %1$d s</string>
     <string name="address_change_code_resent">O Aster Mail enviou um novo código.</string>

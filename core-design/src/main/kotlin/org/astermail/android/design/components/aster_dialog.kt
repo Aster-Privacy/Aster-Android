@@ -206,6 +206,7 @@ fun AsterDialog(
     is_busy: Boolean = false,
     max_content_height: Dp = dialog_max_content_height,
     content_key: Any? = null,
+    dismissible: Boolean = true,
     footer: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val colors = AsterMaterial.colors
@@ -224,7 +225,7 @@ fun AsterDialog(
         label = "dialog_progress",
     )
     val enter_scale = dialog_enter_scale(reduce_motion)
-    val start_dismiss: () -> Unit = { if (!is_busy) visible = false }
+    val start_dismiss: () -> Unit = { if (!is_busy && dismissible) visible = false }
     Dialog(onDismissRequest = start_dismiss, properties = dialog_properties) {
         prepare_dialog_window()
         dialog_scrim(progress = scrim_progress, on_dismiss = start_dismiss) {
