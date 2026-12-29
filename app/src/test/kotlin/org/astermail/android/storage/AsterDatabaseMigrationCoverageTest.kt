@@ -126,7 +126,7 @@ class AsterDatabaseMigrationCoverageTest {
 
         assertEquals(listOf("TEXT"), added.map { it.definition })
         assertTrue(AsterDatabase.all_migrations.any { it.startVersion == 26 && it.endVersion == 27 })
-        assertEquals(28, aster_database_version)
+        assertEquals(29, aster_database_version)
     }
 
     @Test

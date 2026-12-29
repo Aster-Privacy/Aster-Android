@@ -5315,39 +5315,51 @@ class MailViewModel @Inject constructor(
         }
     }
 
-    private fun apply_move_labels(id_set: Set<String>, folder_token: String, from_label: String?) {
-        val next = { labels: List<String> ->
-            val without = if (from_label != null && from_label != folder_token) labels - from_label else labels
-            (without + folder_token).distinct()
+    private fun apply_move_labels(id_set: Set<String>, folder_token: String, from_label: String?, moved_from_sent: Boolean?) {
+        val next = { item: InboxItem ->
+            val without = if (from_label != null && from_label != folder_token) item.labels - from_label else item.labels
+            item.with_folder_membership((without + folder_token).distinct(), moved_from_sent)
         }
         _inbox_state.value = _inbox_state.value.copy(
             items = _inbox_state.value.items.map {
-                if (it.id in id_set) it.copy(labels = next(it.labels)) else it
+                if (it.id in id_set) next(it) else it
             },
         )
         val thread = _thread_state.value
         val thread_item = thread.item
         if (thread_item != null && thread_item.id in id_set) {
-            _thread_state.value = thread.copy(item = thread_item.copy(labels = next(thread_item.labels)))
+            _thread_state.value = thread.copy(item = next(thread_item))
         }
         patch_search_labels(
-            _search_state.value.all_items.filter { it.id in id_set }.associate { it.id to next(it.labels) },
+            _search_state.value.all_items.filter { it.id in id_set }.associate { it.id to next(it).labels },
         )
+    }
+
+    private fun patch_search_moved_from_sent(moved_by_id: Map<String, Boolean>) {
+        val current = _search_state.value.all_items
+        val next = current.map { item -> moved_by_id[item.id]?.let { item.with_moved_from_sent(it) } ?: item }
+        if (next.indices.any { next[it] !== current[it] }) {
+            _search_state.value = _search_state.value.copy(all_items = next)
+        }
     }
 
     private fun revert_move_labels(items: List<InboxItem>) {
         if (items.isEmpty()) return
-        val by_id = items.associate { it.id to it.labels }
+        val before = items.associateBy { it.id }
+        val restore = { item: InboxItem ->
+            before[item.id]?.let { previous ->
+                item.copy(labels = previous.labels).with_moved_from_sent(previous.raw_item.moved_from_sent)
+            } ?: item
+        }
         _inbox_state.value = _inbox_state.value.copy(
-            items = _inbox_state.value.items.map { by_id[it.id]?.let { labels -> it.copy(labels = labels) } ?: it },
+            items = _inbox_state.value.items.map(restore),
         )
         val thread = _thread_state.value
         val thread_item = thread.item
-        val restored = thread_item?.let { by_id[it.id] }
-        if (thread_item != null && restored != null) {
-            _thread_state.value = thread.copy(item = thread_item.copy(labels = restored))
+        if (thread_item != null && thread_item.id in before) {
+            _thread_state.value = thread.copy(item = restore(thread_item))
         }
-        patch_search_labels(by_id)
+        patch_search_labels(items.associate { it.id to it.labels })
     }
 
     fun move_to_folder_bulk(
@@ -5355,19 +5367,28 @@ class MailViewModel @Inject constructor(
         folder_token: String,
         display_name: String,
         with_undo: Boolean = false,
+        from_sent_view: Boolean = _inbox_state.value.current_folder == "sent",
     ) {
         val ids = item_ids.filter { it != DEMO_PHISH_ITEM_ID }
         if (ids.isEmpty()) return
         val id_set = ids.toSet()
         val current_folder = _inbox_state.value.current_folder
+        val tracks_sent_moves = repository.supports_sent_moves
+        val moved_from_sent = if (tracks_sent_moves && from_sent_view) true else null
         val stays_visible = current_folder == "label:$folder_token" ||
-            current_folder in all_mail_folder_ids
+            current_folder in all_mail_folder_ids ||
+            (current_folder == "sent" && tracks_sent_moves && !from_sent_view)
         val previous = _inbox_state.value.items
         val removed_items = previous.filter { it.id in id_set }
         val search_before = _search_state.value.all_items.filter { it.id in id_set }
         val from_label = folder_label_token(current_folder)
         var search_removed: List<InboxItem> = emptyList()
-        apply_move_labels(id_set, folder_token, from_label)
+        apply_move_labels(id_set, folder_token, from_label, moved_from_sent)
+        if (moved_from_sent == true) {
+            patch_search_moved_from_sent(
+                search_before.filter { it.raw_item.item_type == "sent" }.associate { it.id to true },
+            )
+        }
         val move_steps = HashMap<String, Int>()
         removed_items.forEach { item ->
             if (item.is_read) return@forEach
@@ -5390,11 +5411,12 @@ class MailViewModel @Inject constructor(
         }
         val affected_label_caches = removed_items.flatMap { it.labels }.map { "label:$it" }
         invalidate_caches_except_current(
-            listOf("label:$folder_token", "inbox", current_folder) + affected_label_caches,
+            listOf("label:$folder_token", "inbox", current_folder) + affected_label_caches +
+                listOfNotNull("sent".takeIf { tracks_sent_moves }),
         )
         viewModelScope.launch {
             try {
-                val failed_ids = repository.move_to_folder_bulk(ids, folder_token, from_label)
+                val failed_ids = repository.move_to_folder_bulk(ids, folder_token, from_label, moved_from_sent)
                 if (failed_ids.size < ids.size) confirm_stats_delta(stats_change) else revert_stats_delta(stats_change)
                 if (failed_ids.isEmpty()) {
                     runCatching {
@@ -5417,6 +5439,7 @@ class MailViewModel @Inject constructor(
                                     search_before = search_before,
                                     search_removed = search_removed,
                                     stats_change = stats_change,
+                                    from_sent_view = from_sent_view,
                                 ),
                             )
                         }
@@ -5432,6 +5455,10 @@ class MailViewModel @Inject constructor(
                     if (!stays_visible) {
                         undo_local_restore(removed_items.filter { it.id in failed_ids })
                         undo_search_restore(search_removed.filter { it.id in failed_ids })
+                        patch_search_moved_from_sent(
+                            search_before.filter { it.id in failed_ids }
+                                .associate { it.id to it.raw_item.moved_from_sent },
+                        )
                     }
                     if (failed_ids.size < ids.size) load_stats(force = true)
                     emit_toast(context.getString(R.string.failed_to_move_items))
@@ -5452,15 +5479,23 @@ class MailViewModel @Inject constructor(
         val search_before: List<InboxItem>,
         val search_removed: List<InboxItem>,
         val stats_change: StatsChange? = null,
+        val from_sent_view: Boolean = false,
     )
 
     private fun undo_folder_move(move: FolderMoveUndo) {
+        val tracks_sent_moves = repository.supports_sent_moves
+        val restores = folder_move_undo_restores(
+            move.ids,
+            move.search_before + move.before,
+            move.from_label?.takeIf { it != move.folder_token },
+            tracks_sent_moves,
+            move.from_sent_view,
+        )
         val strip_ids = folder_move_undo_strip_ids(
             move.ids,
             move.folder_token,
             (move.search_before + move.before).associate { it.id to it.labels },
         )
-        val restore_label = move.from_label?.takeIf { it != move.folder_token }
         val undo_change = undo_stats_delta(move.stats_change)
         revert_move_labels(move.before)
         patch_search_labels(move.search_before.associate { it.id to it.labels })
@@ -5468,22 +5503,35 @@ class MailViewModel @Inject constructor(
             undo_local_restore(move.before)
             undo_search_restore(move.search_removed)
         }
+        patch_search_moved_from_sent(move.search_before.associate { it.id to it.raw_item.moved_from_sent })
         protect_restored(move.ids)
         invalidate_caches_except_current(
             listOf("label:${move.folder_token}", "inbox", move.folder) +
-                move.before.flatMap { it.labels }.map { "label:$it" },
+                move.before.flatMap { it.labels }.map { "label:$it" } +
+                listOfNotNull("sent".takeIf { tracks_sent_moves }),
         )
         viewModelScope.launch {
             val failed = mutableSetOf<String>()
-            if (strip_ids.isNotEmpty()) {
-                failed.addAll(repository.remove_label_bulk(strip_ids, move.folder_token))
+            val strip: suspend () -> Unit = {
+                if (strip_ids.isNotEmpty()) {
+                    failed.addAll(repository.remove_label_bulk(strip_ids, move.folder_token))
+                }
             }
-            if (restore_label != null) {
-                failed.addAll(repository.add_label_bulk(move.ids, restore_label))
+            val restore: suspend () -> Unit = {
+                restores.forEach {
+                    failed.addAll(repository.add_label_bulk(it.ids, it.label_token, it.moved_from_sent))
+                }
+            }
+            if (tracks_sent_moves) {
+                restore()
+                strip()
+            } else {
+                strip()
+                restore()
             }
             runCatching {
                 if (strip_ids.isNotEmpty()) search_index_manager.remove_label_token(strip_ids, move.folder_token)
-                if (restore_label != null) search_index_manager.add_label_token(move.ids, restore_label)
+                restores.forEach { search_index_manager.add_label_token(it.ids, it.label_token) }
             }
             if (failed.isNotEmpty()) emit_toast(context.getString(R.string.failed_to_move_items))
             confirm_stats_delta(undo_change)
@@ -6034,7 +6082,7 @@ class MailViewModel @Inject constructor(
                     reindex = { search_index_manager.mark_unarchived(it) },
                     restore = { ids ->
                         repository.unarchive(ids, lookup_raw_items(ids), thread_tokens)
-                        source_label?.let { return_to_archive_source(ids, it, message_scope) }
+                        source_label?.let { return_to_archive_source(ids, it, message_scope, target_items) }
                     },
                     pending = archive_job,
                     stats_change = stats_change,
@@ -6102,11 +6150,24 @@ class MailViewModel @Inject constructor(
         return left
     }
 
-    private suspend fun return_to_archive_source(ids: List<String>, label_token: String, message_scope: Boolean) {
-        if (message_scope) {
-            ids.forEach { repository.add_label_to_item(it, label_token) }
+    private suspend fun return_to_archive_source(
+        ids: List<String>,
+        label_token: String,
+        message_scope: Boolean,
+        before: List<InboxItem>,
+    ) {
+        val tracks_sent_moves = repository.supports_sent_moves
+        val moved_ids = if (tracks_sent_moves) {
+            before.filter { it.is_moved_out_of_sent }.mapTo(HashSet()) { it.id }
         } else {
-            repository.add_label_bulk(ids, label_token)
+            emptySet<String>()
+        }
+        ids.groupBy { if (it in moved_ids) true else null }.forEach { (moved_from_sent, group) ->
+            if (message_scope) {
+                group.forEach { repository.add_label_to_item(it, label_token, moved_from_sent) }
+            } else {
+                repository.add_label_bulk(group, label_token, moved_from_sent)
+            }
         }
         invalidate_caches(listOf("archive", "label:$label_token"))
     }
@@ -6836,8 +6897,12 @@ class MailViewModel @Inject constructor(
             ),
         )
         pending_removed_ids.addAll(item_ids)
+        if (repository.supports_sent_moves) clear_removal_protection(item_ids)
         protect_removed(item_ids)
-        invalidate_caches(listOf("inbox", "archive", "label:$label_token"))
+        invalidate_caches(
+            listOf("inbox", "archive", "label:$label_token") +
+                listOfNotNull("sent".takeIf { repository.supports_sent_moves }),
+        )
         viewModelScope.launch {
             try {
                 val removed = repository.remove_label_bulk(item_ids, label_token).isEmpty()
@@ -8892,7 +8957,7 @@ internal fun folder_matches_item(folder: String, item: InboxItem): Boolean = whe
     "trash" -> item.is_trashed
     "spam" -> item.is_spam
     "archive" -> item.is_archived && !item.is_trashed && !item.is_spam
-    "sent" -> item.raw_item.item_type == "sent" && !item.is_trashed && !item.is_spam
+    "sent" -> item.raw_item.item_type == "sent" && !item.is_trashed && !item.is_spam && !item.is_moved_out_of_sent
     "drafts" -> item.raw_item.item_type == "draft" && !item.is_trashed
     "scheduled" -> item.raw_item.item_type == "scheduled" && !item.is_trashed
     "outbox" -> item.raw_item.item_type == "outbox" && !item.is_trashed

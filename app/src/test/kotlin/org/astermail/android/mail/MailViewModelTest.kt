@@ -220,6 +220,67 @@ class MailViewModelTest {
         coVerify(exactly = 0) { repository.mark_read_bulk(any()) }
     }
 
+    private fun sent_row(id: String, labels: List<String> = emptyList()) =
+        fake_inbox_page(1).items.first().copy(
+            id = id,
+            thread_token = "thread_$id",
+            labels = labels,
+            raw_item = MailItem(id = id, item_type = "sent"),
+        )
+
+    private fun TestScope.open_sent(supported: Boolean, rows: List<InboxItem>) {
+        every { repository.supports_sent_moves } returns supported
+        coEvery { repository.fetch_sent(any(), any(), any(), any(), any()) } returns
+            Result.success(InboxPage(rows, false, null, rows.size))
+        vm.load_inbox("sent", force = true)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a move from sent removes the row and undo returns it with the flag cleared`() = runTest {
+        open_sent(true, listOf(sent_row("plain"), sent_row("filed", listOf("home"))))
+        coEvery { repository.move_to_folder_bulk(any(), any(), any(), any()) } returns emptySet()
+        var undo: (() -> Unit)? = null
+        val collector = launch { vm.toast_events.collect { event -> event.on_undo?.let { undo = it } } }
+        runCurrent()
+
+        vm.move_to_folder_bulk(listOf("plain", "filed"), "work", "Work", with_undo = true)
+        advanceUntilIdle()
+
+        assertTrue(vm.inbox_state.value.items.isEmpty())
+        coVerify { repository.move_to_folder_bulk(listOf("plain", "filed"), "work", null, true) }
+
+        undo!!.invoke()
+        advanceUntilIdle()
+
+        coVerify { repository.add_label_bulk(listOf("filed"), "home", false) }
+        coVerify { repository.remove_label_bulk(listOf("plain", "filed"), "work") }
+        collector.cancel()
+    }
+
+    @Test
+    fun `a move from sent sends no new field when the server lacks support`() = runTest {
+        open_sent(false, listOf(sent_row("plain")))
+        coEvery { repository.move_to_folder_bulk(any(), any(), any(), any()) } returns emptySet()
+
+        vm.move_to_folder_bulk(listOf("plain"), "work", "Work")
+        advanceUntilIdle()
+
+        coVerify { repository.move_to_folder_bulk(listOf("plain"), "work", null, null) }
+    }
+
+    @Test
+    fun `a move made outside the sent view keeps the row in sent`() = runTest {
+        open_sent(true, listOf(sent_row("plain")))
+        coEvery { repository.move_to_folder_bulk(any(), any(), any(), any()) } returns emptySet()
+
+        vm.move_to_folder_bulk(listOf("plain"), "work", "Work", from_sent_view = false)
+        advanceUntilIdle()
+
+        coVerify { repository.move_to_folder_bulk(listOf("plain"), "work", null, null) }
+        assertEquals(listOf("plain"), vm.inbox_state.value.items.map { it.id })
+    }
+
     @Test
     fun `load_inbox sets loading then populates items`() = runTest {
         val page = fake_inbox_page(3)

@@ -3606,7 +3606,13 @@ private fun detail_overlays(
             on_pick = { picked ->
                 val display = picked.encrypted_name?.takeIf { it.isNotBlank() }
                     ?: unnamed_folder_label
-                mail_vm.move_to_folder_bulk(listOf(email_id), picked.label_token, display)
+                mail_vm.move_to_folder_bulk(
+                    listOf(email_id),
+                    picked.label_token,
+                    display,
+                    from_sent_view = source_folder == "sent" &&
+                        inbox_state_for_folder.items.any { it.id == email_id },
+                )
                 show_folder_sheet = false
                 on_back()
             },

@@ -22,6 +22,7 @@
 package org.astermail.android.ui.search
 
 import org.astermail.android.mail.InboxItem
+import org.astermail.android.mail.is_moved_out_of_sent
 import org.astermail.android.mail.strip_leading_css
 import org.astermail.android.security.saved_contact_name
 import java.text.Normalizer
@@ -550,7 +551,7 @@ private fun operator_result(item: InboxItem, op: SearchOperator, env: SearchEnv)
     }
     "in" -> when (op.value) {
         "inbox" -> is_received_item(item) && !item.is_trashed && !item.is_archived && !item.is_spam
-        "sent" -> item.raw_item.item_type == "sent"
+        "sent" -> item.raw_item.item_type == "sent" && !item.is_moved_out_of_sent
         "drafts", "draft" -> item.raw_item.item_type == "draft"
         "trash" -> item.is_trashed
         "archive", "archived" -> item.is_archived
