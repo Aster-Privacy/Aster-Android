@@ -173,21 +173,26 @@ class MessageEscrow @Inject constructor(
         )
     }
 
-    suspend fun forget(message_ids: Collection<String>) {
+    suspend fun forget(message_ids: Collection<String>, still_current: () -> Boolean = { true }): Boolean {
         val gone = message_ids.filter { it.isNotBlank() }.toSet()
-        if (gone.isEmpty()) return
+        if (gone.isEmpty()) return true
         val row_keys = ArrayList<String>()
         var cursor: String? = null
         var pages = 0
         while (pages < max_forget_pages) {
             pages++
-            val page = ratchet_api.list_plaintext_escrows(cursor) ?: break
+            if (!still_current()) return false
+            val page = ratchet_api.list_plaintext_escrows(cursor) ?: return false
             page.entries
                 .map { it.message_id }
                 .filterTo(row_keys) { it.removePrefix(bound_key_prefix).substringBefore(':') in gone }
             cursor = page.next_cursor ?: break
         }
-        row_keys.chunked(forget_batch).forEach { ratchet_api.delete_plaintext_escrows(it) }
+        var done = true
+        row_keys.chunked(forget_batch).forEach {
+            if (!still_current() || !ratchet_api.delete_plaintext_escrows(it)) done = false
+        }
+        return done
     }
 
     suspend fun fetch(dedupe_key: String): String? {
@@ -290,7 +295,7 @@ class MessageEscrow @Inject constructor(
         private const val nonce_length = 12
         private const val escrow_salt = "Aster_Mail_Plaintext_Escrow"
         private const val escrow_info = "plaintext_escrow_key"
-        private const val max_forget_pages = 10
+        private const val max_forget_pages = 40
         private const val forget_batch = 500
         private const val aad_prefix = "aster.escrow.v2\u0000"
         private const val bound_aad_prefix = "aster.escrow.v3\u0000"

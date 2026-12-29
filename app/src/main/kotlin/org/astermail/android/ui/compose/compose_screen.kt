@@ -1829,6 +1829,12 @@ private fun compose_screen_content(
         mode,
         alias_options.count { !is_sending_disabled_sender(it, sending_disabled_keys) },
         sender_chosen,
+        thread_compose && received_address_unmatched(
+            target_thread_message(reply_to, thread_snapshot_from(thread_state)),
+            alias_options,
+            user_email,
+            routing_tokens,
+        ),
     )
     val show_sender_mismatch = !mismatch_acknowledged && sender_uncertain
 

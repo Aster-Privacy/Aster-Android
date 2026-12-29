@@ -290,6 +290,9 @@ object folder_lock_store {
         return tokens.any { it in locked }
     }
 
+    @Volatile
+    var contents_purged_listener: (() -> Unit)? = null
+
     @Synchronized
     fun lock_all() {
         val entries = unlocked.toMap()

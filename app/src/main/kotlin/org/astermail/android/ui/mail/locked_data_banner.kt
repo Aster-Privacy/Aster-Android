@@ -281,12 +281,7 @@ fun recover_data_dialog(
                         },
                         label = stringResource(R.string.recovery_code),
                         placeholder = stringResource(R.string.recovery_code_placeholder),
-                        keyboard_options = KeyboardOptions(
-                            keyboardType = KeyboardType.Text,
-                            capitalization = KeyboardCapitalization.Characters,
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Done,
-                        ),
+                        keyboard_options = org.astermail.android.ui.auth.code_keyboard_options(androidx.compose.ui.text.input.KeyboardCapitalization.Characters),
                         keyboard_actions = KeyboardActions(onDone = { if (can_submit && !is_recovering) submit() }),
                         singleLine = true,
                         enabled = !is_recovering,

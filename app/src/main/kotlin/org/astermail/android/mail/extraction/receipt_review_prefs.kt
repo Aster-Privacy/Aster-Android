@@ -54,6 +54,12 @@ private class secure_receipt_review_storage(private val context: Context) : rece
     }
 }
 
+fun migrate_receipt_review(context: Context) {
+    val legacy = legacy_receipt_prefs(context)
+    if (!legacy.contains(receipt_review_store_pref_key)) return
+    move_receipt_review(legacy, SecurePrefs.open(context, receipt_review_secure_prefs_name))
+}
+
 fun receipt_review_store_for(context: Context): receipt_review_store =
     receipt_review_store(secure_receipt_review_storage(context.applicationContext))
 

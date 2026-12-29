@@ -212,6 +212,7 @@ fun reply_identity(
     routed_address: String? = null,
     recipients: List<String?> = emptyList(),
     chosen: String? = null,
+    identities_incomplete: Boolean = false,
 ): invite_reply_identity {
     val primary_name = primary_display_name?.let { itip_js_trim(it) }?.takeIf { it.isNotEmpty() }
     val attendees = attendee_addresses.mapNotNull { it?.let(::itip_js_trim) }.filter { it.isNotEmpty() }
@@ -259,7 +260,7 @@ fun reply_identity(
         .mapNotNull(::sending)
         .distinctBy { normalize_address_ignoring_dots(it.reply_email) }
     if (candidates.size == 1) return candidates.first()
-    val has_other_identities = options.any { it.type != invite_sender_type.primary } ||
+    val has_other_identities = identities_incomplete || options.any { it.type != invite_sender_type.primary } ||
         attendees.any(own_addresses::is_catch_all)
     if (candidates.isEmpty() && !has_other_identities) return sending(self_email) ?: unresolved
     return unresolved

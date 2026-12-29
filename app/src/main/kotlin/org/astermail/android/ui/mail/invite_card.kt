@@ -135,6 +135,9 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
         settings.ghost_aliases,
         settings.domains,
         catch_all_enabled,
+        settings.aliases_settled,
+        settings.custom_domain_addresses_settled,
+        settings.ghost_aliases_settled,
     ) {
         val addresses = buildList {
             settings.aliases.filter { !it.decryption_failed }.forEach {
@@ -155,6 +158,12 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
                 .filter { it.status == "active" && it.catch_all_enabled && !it.is_shared }
                 .map { it.domain_name },
             catch_all_enabled = catch_all_enabled,
+            identities_incomplete = !settings.aliases_settled ||
+                !settings.custom_domain_addresses_settled ||
+                !settings.ghost_aliases_settled ||
+                settings.aliases.any { it.decryption_failed } ||
+                settings.custom_domain_addresses.any { it.decryption_failed } ||
+                settings.ghost_aliases.any { it.decryption_failed },
             routing_tokens = org.astermail.android.ui.compose.reaction_routing_token_map(
                 aliases = settings.aliases,
                 custom_domain_addresses = settings.custom_domain_addresses,

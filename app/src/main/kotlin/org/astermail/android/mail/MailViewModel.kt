@@ -1052,10 +1052,16 @@ class MailViewModel @Inject constructor(
     }
 
     private fun watch_folder_locks() {
+        org.astermail.android.folders.folder_lock_store.contents_purged_listener = {
+            viewModelScope.launch { runCatching { repository.clear_cached_message_bodies() } }
+        }
         viewModelScope.launch {
+            var locked_before = org.astermail.android.folders.folder_lock_store.locked_folder_tokens()
             org.astermail.android.folders.folder_lock_store.revision.drop(1).collect {
                 hide_locked_folder_content()
-                runCatching { repository.clear_cached_message_bodies() }
+                val locked_now = org.astermail.android.folders.folder_lock_store.locked_folder_tokens()
+                if (!locked_before.containsAll(locked_now)) runCatching { repository.clear_cached_message_bodies() }
+                locked_before = locked_now
             }
         }
     }
@@ -3053,13 +3059,11 @@ class MailViewModel @Inject constructor(
                         cc_addresses = addresses?.second ?: emptyList(),
                         bcc_addresses = addresses?.third ?: emptyList(),
                         send_options = envelope?.send_options ?: DraftSendOptions(),
-                        draft_attachments = runCatching {
-                            materialize_draft_attachments(
+                        draft_attachments = materialize_draft_attachments(
                                 draft_attachments_dir(context.cacheDir, item.id),
                                 envelope?.draft_attachments.orEmpty(),
                                 repository::seal_draft_file,
-                            )
-                        }.getOrDefault(emptyList()),
+                            ),
                     )
                     val source_link = repository.fetch_draft_source_link(draft_id)
                     val source = source_link?.let { (source_id, _) ->

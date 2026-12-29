@@ -173,16 +173,15 @@ internal fun materialize_draft_attachments(
     if (attachments.isEmpty()) return emptyList()
     dir.mkdirs()
     return attachments.mapIndexedNotNull { index, att ->
-        runCatching {
-            val bytes = android.util.Base64.decode(att.data, android.util.Base64.DEFAULT)
-            val file = java.io.File(dir, safe_draft_file_name(index, att.filename))
-            file.writeBytes(seal(file.name, bytes))
-            DraftAttachmentFile(
-                path = file.absolutePath,
-                name = att.filename,
-                size_bytes = bytes.size.toLong(),
-                mime_type = att.content_type,
-            )
-        }.getOrNull()
+        val bytes = runCatching { android.util.Base64.decode(att.data, android.util.Base64.DEFAULT) }.getOrNull()
+            ?: return@mapIndexedNotNull null
+        val file = java.io.File(dir, safe_draft_file_name(index, att.filename))
+        file.writeBytes(seal(file.name, bytes))
+        DraftAttachmentFile(
+            path = file.absolutePath,
+            name = att.filename,
+            size_bytes = bytes.size.toLong(),
+            mime_type = att.content_type,
+        )
     }
 }

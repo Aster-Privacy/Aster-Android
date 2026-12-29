@@ -224,7 +224,8 @@ class MailRepositoryTest {
     private val outbox_row_key = ByteArray(32) { 11 }
 
     private val encryption_api: org.astermail.android.api.encryption.EncryptionApi = mockk {
-        coEvery { get_encryption_settings() } returns org.astermail.android.api.encryption.EncryptionSettings()
+        coEvery { get_encryption_settings() } returns
+            org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = true)
     }
 
     private fun first_seen_sender_pins(): org.astermail.android.mail.ratchet.RatchetIdentityPinStore {
@@ -8206,6 +8207,6 @@ class MailRepositoryTest {
     fun `deleting a message for good also removes its server copy`() = runTest {
         repo.delete_permanent("item_1")
 
-        coVerify(timeout = 5_000) { ratchet_decryptor.forget_server_copies(listOf("item_1")) }
+        coVerify(timeout = 5_000) { ratchet_decryptor.forget_server_copies(listOf("item_1"), any()) }
     }
 }
