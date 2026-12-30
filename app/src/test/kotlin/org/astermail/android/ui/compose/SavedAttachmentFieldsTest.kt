@@ -29,6 +29,23 @@ import org.junit.Test
 
 class SavedAttachmentFieldsTest {
     @Test
+    fun files_already_attached_are_not_downloaded_again() {
+        val remaining = not_yet_attached(listOf("a.pdf", "image.png", "image.png"), listOf("image.png", "a.pdf")) { it }
+
+        assertEquals(listOf("image.png"), remaining)
+    }
+
+    @Test
+    fun an_unreadable_file_blocks_replacing_a_saved_draft() {
+        val load = org.astermail.android.mail.DraftAttachmentLoad(
+            problem = org.astermail.android.mail.DraftAttachmentProblem.Unreadable("a.pdf"),
+        )
+
+        assertEquals(true, load.would_drop_saved_file("11111111-2222-3333-4444-555555555555"))
+        assertEquals(false, load.would_drop_saved_file(null))
+    }
+
+    @Test
     fun attachments_survive_a_saved_state_round_trip() {
         val uri: Uri = mockk()
         every { uri.toString() } returns "file:///cache/report.pdf"

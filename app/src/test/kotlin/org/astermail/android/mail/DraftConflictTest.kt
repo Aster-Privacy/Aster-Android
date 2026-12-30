@@ -414,6 +414,19 @@ class DraftConflictTest {
     }
 
     @Test
+    fun opening_without_a_server_read_keeps_the_link_to_the_copy() = runTest {
+        save("<p>one</p>")
+        edit_elsewhere()
+        val copy = save("<p>two</p>").getOrThrow()
+
+        repo.note_draft_opened(server_id)
+        val id = repo.save_draft(subject = "Hi", body_html = "<p>three</p>", existing_draft_id = server_id).getOrThrow()
+
+        assertEquals(copy, id)
+        assertEquals(2, created)
+    }
+
+    @Test
     fun a_draft_without_a_known_version_is_copied_not_replaced() = runTest {
         created = 1
         server[server_id] = org.astermail.android.api.mail.DraftItem(

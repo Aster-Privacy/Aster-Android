@@ -2729,6 +2729,18 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `undo keeps the message when the draft cannot be saved`() = runTest {
+        val pending_id = schedule_threaded_reply()
+        coEvery { mail_api.create_draft(any()) } throws org.astermail.android.api.ApiError.ServerError(503)
+        coEvery { mail_api.update_draft(any(), any()) } throws org.astermail.android.api.ApiError.ServerError(503)
+
+        val undone = await_real { repo.undo_pending_send_now(pending_id) }
+
+        assertFalse(undone)
+        assertEquals("undone", pending_send_dao.get_by_id(pending_id)?.status)
+    }
+
+    @Test
     fun `a held undo never overwrites a draft edited after the undo`() = runTest {
         held_undo_row("held_newer", draft_uuid, recorded_version = 5)
         coEvery { mail_api.get_draft(draft_uuid) } returns org.astermail.android.api.mail.DraftItem(
@@ -2944,14 +2956,14 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `a held undo does not bring back a draft that is already gone`() = runTest {
+    fun `a held undo of a draft deleted elsewhere saves the message as a new draft`() = runTest {
         held_undo_row("held_gone", draft_uuid)
         coEvery { mail_api.get_draft(draft_uuid) } throws org.astermail.android.api.ApiError.NotFoundError
 
         await_real { repo.reconcile_pending_sends() }
 
         coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
-        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
         assertNull(pending_send_dao.get_by_id("held_gone"))
     }
 
@@ -4623,6 +4635,8 @@ class MailRepositoryTest {
     @Test
     fun `undo cancels a scheduled send without deleting the draft`() = runTest {
         coEvery { mail_api.create_message(any()) } returns CreateMailItemResponse(id = "safety_draft_6", success = true)
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "undone_copy", success = true)
 
         repo.schedule_send_with_undo(
             to = listOf("friend@astermail.org"),
@@ -4653,6 +4667,8 @@ class MailRepositoryTest {
     fun `undo cancels the send that was already queued for the draft`() = runTest {
         every { session_key_store.get_user_id() } returns "user_1"
         pending_send_dao.upsert(pending_row("pend_queued", draft_id = "draft_q"))
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "undone_copy", success = true)
 
         val result = repo.schedule_send_with_undo(
             to = listOf("friend@astermail.org"),

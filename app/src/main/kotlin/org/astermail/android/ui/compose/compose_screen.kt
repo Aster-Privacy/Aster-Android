@@ -1771,18 +1771,19 @@ private fun compose_screen_content(
     LaunchedEffect(forward_source?.id, forward_listed.size) {
         val source = forward_source ?: return@LaunchedEffect
         if (forward_listed.isEmpty() || forward_loaded_for == source.id) return@LaunchedEffect
-        forward_loaded_for = source.id
+        val own_attachments = attachments.filterNot { it.uri.toString() in forwarded_uri_list }
+        val already_forwarded = attachments.filter { it.uri.toString() in forwarded_uri_list }.map { it.name }
         val plan = plan_forward_attachments(
             listed = forward_listed,
             inline_references = org.astermail.android.ui.mail.inline_cid_references(quoted_html.orEmpty()),
-            existing_count = attachments.size + inline_images.size,
-            existing_bytes = attachments.sumOf { it.size } + inline_images.sumOf { it.size },
+            existing_count = own_attachments.size + inline_images.size,
+            existing_bytes = own_attachments.sumOf { it.size } + inline_images.sumOf { it.size },
             max_count = max_attachments_per_send,
             max_file_bytes = AttachmentLimits.max_bytes(),
             max_total_bytes = AttachmentLimits.total_max_bytes(),
         )
         var failed_name: String? = null
-        for (listed in plan.carried) {
+        for (listed in not_yet_attached(plan.carried, already_forwarded) { it.filename }) {
             val downloaded = kotlinx.coroutines.suspendCancellableCoroutine<Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>>> { continuation ->
                 mail_vm.download_attachment(listed, source.id) { result ->
                     if (continuation.isActive) continuation.resumeWith(Result.success(result))
@@ -1809,6 +1810,7 @@ private fun compose_screen_content(
             forwarded_uri_list = forwarded_uri_list + stored.uri.toString()
             attachments = attachments + AttachmentItem(stored.uri, stored.name, stored.size, stored.mime_type)
         }
+        forward_loaded_for = source.id
         if (failed_name != null) {
             send_error = context.getString(R.string.attachment_read_failed, failed_name)
         } else if (plan.dropped.isNotEmpty()) {
@@ -2014,6 +2016,7 @@ private fun compose_screen_content(
                 on_back()
             } else {
                 draft_status = draft_save_status.failed
+                if (problem != null) show_draft_attachment_problem(problem, exit_attachments)
                 app_toast.show(context.getString(R.string.save_failed))
             }
         }
@@ -2080,6 +2083,11 @@ private fun compose_screen_content(
             if (!autosave_allowed()) return@launch
             val draft_body_html = draft_body_for_save_off_main()
             if (!autosave_allowed()) return@launch
+            if (loaded_attachments.would_drop_saved_file(current_draft_id)) {
+                draft_status = draft_save_status.failed
+                attachment_problem?.let { show_draft_attachment_problem(it, save_attachments) }
+                return@launch
+            }
             val result = mail_vm.save_draft(
                 subject = subject,
                 body_html = draft_body_html,
@@ -2364,7 +2372,11 @@ private fun compose_screen_content(
         onDispose { lifecycle_owner_for_draft.lifecycle.removeObserver(observer) }
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { org.astermail.android.share.release_share_imports(attachments.map { it.uri }) }
+        onDispose {
+            if ((context as? android.app.Activity)?.isChangingConfigurations != true) {
+                org.astermail.android.share.release_share_imports(attachments.map { it.uri })
+            }
+        }
     }
 
     val footer_secured_by_plain = stringResource(R.string.compose_footer_secured_by_plain)

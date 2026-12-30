@@ -64,6 +64,7 @@ import org.astermail.android.labels.as_conversation_member
 import org.astermail.android.mail.ratchet.PostQuantumCoverage
 import org.astermail.android.notifications.MailPollingWorker
 import org.astermail.android.api.send.ExternalAttachmentPayload
+import org.astermail.android.ui.compose.would_drop_saved_file
 import org.astermail.android.ui.mail.MessageAttachment
 
 private const val INBOX_FETCH_BACKSTOP_MS = 50_000L
@@ -8550,6 +8551,9 @@ class MailViewModel @Inject constructor(
                     }
                 } ?: DraftAttachmentLoad()
                 attachment_problem = loaded.problem
+                if (loaded.would_drop_saved_file(existing_draft_id)) {
+                    return@withContext Result.failure(IllegalStateException("attachment unreadable"))
+                }
                 repository.save_draft(
                     send_options = send_options,
                     subject = subject,
