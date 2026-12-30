@@ -234,7 +234,24 @@ class MailRepositoryTest {
             org.astermail.android.mail.ratchet.SavedKeyCheck.FIRST
         every { pins.is_external_route_held(any()) } answers { firstArg<String>() in held_routes }
         coEvery { pins.accept_external_route(any()) } answers { held_routes.remove(firstArg<String>()) }
+        every { pins.owner_key_pin(any()) } answers { owner_pins[firstArg<String>()] }
+        coEvery { pins.flag_owner_key_change(any(), any(), any()) } answers {
+            flagged_owner_keys.add(firstArg<String>() to secondArg<String>())
+            mockk(relaxed = true)
+        }
         return pins
+    }
+
+    private val owner_pins = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val flagged_owner_keys = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+
+    private fun serve_new_recipient_key(): Pair<String, String> {
+        val keys = org.astermail.android.crypto.PgpKeyGenerator.generate("Friend", "friend@astermail.org", "pw".toCharArray())
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(username = "friend", public_key = keys.armored_public_key)
+        val fingerprint = org.astermail.android.mail.ratchet.PrekeyBindingVerifier
+            .owner_fingerprint(keys.armored_public_key)!!
+        return keys.armored_public_key to fingerprint
     }
 
     private val held_routes = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -5615,6 +5632,30 @@ class MailRepositoryTest {
 
         assertEquals(1, found.size)
         assertTrue(found[0].contains("BEGIN PGP PUBLIC KEY"))
+    }
+
+    @Test
+    fun `an attachment is not sealed to a key that differs from the saved contact key`() = runTest {
+        val (_, served) = serve_new_recipient_key()
+        owner_pins["friend@astermail.org"] = "0".repeat(40)
+
+        val result = runCatching {
+            repo.fetch_internal_public_keys(listOf("friend@astermail.org"), "me@astermail.org")
+        }
+
+        assertTrue(result.exceptionOrNull() is IllegalStateException)
+        assertEquals(listOf("friend@astermail.org" to served), flagged_owner_keys.toList())
+    }
+
+    @Test
+    fun `an attachment is sealed to a key that matches the saved contact key`() = runTest {
+        val (armored, served) = serve_new_recipient_key()
+        owner_pins["friend@astermail.org"] = served.uppercase()
+
+        val found = repo.fetch_internal_public_keys(listOf("friend@astermail.org"), "me@astermail.org")
+
+        assertEquals(listOf(armored), found)
+        assertTrue(flagged_owner_keys.isEmpty())
     }
 
     @Test

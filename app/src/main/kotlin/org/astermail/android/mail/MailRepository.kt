@@ -9788,9 +9788,28 @@ class MailRepository @Inject constructor(
             if (key.isNullOrBlank()) {
                 throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), lookup_error)
             }
+            require_pinned_recipient_key(recipient, key)
             keys.add(key)
         }
         return keys
+    }
+
+    private suspend fun require_pinned_recipient_key(recipient: String, served_key: String) {
+        val pins = identity_pins_provider?.get() ?: return
+        val pinned = try {
+            pins.owner_key_pin(recipient)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), t)
+        }
+        if (pinned.isNullOrBlank()) return
+        val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
+        if (org.astermail.android.mail.ratchet.owner_key_trusted(pinned, served)) return
+        if (served != null) {
+            runCatching { pins.flag_owner_key_change(recipient, served, System.currentTimeMillis()) }
+        }
+        throw IllegalStateException(context.getString(R.string.e2e_identity_changed_blocked))
     }
 
     private fun decode_attachment_data(data: String): ByteArray =
