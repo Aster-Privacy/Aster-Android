@@ -37,6 +37,14 @@ import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import org.astermail.android.api.ratchet.EscrowUpload
+import org.astermail.android.api.ratchet.PlaintextEscrowEntry
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
@@ -1270,6 +1278,46 @@ class RatchetDecryptorTest {
 
     private fun chain_lane_decryptor(fixture: Fixture, stale_state: RatchetState, identity_pins: RatchetIdentityPinStore): RatchetDecryptor =
         lane_decryptor(fixture, stale_state, mockk(relaxed = true), escrow_returning(null), identity_pins, MemoryLaneReplayVault())
+
+    private fun reopens_from_the_stored_copy(unreadable_row: Boolean) = runBlocking {
+        val fixture = build_fixture()
+        val (body, live_state, stale_state) = lane_body_with_live_state(fixture)
+        var stored = JsonObject(mapOf("body" to JsonPrimitive(body)))
+        val removed = CompletableDeferred<Unit>()
+        val escrow_api = mockk<RatchetApi>(relaxed = true)
+        coEvery { escrow_api.upload_plaintext_escrow_durable(any()) } returns EscrowUpload.Stored(true)
+        coEvery { escrow_api.fetch_plaintext_escrow(any()) } returns
+            if (unreadable_row) PlaintextEscrowEntry("row", "AAAA", "AAAAAAAAAAAAAAAA") else null
+        val escrow_state = mockk<RatchetStateStore>(relaxed = true)
+        every { escrow_state.write_master_key() } answers { ByteArray(32) { 1 } }
+        every { escrow_state.master_key_candidates() } answers { listOf(ByteArray(32) { 1 }) }
+        val escrow = MessageEscrow(escrow_state, escrow_api)
+        val store = known_sender_store(fixture)
+
+        val first = lane_decryptor(fixture, live_state, mockk(relaxed = true), escrow, store)
+        first.use_lane_stripper {
+            RecoveryLaneStrip.without_recovery_lanes(stored)?.let { stripped -> stored = stripped }
+            removed.complete(Unit)
+            true
+        }
+        assertEquals("third message", first.try_decrypt(body, listOf(recipient_email), sender_email, "msg_keep"))
+        coVerify(timeout = 5_000, atLeast = 1) { escrow_api.upload_plaintext_escrow_durable(any()) }
+        withTimeoutOrNull(1_000) { removed.await() }
+
+        val second = lane_decryptor(fixture, stale_state, mockk(relaxed = true), escrow, store)
+        val reopened = stored["body"]!!.jsonPrimitive.content
+        assertEquals("third message", second.try_decrypt(reopened, listOf(recipient_email), sender_email, "msg_keep"))
+    }
+
+    @Test
+    fun `an opened message still opens when its saved copy is missing`() {
+        reopens_from_the_stored_copy(unreadable_row = false)
+    }
+
+    @Test
+    fun `an opened message still opens when its saved copy cannot be read`() {
+        reopens_from_the_stored_copy(unreadable_row = true)
+    }
 
     private fun with_lane(body: String, change: (RecoveryLaneData?) -> RecoveryLaneData?): String {
         val envelope = json.decodeFromString<RatchetEnvelope>(body)
