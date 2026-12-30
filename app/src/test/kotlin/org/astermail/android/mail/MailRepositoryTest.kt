@@ -5643,8 +5643,38 @@ class MailRepositoryTest {
             repo.fetch_internal_public_keys(listOf("friend@astermail.org"), "me@astermail.org")
         }
 
-        assertTrue(result.exceptionOrNull() is IllegalStateException)
+        assert_refused_for_identity(result.exceptionOrNull())
         assertEquals(listOf("friend@astermail.org" to served), flagged_owner_keys.toList())
+    }
+
+    private fun assert_refused_for_identity(error: Throwable?) {
+        assertEquals(SendFailureReason.IDENTITY_CHANGED, send_failure_reason_for(error))
+        assertTrue(is_permanent_send_failure_cause(error))
+    }
+
+    @Test
+    fun `a known contact with no saved key is refused until the key is compared`() = runTest {
+        serve_new_recipient_key()
+        every { ratchet_encryptor.is_known_recipient("me@astermail.org", "friend@astermail.org") } returns true
+        val known = repo.known_contacts_before_send(listOf("friend@astermail.org"), "me@astermail.org")
+
+        val result = runCatching {
+            repo.fetch_internal_public_keys(listOf("friend@astermail.org"), "me@astermail.org", known)
+        }
+
+        assertEquals(setOf("friend@astermail.org"), known)
+        assert_refused_for_identity(result.exceptionOrNull())
+    }
+
+    @Test
+    fun `a first contact with no saved key still gets the attachment`() = runTest {
+        val (armored, _) = serve_new_recipient_key()
+        val known = repo.known_contacts_before_send(listOf("friend@astermail.org"), "me@astermail.org")
+
+        val found = repo.fetch_internal_public_keys(listOf("friend@astermail.org"), "me@astermail.org", known)
+
+        assertTrue(known.isEmpty())
+        assertEquals(listOf(armored), found)
     }
 
     @Test

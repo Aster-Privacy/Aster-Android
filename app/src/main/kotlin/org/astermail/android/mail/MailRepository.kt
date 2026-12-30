@@ -9145,6 +9145,11 @@ class MailRepository @Inject constructor(
                 ),
                 attachment_plan?.manifest,
             )
+            val known_recipients = if (attachments.isEmpty()) {
+                emptySet()
+            } else {
+                known_contacts_before_send(shared_internal + hidden_bcc, from_addr)
+            }
             val sealed = seal_with_private_bcc(
                 from_addr,
                 shared_internal,
@@ -9177,6 +9182,7 @@ class MailRepository @Inject constructor(
                     from_addr,
                     sealing_recipients = shared_internal.takeIf { client_copies != null },
                     attachment_plan = attachment_plan,
+                    known_recipients = known_recipients,
                 )
             } else {
                 emptyList()
@@ -9372,6 +9378,7 @@ class MailRepository @Inject constructor(
 
             var recipient_bodies: Map<String, String>? = null
             var attachment_plan: SealedAttachmentPlan? = null
+            var known_recipients = emptySet<String>()
             val ratchet_body = if (internal_recipients.isNotEmpty()) {
                 if (from_addr.isBlank() || !ensure_ratchet_keys_ready()) {
                     throw IllegalStateException(context.getString(R.string.e2e_keys_not_ready))
@@ -9387,6 +9394,9 @@ class MailRepository @Inject constructor(
                     ),
                     attachment_plan?.manifest,
                 )
+                if (attachments.isNotEmpty()) {
+                    known_recipients = known_contacts_before_send(shared_internal + hidden_bcc, from_addr)
+                }
                 val sealed = seal_with_private_bcc(
                     from_addr,
                     shared_internal,
@@ -9412,6 +9422,7 @@ class MailRepository @Inject constructor(
                     from_addr,
                     hidden_bcc,
                     attachment_plan,
+                    known_recipients,
                 )
             } else {
                 emptyList()
@@ -9752,9 +9763,16 @@ class MailRepository @Inject constructor(
             }.getOrNull()
         }
 
+    internal fun known_contacts_before_send(recipients: List<String>, sender_email: String): Set<String> =
+        recipients.filter {
+            is_internal_recipient(it) && !is_own_address(it, sender_email) &&
+                ratchet_encryptor.is_known_recipient(sender_email, it)
+        }.toSet()
+
     internal suspend fun fetch_internal_public_keys(
         recipients: List<String>,
         sender_email: String? = null,
+        known_recipients: Set<String> = emptySet(),
     ): List<String> {
         val keys = ArrayList<String>()
         val seen = HashSet<String>()
@@ -9788,13 +9806,13 @@ class MailRepository @Inject constructor(
             if (key.isNullOrBlank()) {
                 throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), lookup_error)
             }
-            require_pinned_recipient_key(recipient, key)
+            require_pinned_recipient_key(recipient, key, recipient in known_recipients)
             keys.add(key)
         }
         return keys
     }
 
-    private suspend fun require_pinned_recipient_key(recipient: String, served_key: String) {
+    private suspend fun require_pinned_recipient_key(recipient: String, served_key: String, known_contact: Boolean) {
         val pins = identity_pins_provider?.get() ?: return
         val pinned = try {
             pins.owner_key_pin(recipient)
@@ -9803,14 +9821,22 @@ class MailRepository @Inject constructor(
         } catch (t: Throwable) {
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), t)
         }
-        if (pinned.isNullOrBlank()) return
+        if (pinned.isNullOrBlank()) {
+            if (known_contact) throw untrusted_attachment_key(recipient, R.string.outbox_failed_reason_identity_unverified)
+            return
+        }
         val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
         if (org.astermail.android.mail.ratchet.owner_key_trusted(pinned, served)) return
         if (served != null) {
             runCatching { pins.flag_owner_key_change(recipient, served, System.currentTimeMillis()) }
         }
-        throw IllegalStateException(context.getString(R.string.e2e_identity_changed_blocked))
+        throw untrusted_attachment_key(recipient, R.string.e2e_identity_changed_blocked)
     }
+
+    private fun untrusted_attachment_key(recipient: String, message: Int) = IllegalStateException(
+        context.getString(message),
+        org.astermail.android.mail.ratchet.RecipientKeyUntrustedException(recipient, "recipient key is not trusted"),
+    )
 
     private fun decode_attachment_data(data: String): ByteArray =
         android.util.Base64.decode(data, android.util.Base64.DEFAULT)
@@ -9824,8 +9850,9 @@ class MailRepository @Inject constructor(
         sender_email: String? = null,
         hidden_bcc: List<String> = emptyList(),
         attachment_plan: SealedAttachmentPlan? = null,
+        known_recipients: Set<String> = emptySet(),
     ): List<SendAttachmentPayload> = try {
-        build_internal_attachment_payloads(recipients, attachments, sender_email, hidden_bcc, attachment_plan)
+        build_internal_attachment_payloads(recipients, attachments, sender_email, hidden_bcc, attachment_plan, known_recipients)
     } finally {
         attachment_plan?.wipe()
     }
@@ -9836,8 +9863,9 @@ class MailRepository @Inject constructor(
         sender_email: String?,
         hidden_bcc: List<String>,
         attachment_plan: SealedAttachmentPlan?,
+        known_recipients: Set<String>,
     ): List<SendAttachmentPayload> {
-        val shared_keys = fetch_internal_public_keys(recipients, sender_email)
+        val shared_keys = fetch_internal_public_keys(recipients, sender_email, known_recipients)
         val recipient_keys = if (shared_keys.isEmpty() && hidden_bcc.isNotEmpty()) {
             listOfNotNull(own_public_key()?.takeIf { it.isNotBlank() })
         } else {
@@ -9848,7 +9876,7 @@ class MailRepository @Inject constructor(
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
         }
         val private_keys = hidden_bcc.associateWith { recipient ->
-            fetch_internal_public_keys(listOf(recipient), sender_email).ifEmpty {
+            fetch_internal_public_keys(listOf(recipient), sender_email, known_recipients).ifEmpty {
                 throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
             }
         }
@@ -9866,8 +9894,9 @@ class MailRepository @Inject constructor(
         sender_email: String,
         sealing_recipients: List<String>? = null,
         attachment_plan: SealedAttachmentPlan? = null,
+        known_recipients: Set<String> = emptySet(),
     ): List<SendAttachmentPayload> = try {
-        build_mixed_attachment_payloads(internal_recipients, attachments, sender_email, sealing_recipients, attachment_plan)
+        build_mixed_attachment_payloads(internal_recipients, attachments, sender_email, sealing_recipients, attachment_plan, known_recipients)
     } finally {
         attachment_plan?.wipe()
     }
@@ -9878,6 +9907,7 @@ class MailRepository @Inject constructor(
         sender_email: String,
         sealing_recipients: List<String>?,
         attachment_plan: SealedAttachmentPlan?,
+        known_recipients: Set<String>,
     ): List<SendAttachmentPayload> {
         val seen = HashSet<String>()
         val unique = internal_recipients.filter { seen.add(org.astermail.android.mail.ratchet.canonical_own_address_form(it).ifEmpty { normalize_own_address(it) }) }
@@ -9885,7 +9915,7 @@ class MailRepository @Inject constructor(
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
         }
         val private_keys = unique.associateWith { recipient ->
-            fetch_internal_public_keys(listOf(recipient), sender_email).ifEmpty {
+            fetch_internal_public_keys(listOf(recipient), sender_email, known_recipients).ifEmpty {
                 throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
             }
         }
