@@ -22,7 +22,6 @@ package org.astermail.android.settings
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ghost.GhostAlias
 import org.astermail.android.api.settings.AliasInfo
 import org.astermail.android.api.settings.CustomDomain
@@ -37,6 +36,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class signature_addresses_test {
+    private val api_json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        encodeDefaults = true
+        coerceInputValues = true
+    }
+
     private fun signature(
         id: String,
         addresses: List<String> = emptyList(),
@@ -57,7 +63,7 @@ class signature_addresses_test {
 
     @Test
     fun an_old_server_response_has_no_address_lists() {
-        val list = ApiClient.json.decodeFromString(
+        val list = api_json.decodeFromString(
             ListSignaturesResponse.serializer(),
             """{"signatures":[{"id":"s","encrypted_name":"a","name_nonce":"b","encrypted_content":"c","content_nonce":"d","alias_id":"a1"}],"total":1}""",
         )
@@ -91,7 +97,7 @@ class signature_addresses_test {
         assertNull(result.address_ids)
         assertFalse(result.send_alias)
         assertFalse(result.make_default)
-        val body = ApiClient.json.encodeToString(UpdateSignatureRequest(encrypted_content = "x", address_ids = result.address_ids))
+        val body = api_json.encodeToString(UpdateSignatureRequest(encrypted_content = "x", address_ids = result.address_ids))
         assertEquals("""{"encrypted_content":"x"}""", body)
     }
 
