@@ -874,6 +874,7 @@ class StorageRekeyService @Inject constructor(
                     user_id,
                     key_set,
                     PrefsProgressStore(prefs, SAVED_CHATS_NOTICE_STEP + "_" + user_id),
+                    PrefsProgressStore(prefs, SAVED_ITEMS_NOTICE_STEP + "_" + user_id),
                 )
             }
             if (legacy.reason in KEY_KEPT_RECHECK_REASONS) StorageRekeyWorker.enqueue_recheck(context)

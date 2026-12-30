@@ -971,6 +971,20 @@ private fun AsterNavHost() {
         )
     }
 
+    val saved_items_pending_state by org.astermail.android.crypto.storage_rotation.StorageKeyPendingNotice
+        .saved_items_pending
+        .collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(saved_items_pending_state, is_signed_in_state) {
+        if (!saved_items_pending_state || !is_signed_in_state) return@LaunchedEffect
+        org.astermail.android.crypto.storage_rotation.StorageKeyPendingNotice.consume_saved_items()
+        org.astermail.android.ui.common.app_toast.show(
+            org.astermail.android.ui.common.TopToastState(
+                message = context.getString(R.string.storage_key_saved_items_pending_notice),
+                duration_ms = org.astermail.android.ui.common.toast_action_duration_ms,
+            ),
+        )
+    }
+
     val forced_switch_settings_vm = org.astermail.android.settings.shared_settings_view_model()
     androidx.compose.runtime.LaunchedEffect(auth_gate) {
         auth_gate.forced_account_switch.collect {

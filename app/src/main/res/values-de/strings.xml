@@ -1040,6 +1040,7 @@
     <string name="vault_open_failed_body">Melden Sie sich im Web an und danach hier erneut.</string>
     <string name="storage_key_update_pending_notice">Aster Mail konnte den Schlüssel, der Ihre gespeicherten Daten schützt, nicht vollständig aktualisieren. Ihre Änderungen werden weiterhin gespeichert, und Aster Mail versucht es im Hintergrund weiter.</string>
     <string name="storage_key_saved_chats_pending_notice">Einige gespeicherte Chatdaten konnten nicht auf deinen neuen Schlüssel übertragen werden, daher akzeptiert Aster Mail weiterhin deinen älteren Schlüssel. Aster Mail versucht es weiter.</string>
+    <string name="storage_key_saved_items_pending_notice">Einige gespeicherte Elemente konnten noch nicht aktualisiert werden, daher bleibt ein älterer Schlüssel in Gebrauch. Aster Mail versucht es weiter.</string>
     <string name="could_not_start_checkout">Bezahlvorgang konnte nicht gestartet werden</string>
     <string name="could_not_open_portal">Abrechnungsportal konnte nicht geöffnet werden</string>
     <string name="cancel_failed">Abonnement konnte nicht gekündigt werden</string>
