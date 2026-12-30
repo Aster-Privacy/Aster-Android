@@ -47,10 +47,14 @@ open class RatchetIdentityPinException(
     message: String,
 ) : RatchetEncryptionException(recipient, message)
 
-class RecipientKeyUntrustedException(
+open class RecipientKeyUntrustedException(
     recipient: String?,
     message: String,
 ) : RatchetIdentityPinException(recipient, message)
+
+class RecipientKeyUnconfirmedException(
+    recipient: String,
+) : RecipientKeyUntrustedException(recipient, "recipient key is not confirmed")
 
 class PostQuantumUnavailableException(
     val recipients: List<String>,
@@ -680,6 +684,7 @@ class RatchetEncryptor @Inject constructor(
                 )
             }
         }
+        runCatching { identity_pins.mark_sent_to(recipient_email) }
     }
 
     private fun differs_from_pinned_identity(

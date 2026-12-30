@@ -1524,6 +1524,29 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
+    suspend fun mark_sent_to(recipient_email: String): Unit = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock
+        prefs.edit().putBoolean(scoped(refresh_scope(), "$sent_to_prefix${contact.id}"), true).commit()
+    }
+
+    fun was_sent_to(recipient_email: String): Boolean {
+        val contact = contact_of(recipient_email) ?: return false
+        return read_boolean(refresh_scope(), "$sent_to_prefix${contact.id}")
+    }
+
+    suspend fun save_attachment_key_if_absent(recipient_email: String, fingerprint: String): Unit = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock
+        val scope = refresh_scope()
+        val key = "$attachment_key_prefix${contact.id}"
+        if (fingerprint.isBlank() || read_string(scope, key) != null) return@withLock
+        prefs.edit().putString(scoped(scope, key), fingerprint).commit()
+    }
+
+    fun attachment_key_pin(recipient_email: String): String? {
+        val contact = contact_of(recipient_email) ?: return null
+        return read_string(refresh_scope(), "$attachment_key_prefix${contact.id}")
+    }
+
     suspend fun pin_owner_key_if_absent(recipient_email: String, fingerprint: String): Boolean = mutex.withLock {
         val contact = contact_of(recipient_email) ?: return@withLock false
         if (fingerprint.isBlank()) return@withLock false
@@ -2047,6 +2070,8 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val max_ec_consumed = 4096
         private const val owner_change_prefix = "owner:"
         private const val owner_prefix = "owner_"
+        private const val sent_to_prefix = "sentto_"
+        private const val attachment_key_prefix = "attachkey_"
         private const val history_prefix = "hist_"
         private const val binding_prefix = "binding_"
         private const val safety_number_prefix = "safetynum_"

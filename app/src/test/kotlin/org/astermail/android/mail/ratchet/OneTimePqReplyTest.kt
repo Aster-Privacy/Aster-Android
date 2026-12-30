@@ -67,6 +67,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -207,7 +208,7 @@ class OneTimePqReplyTest {
             to_private_jwk(sender_spk),
             RatchetCrypto.b64_encode(sender_spk.public_raw),
         )
-        val sender_pins = RatchetIdentityPinStore(mockk(relaxed = true), sender_keys)
+        sender_pins = RatchetIdentityPinStore(mockk(relaxed = true), sender_keys)
         encryptor = RatchetEncryptor(
             mockk<RatchetStateStore>(relaxed = true),
             sender_keys,
@@ -238,6 +239,8 @@ class OneTimePqReplyTest {
         )
     }
 
+    private lateinit var sender_pins: RatchetIdentityPinStore
+
     private suspend fun one_time_reply(body: String): String {
         val sealed = JSONObject(encryptor.encrypt_confirmed(replier, listOf(me), body, allow_non_post_quantum = true)!!)
         val recipient = sealed.getJSONObject("recipients").getJSONObject(me)
@@ -252,6 +255,13 @@ class OneTimePqReplyTest {
 
     private suspend fun open(envelope: String, id: String): String =
         decryptor.try_decrypt(envelope, listOf(me), replier, id)
+
+    @Test
+    fun `sending to a recipient records that they were written to`() = runTest {
+        assertFalse(sender_pins.was_sent_to(me))
+        one_time_reply("first note")
+        assertTrue(sender_pins.was_sent_to(me))
+    }
 
     @Test
     fun `a reply bootstrapped on a one-time post-quantum prekey opens`() = runTest {

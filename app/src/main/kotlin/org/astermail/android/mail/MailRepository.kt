@@ -3136,12 +3136,16 @@ class MailRepository @Inject constructor(
         }
 
     private fun held_recipient_positions(row: PendingSendEntity, err: Throwable?): List<Int> {
-        val held = generateSequence(err) { it.cause }
-            .take(8)
+        val causes = generateSequence(err) { it.cause }.take(8).toList()
+        val held = causes
             .filterIsInstance<org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException>()
             .firstOrNull()
             ?.recipients
             ?.toSet()
+            ?: causes.filterIsInstance<org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException>()
+                .firstOrNull()
+                ?.recipient
+                ?.let { setOf(HostedRecipientDirectory.normalize(it)) }
             ?: return emptyList()
         return outbox_recipients(row).mapIndexedNotNull { position, address ->
             position.takeIf { HostedRecipientDirectory.normalize(address) in held }
@@ -9764,10 +9768,11 @@ class MailRepository @Inject constructor(
         }
 
     internal fun known_contacts_before_send(recipients: List<String>, sender_email: String): Set<String> =
-        recipients.filter {
-            is_internal_recipient(it) && !is_own_address(it, sender_email) &&
-                ratchet_encryptor.is_known_recipient(sender_email, it)
-        }.toSet()
+        identity_pins_provider?.get()?.let { pins ->
+            recipients.filter {
+                is_internal_recipient(it) && !is_own_address(it, sender_email) && pins.was_sent_to(it)
+            }.toSet()
+        }.orEmpty()
 
     internal suspend fun fetch_internal_public_keys(
         recipients: List<String>,
@@ -9814,28 +9819,37 @@ class MailRepository @Inject constructor(
 
     private suspend fun require_pinned_recipient_key(recipient: String, served_key: String, known_contact: Boolean) {
         val pins = identity_pins_provider?.get() ?: return
-        val pinned = try {
-            pins.owner_key_pin(recipient)
+        val (owner_pin, saved_key) = try {
+            pins.owner_key_pin(recipient) to pins.attachment_key_pin(recipient)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), t)
         }
+        val pinned = owner_pin?.takeIf { it.isNotBlank() } ?: saved_key
         if (pinned.isNullOrBlank()) {
-            if (known_contact) throw untrusted_attachment_key(recipient, R.string.outbox_failed_reason_identity_unverified)
+            if (known_contact) throw unconfirmed_attachment_key(recipient)
+            org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
+                ?.let { pins.save_attachment_key_if_absent(recipient, it) }
             return
         }
         val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
         if (org.astermail.android.mail.ratchet.owner_key_trusted(pinned, served)) return
+        if (owner_pin.isNullOrBlank()) throw unconfirmed_attachment_key(recipient)
         if (served != null) {
             runCatching { pins.flag_owner_key_change(recipient, served, System.currentTimeMillis()) }
         }
-        throw untrusted_attachment_key(recipient, R.string.e2e_identity_changed_blocked)
+        throw untrusted_attachment_key(recipient)
     }
 
-    private fun untrusted_attachment_key(recipient: String, message: Int) = IllegalStateException(
-        context.getString(message),
+    private fun untrusted_attachment_key(recipient: String) = IllegalStateException(
+        context.getString(R.string.e2e_identity_changed_blocked),
         org.astermail.android.mail.ratchet.RecipientKeyUntrustedException(recipient, "recipient key is not trusted"),
+    )
+
+    private fun unconfirmed_attachment_key(recipient: String) = IllegalStateException(
+        context.getString(R.string.outbox_failed_reason_key_unconfirmed, recipient),
+        org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException(recipient),
     )
 
     private fun decode_attachment_data(data: String): ByteArray =
@@ -11827,6 +11841,7 @@ enum class SendFailureReason(val code: String) {
     ATTACHMENT("attachment"),
     RECIPIENT_NOT_FOUND("recipient_not_found"),
     ROUTE_CHANGED("route_changed"),
+    KEY_UNCONFIRMED("key_unconfirmed"),
     OTHER("other"),
     ;
 
@@ -11859,6 +11874,8 @@ internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when 
     has_cause(err) { it is RecipientNotOnAsterException } -> SendFailureReason.RECIPIENT_NOT_FOUND
     has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException } ->
         SendFailureReason.ROUTE_CHANGED
+    has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException } ->
+        SendFailureReason.KEY_UNCONFIRMED
     has_cause(err) { it is WeakMessagePasswordException } -> SendFailureReason.WEAK_PASSWORD
     has_cause(err) { it is ExternalKeyChangedException } -> SendFailureReason.KEY_CHANGED
     has_cause(err) { it is ExternalKeyPinUnavailableException } -> SendFailureReason.ENCRYPTION

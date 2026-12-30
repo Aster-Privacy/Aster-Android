@@ -74,6 +74,10 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             )
             org.astermail.android.mail.SendFailureReason.ROUTE_CHANGED ->
                 stringResource(R.string.route_change_message, route_recipients.joinToString(", "))
+            org.astermail.android.mail.SendFailureReason.KEY_UNCONFIRMED -> stringResource(
+                R.string.outbox_failed_reason_key_unconfirmed,
+                open_failed_send.held_recipients.ifEmpty { open_failed_send.recipients }.joinToString(", "),
+            )
             org.astermail.android.mail.SendFailureReason.OTHER -> stringResource(R.string.send_problem_failed_message)
         }
         val subject_text = open_failed_send.subject.ifBlank { stringResource(R.string.no_subject) }
