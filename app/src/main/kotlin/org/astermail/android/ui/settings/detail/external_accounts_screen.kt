@@ -47,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -143,6 +144,12 @@ fun ExternalAccountsScreen(
     LaunchedEffect(Unit) {
         vm.load()
         vm.load_missing_labels()
+        vm.drop_finished_oauth()
+    }
+
+    DisposableEffect(Unit) {
+        oauth_return_store.open_screens++
+        onDispose { oauth_return_store.open_screens-- }
     }
 
     LaunchedEffect(oauth_callback) {
@@ -165,8 +172,7 @@ fun ExternalAccountsScreen(
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
 
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            start_external_intent(context, intent)
-            vm.consume_authorize_url()
+            if (start_external_intent(context, intent)) vm.consume_authorize_url() else vm.cancel_oauth()
         }
     }
 

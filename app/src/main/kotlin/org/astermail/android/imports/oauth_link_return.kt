@@ -51,6 +51,7 @@ data class pending_oauth_link(
 
 object oauth_return_store {
     val pending = MutableStateFlow<oauth_return?>(null)
+    var open_screens = 0
 }
 
 private fun query_values(query: String): Map<String, String>? = try {
@@ -92,6 +93,8 @@ class PendingOAuthLinks @Inject constructor(@ApplicationContext context: Context
             .putLong("expires_at", link.expires_at)
             .commit()
     }
+
+    fun has_any(): Boolean = prefs.contains("state")
 
     fun find(state: String): pending_oauth_link? {
         if (prefs.getString("state", null) != state) return null

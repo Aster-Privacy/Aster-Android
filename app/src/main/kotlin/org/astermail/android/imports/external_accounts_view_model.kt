@@ -234,11 +234,19 @@ class ExternalAccountsViewModel @Inject constructor(
         oauth_wait_job?.cancel()
         oauth_wait_job = viewModelScope.launch {
             delay(OAUTH_LINK_TTL_MS)
+            val unfinished = pending_links.has_any()
             _state.value = _state.value.copy(
                 connecting_provider = null,
-                error = ExternalAccountsError.OAUTH_EXPIRED,
+                error = if (unfinished) ExternalAccountsError.OAUTH_EXPIRED else _state.value.error,
             )
         }
+    }
+
+    fun drop_finished_oauth() {
+        val current = _state.value
+        if (oauth_wait_job?.isActive != true || current.connecting_provider == null || pending_links.has_any()) return
+        oauth_wait_job?.cancel()
+        _state.value = current.copy(connecting_provider = null)
     }
 
     fun cancel_oauth() {
@@ -280,11 +288,13 @@ class ExternalAccountsViewModel @Inject constructor(
                 ExternalAccountsError.OAUTH_NOT_CONNECTED
             }
         } catch (_: Throwable) {
-            return ExternalAccountsError.OAUTH_NOT_CONNECTED
+            null
         }
-        if (!result.success) return oauth_failure_for(result.reason)
-        _state.value = _state.value.copy(oauth_connected = _state.value.oauth_connected + 1)
+        if (result?.success == false) return oauth_failure_for(result.reason)
         val accounts = runCatching { withContext(Dispatchers.IO) { api.list_accounts() } }.getOrNull()?.accounts
+        val is_connected = result != null || accounts.orEmpty().any { it.account_token == link.account_token }
+        if (!is_connected) return ExternalAccountsError.OAUTH_NOT_CONNECTED
+        _state.value = _state.value.copy(oauth_connected = _state.value.oauth_connected + 1)
         if (accounts == null) {
             load()
             return null
@@ -316,7 +326,11 @@ class ExternalAccountsViewModel @Inject constructor(
 
     fun create_account_label(account_token: String, on_result: (Boolean) -> Unit) {
         val name = label_name_for(account_token)
-        if (name == null || account_token in _state.value.labeling_tokens) return
+        if (account_token in _state.value.labeling_tokens) return
+        if (name == null) {
+            on_result(false)
+            return
+        }
         viewModelScope.launch {
             _state.value = _state.value.copy(labeling_tokens = _state.value.labeling_tokens + account_token)
             val created = runCatching {

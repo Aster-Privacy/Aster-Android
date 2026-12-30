@@ -270,6 +270,25 @@ class external_account_label_test {
     }
 
     @Test
+    fun a_lost_reply_still_counts_when_the_account_was_added() {
+        links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
+        has_accounts(account("new", address))
+        coEvery { api.complete_oauth(any()) } throws java.io.IOException("reset")
+        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        val state = wait_for { (it.oauth_connected == 1 && it.connecting_provider == null) || it.error != null }
+        assertEquals(1, state.oauth_connected)
+        assertNull(state.error)
+    }
+
+    @Test
+    fun a_lost_reply_is_a_failure_when_no_account_was_added() {
+        links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
+        coEvery { api.complete_oauth(any()) } throws java.io.IOException("reset")
+        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        assertEquals(ExternalAccountsError.OAUTH_NOT_CONNECTED, wait_for { it.error != null }.error)
+    }
+
+    @Test
     fun a_failed_sign_in_says_why() {
         links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
         coEvery { api.complete_oauth(any()) } throws ApiError.ForbiddenError("nope", "OAUTH_WRONG_ACCOUNT")

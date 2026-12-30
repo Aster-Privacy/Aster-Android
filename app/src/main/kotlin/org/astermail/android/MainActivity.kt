@@ -1065,8 +1065,7 @@ private fun AsterNavHost() {
     androidx.compose.runtime.LaunchedEffect(pending_connected_accounts, is_signed_in_state, is_locked) {
         if (!pending_connected_accounts || !is_signed_in_state || is_locked) return@LaunchedEffect
         pending.pending_open_connected_accounts.value = false
-        val current = nav_controller.currentBackStackEntry?.destination?.route
-        if (current?.contains("external_accounts") == true) return@LaunchedEffect
+        if (org.astermail.android.imports.oauth_return_store.open_screens > 0) return@LaunchedEffect
         nav_controller.navigate(routes.settings_detail("external_accounts")) {
             launchSingleTop = true
         }
