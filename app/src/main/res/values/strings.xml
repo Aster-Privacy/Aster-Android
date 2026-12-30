@@ -587,6 +587,7 @@
     <string name="compose_total_size">Total size</string>
     <string name="draft_discarded">Draft discarded</string>
     <string name="draft_saved">Draft saved</string>
+    <string name="draft_saved_as_copy">This draft changed elsewhere, so your version was saved as a separate draft</string>
     <string name="recipients_required">Add at least one recipient</string>
     <string name="e2e_recipient_description">Messages to this recipient are encrypted with their identity key. Only they can read them.</string>
     <string name="transit_recipient_description">Messages to this recipient are encrypted in transit using TLS. The recipient\'s server may be able to read them.</string>

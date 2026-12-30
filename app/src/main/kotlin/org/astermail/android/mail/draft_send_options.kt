@@ -35,6 +35,7 @@ data class DraftSendOptions(
     val message_password: String? = null,
     val draft_options: String? = null,
     val damaged: Boolean = false,
+    val extra_fields: String? = null,
 ) {
     fun expires_epoch_ms(): Long? = message_expires_at?.let {
         runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
@@ -58,6 +59,9 @@ data class DraftSendOptions(
     }
 
     fun write_to(target: org.json.JSONObject) {
+        extra_fields?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }?.let { extras ->
+            extras.keys().forEach { key -> if (!target.has(key)) target.put(key, extras.get(key)) }
+        }
         message_expires_at?.let { target.put(EXPIRES_KEY, it) }
         message_password?.let { target.put(PASSWORD_KEY, it) }
         options_object()?.let { target.put(OPTIONS_KEY, it) }
@@ -74,6 +78,7 @@ data class DraftSendOptions(
             message_expires_at = expires_at,
             message_password = password?.takeIf { it.isNotEmpty() },
             draft_options = options?.takeIf { it.length() > 0 }?.toString(),
+            extra_fields = extra_fields,
         )
     }
 
@@ -96,5 +101,19 @@ fun read_draft_send_options(source: org.json.JSONObject): DraftSendOptions {
         draft_options = (options as? org.json.JSONObject)?.toString(),
         damaged = (password != null && (password as? String).isNullOrEmpty()) ||
             (options != null && options !is org.json.JSONObject),
+        extra_fields = unknown_draft_fields(source),
     )
+}
+
+private val KNOWN_DRAFT_KEYS = setOf(
+    "subject", "body_text", "text_body", "message", "body_html", "html_body", "is_plain_text",
+    "from", "from_email", "from_name", "to", "cc", "bcc", "to_recipients", "cc_recipients",
+    "bcc_recipients", "sent_at", "raw_headers", DRAFT_ATTACHMENTS_KEY,
+    EXPIRES_KEY, PASSWORD_KEY, OPTIONS_KEY,
+)
+
+private fun unknown_draft_fields(source: org.json.JSONObject): String? {
+    val extras = org.json.JSONObject()
+    source.keys().forEach { key -> if (key !in KNOWN_DRAFT_KEYS) extras.put(key, source.get(key)) }
+    return extras.takeIf { it.length() > 0 }?.toString()
 }

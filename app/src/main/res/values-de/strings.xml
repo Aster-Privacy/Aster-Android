@@ -313,6 +313,7 @@
     <string name="compose_total_size">Gesamtgröße</string>
     <string name="draft_discarded">Entwurf verworfen</string>
     <string name="draft_saved">Entwurf gespeichert</string>
+    <string name="draft_saved_as_copy">Dieser Entwurf wurde an anderer Stelle geändert. Deine Version wurde als separater Entwurf gespeichert</string>
     <string name="e2e_recipient_description">Nachrichten an diesen Empfänger werden mit dessen Identitätsschlüssel verschlüsselt. Nur er kann sie lesen.</string>
     <string name="transit_recipient_description">Nachrichten an diesen Empfänger werden per TLS während der Übertragung verschlüsselt. Der Server des Empfängers kann sie möglicherweise lesen.</string>
     <string name="transit_from_aster_description">Diese Nachricht stammt von Aster, daher kannte Aster beim Senden ihren Inhalt. Sie ist bei der Übertragung geschützt, aber nicht Ende-zu-Ende-verschlüsselt.</string>

@@ -174,6 +174,9 @@ class PendingMailActionQueue @Inject constructor(
 
     fun is_queued(id: Long): Boolean = _actions.value.any { it.id == id }
 
+    fun has_queued_draft(key: String): Boolean =
+        _actions.value.any { it.kind == PendingActionKind.save_draft && it.payload.key == key }
+
     private fun draft_rows_locked(account_id: String, key: String): List<PendingMailAction> =
         _actions.value.filter {
             it.account_id == account_id && it.kind == PendingActionKind.save_draft && it.payload.key == key

@@ -313,6 +313,7 @@
     <string name="compose_total_size">Tamaño total</string>
     <string name="draft_discarded">Borrador descartado</string>
     <string name="draft_saved">Borrador guardado</string>
+    <string name="draft_saved_as_copy">Este borrador cambió en otro lugar, así que tu versión se guardó como un borrador aparte</string>
     <string name="e2e_recipient_description">Los mensajes a este destinatario están cifrados con su clave de identidad. Solo esa persona puede leerlos.</string>
     <string name="transit_recipient_description">Los mensajes a este destinatario están cifrados en tránsito usando TLS. El servidor del destinatario podría leerlos.</string>
     <string name="transit_from_aster_description">Este mensaje es de Aster, así que Aster conocía su contenido al enviarlo. Está protegido en tránsito, pero no cifrado de extremo a extremo.</string>

@@ -3228,8 +3228,14 @@ class MailRepositoryTest {
     fun `a held draft that keeps failing never overwrites later edits of that draft`() = runTest {
         val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
         every { context.filesDir } returns files_dir
-        var live = "user_b"
+        var live = "user_a"
         every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.create_draft(any()) } returnsMany listOf(
+            org.astermail.android.api.mail.CreateDraftResponse(id = draft_uuid, version = 3),
+            org.astermail.android.api.mail.CreateDraftResponse(id = "99999999-2222-3333-4444-555555555555", version = 1),
+        )
+        repo.save_draft(subject = "Held", body_html = "<p>first</p>", send_owner = "user_a")
+        live = "user_b"
         repo.save_draft(
             subject = "Held",
             body_html = "<p>held edits</p>",
@@ -3261,7 +3267,8 @@ class MailRepositoryTest {
         await_real { repo.on_account_restored("user_a") }
 
         assertTrue(seen.none { it == 4 })
-        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        coVerify(exactly = 2) { mail_api.create_draft(any()) }
+        coVerify(exactly = 0) { mail_api.delete_draft(any()) }
         assertEquals(0, repo.held_draft_count("user_a"))
     }
 
@@ -3706,8 +3713,14 @@ class MailRepositoryTest {
     @Test
     fun `save_draft retries the update once after a version conflict`() = runTest {
         every { session_key_store.get_identity_key() } returns "test_identity_key"
-        coEvery { mail_api.create_draft(any()) } returns
+        var sent = ""
+        coEvery { mail_api.create_draft(any()) } answers {
+            sent = firstArg<org.astermail.android.api.mail.CreateDraftRequestBody>().encrypted_content
             org.astermail.android.api.mail.CreateDraftResponse(id = draft_uuid, version = 1)
+        }
+        coEvery { mail_api.get_draft(draft_uuid) } answers {
+            org.astermail.android.api.mail.DraftItem(id = draft_uuid, version = 7, encrypted_content = sent)
+        }
         val versions = mutableListOf<Int>()
         coEvery { mail_api.update_draft(draft_uuid, any()) } answers {
             val body = secondArg<org.astermail.android.api.mail.UpdateDraftRequestBody>()
@@ -4746,6 +4759,7 @@ class MailRepositoryTest {
     @Test
     fun `undo writes the sent content into the open draft`() = runTest {
         every { session_key_store.get_identity_key() } returns "test_identity_key"
+        in_memory_prefs("draft_bases").edit().putString(draft_uuid, "3|")
         coEvery { mail_api.get_draft(draft_uuid) } returns mockk(relaxed = true) {
             every { version } returns 3
         }
@@ -5580,6 +5594,7 @@ class MailRepositoryTest {
     @Test
     fun `a permanently failed send rewrites its draft with the attachments`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
+        in_memory_prefs("draft_bases").edit().putString("5b0c7c3e-2a41-4f6e-9d7a-1c2b3d4e5f60", "1|")
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } throws
             RatchetEncryptionException("friend@astermail.org", "no prekey bundle available for recipient")
         coEvery { mail_api.get_draft("5b0c7c3e-2a41-4f6e-9d7a-1c2b3d4e5f60") } returns
