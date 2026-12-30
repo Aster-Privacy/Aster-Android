@@ -100,6 +100,7 @@ internal fun change_primary_address_dialog(
     on_dismiss: () -> Unit,
     on_changed: (String) -> Unit,
     on_open_inbox: (() -> Unit)? = null,
+    keeps_signatures: Boolean = false,
     vm: PrimaryAddressViewModel = hiltViewModel(),
 ) {
     val colors = AsterMaterial.colors
@@ -296,6 +297,12 @@ internal fun change_primary_address_dialog(
                                 state.new_address,
                             ) + "\n\n" + stringResource(R.string.address_change_effect_signed_in),
                         )
+                        if (keeps_signatures) {
+                            address_change_row(
+                                title = stringResource(R.string.signature),
+                                info = stringResource(R.string.signatures_keep_addresses),
+                            )
+                        }
                         if (new_address_is_existing_alias) {
                             address_change_row(
                                 title = stringResource(

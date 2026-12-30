@@ -1796,11 +1796,9 @@
     <string name="revoke_api_key_confirm_message">Le app che usano questa chiave smetteranno subito di funzionare. L’operazione è irreversibile.</string>
     <string name="signature_name">Nome</string>
     <string name="signature_apply_to">Applica a</string>
-    <string name="signature_apply_default">Predefinita (tutti gli alias)</string>
     <string name="signature_placement_above">Sopra il testo citato</string>
     <string name="signature_placement_below">Sotto il testo citato</string>
     <string name="signature_placement_inherit">Eredita l’impostazione globale</string>
-    <string name="signature_alias_conflict">Questo alias ha già una firma.</string>
     <string name="signature_edit_as_plain">Modifica come testo semplice</string>
     <string name="signature_placement">Posizione</string>
     <string name="add_signature">Aggiungi firma</string>
@@ -3048,7 +3046,6 @@
     <string name="show_email_preview">Testo di anteprima</string>
     <string name="show_email_preview_subtitle">Mostra una riga del testo del messaggio nell’elenco della posta in arrivo</string>
     <string name="signature_hint_content">Inserisci il testo della firma.</string>
-    <string name="signature_set_default">Usa come firma predefinita</string>
     <string name="star_failed">Impossibile contrassegnare il messaggio come speciale</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="time_format">Formato orario</string>
@@ -4073,4 +4070,15 @@
     <string name="reply_from_unknown_message">Aster non riesce a stabilire quale dei tuoi indirizzi ha ricevuto questo messaggio. La risposta usa %1$s.</string>
     <string name="not_spam_shares">Questa azione comunica ad Aster che il mittente non è spam, usando un hash del suo indirizzo e dominio.</string>
     <string name="report_phishing_shares">Questa azione informa Aster sul mittente e può includere i domini dei link nel messaggio.</string>
+    <string name="signature_all_other_addresses">Tutti gli altri indirizzi</string>
+    <string name="signature_used_for_other_addresses">Usata per tutti gli altri indirizzi</string>
+    <string name="signature_used_by">Usata da %1$s</string>
+    <string name="signature_not_used_automatically">Non usata automaticamente</string>
+    <string name="signature_default_locked_hint">Per modificare questa impostazione, attivala per un’altra firma</string>
+    <string name="signature_turned_off">Disattivato</string>
+    <string name="signature_moves_from">Verrà spostato qui da %1$s al salvataggio</string>
+    <string name="signature_copy_name">%1$s (copia)</string>
+    <string name="signature_stays_in_list">La sua firma rimane nel tuo elenco.</string>
+    <string name="signatures_keep_addresses">Le firme restano sugli stessi indirizzi email.</string>
+    <string name="signature_set_as_default">Imposta come predefinita</string>
 </resources>

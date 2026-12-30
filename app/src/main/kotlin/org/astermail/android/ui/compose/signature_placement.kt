@@ -22,6 +22,7 @@
 package org.astermail.android.ui.compose
 
 import org.astermail.android.settings.DecryptedSignature
+import org.astermail.android.settings.has_address
 
 fun signature_below_quote(signature_placement: Int?, preference: String?): Boolean {
     if (signature_placement == 1) return false
@@ -222,8 +223,61 @@ fun draft_html_with_signature(formatted: String, is_rich: Boolean, signature_htm
     return body_html + "<br><br><div class=\"aster_signature\">" + signature_html + "</div>"
 }
 
-fun signatures_for_alias(
+fun signatures_for_sender(
     signatures: List<DecryptedSignature>,
-    alias_id: String?,
-): List<DecryptedSignature> =
-    signatures.filter { it.alias_id == null || (alias_id != null && it.alias_id == alias_id) }
+    key: String?,
+    ghost: Boolean,
+): List<DecryptedSignature> = signatures.filter {
+    (key != null && it.has_address(key)) || (!ghost && (it.is_default || it.address_ids.isEmpty()))
+}
+
+fun find_signature_block(text: String, block: String): Int? {
+    if (block.isEmpty()) return null
+    var at = text.lastIndexOf(block)
+    while (at >= 0) {
+        val end = at + block.length
+        if ((at == 0 || text[at - 1] == '\n') && (end == text.length || text[end] == '\n')) return at
+        at = text.lastIndexOf(block, at - 1)
+    }
+    return null
+}
+
+data class SignatureSwap(
+    val body: String,
+    val applied: String,
+    val html: String,
+    val removed: Boolean,
+)
+
+fun swap_signature(
+    body: String,
+    watermark_suffix: String,
+    applied: String,
+    next_plain: String,
+    next_html: String,
+    removed: Boolean,
+): SignatureSwap {
+    if (removed) return SignatureSwap(body, "", "", true)
+    val kept_suffix = if (body.endsWith(watermark_suffix)) watermark_suffix else ""
+    val core = body.dropLast(kept_suffix.length)
+    val new_core = if (applied.isNotBlank()) {
+        val at = find_signature_block(core, applied) ?: return SignatureSwap(body, "", "", true)
+        val before = core.substring(0, at)
+        val after = core.substring(at + applied.length)
+        if (next_plain.isNotBlank()) before + next_plain + after else before.removeSuffix("\n\n") + after
+    } else if (next_plain.isNotBlank()) {
+        append_signature(core, next_plain)
+    } else {
+        core
+    }
+    return SignatureSwap(new_core + kept_suffix, next_plain, next_html, false)
+}
+
+fun adopt_draft_signature(
+    body: String,
+    candidates: List<String>,
+    expected: Boolean,
+): Pair<String, Boolean> {
+    val found = candidates.firstOrNull { it.isNotBlank() && find_signature_block(body, it) != null }
+    return if (found != null) found to false else "" to expected
+}

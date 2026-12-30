@@ -49,6 +49,7 @@ data class Signature(
     val is_default: Boolean = false,
     val is_html: Boolean = false,
     val alias_id: String? = null,
+    val address_ids: List<String>? = null,
     val placement: Int? = null,
     val created_at: String = "",
     val updated_at: String = "",
@@ -58,6 +59,7 @@ data class Signature(
 data class ListSignaturesResponse(
     val signatures: List<Signature> = emptyList(),
     val total: Int = 0,
+    val supports_address_lists: Boolean = false,
 )
 
 @Serializable
@@ -70,6 +72,7 @@ data class CreateSignatureRequest(
     val is_html: Boolean = false,
     val alias_id: String? = null,
     val placement: Int? = null,
+    val address_ids: List<String>? = null,
 )
 
 @Serializable
@@ -88,6 +91,8 @@ data class UpdateSignatureRequest(
     val is_html: Boolean? = null,
     val alias_id: JsonElement? = null,
     val placement: JsonElement? = null,
+    val address_ids: List<String>? = null,
+    val is_default: Boolean? = null,
 )
 
 fun signature_alias_field(alias_id: String?, clear: Boolean): JsonElement? = when {

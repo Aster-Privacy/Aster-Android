@@ -208,6 +208,7 @@ import org.astermail.android.mail.MailViewModel
 import org.astermail.android.mail.html_to_plain_text
 import org.astermail.android.mail.is_sendable_address
 import org.astermail.android.settings.DecryptedSignature
+import org.astermail.android.settings.signature_sender_key
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.ui.common.picker_theme_res
 import org.astermail.android.ui.common.resolve_primary_sender_email
@@ -885,7 +886,10 @@ private fun compose_screen_content(
     var show_ghost_alias_sheet by remember { mutableStateOf(false) }
     var show_template_sheet by remember { mutableStateOf(false) }
     var show_signature_sheet by remember { mutableStateOf(false) }
-    var manual_signature_id by remember { mutableStateOf<String?>("auto") }
+    var manual_signature_id by rememberSaveable { mutableStateOf<String?>("auto") }
+    var sender_picked by rememberSaveable { mutableStateOf(false) }
+    var signature_removed by rememberSaveable { mutableStateOf(false) }
+    var draft_signature_checked by rememberSaveable { mutableStateOf(false) }
     var scheduled_send by remember { mutableStateOf(false) }
     var show_schedule_picker by remember { mutableStateOf(false) }
     var show_schedule_sheet by remember { mutableStateOf(false) }
@@ -999,14 +1003,20 @@ private fun compose_screen_content(
             settings_vm.ensure_signatures_hydrated()
             val preload_ghost = settings_state.ghost_aliases
                 .firstOrNull { it.decrypted_address.equals(from_alias, ignoreCase = true) }
-            val preload_alias_id = preload_ghost?.id ?: settings_state.aliases
-                .firstOrNull { it.address == from_alias }?.id
-                ?: settings_state.custom_domain_addresses
-                    .firstOrNull { it.address == from_alias }?.id
-                ?: seed_identity.alias_ids[from_alias]
+            val preload_key = signature_sender_key(
+                from = from_alias,
+                primary_email = user_email,
+                external_addresses = external_sender_tokens.keys,
+                ghost_id = preload_ghost?.id,
+                alias_id = settings_state.aliases
+                    .firstOrNull { it.address.equals(from_alias, ignoreCase = true) }?.id,
+                domain_address_id = settings_state.custom_domain_addresses
+                    .firstOrNull { it.address.equals(from_alias, ignoreCase = true) }?.id,
+                cached_id = seed_identity.alias_ids[from_alias],
+            )
             settings_vm.signature_for(
-                preload_alias_id,
-                bound_only = preload_ghost != null || seed_identity.is_ghost_address(from_alias),
+                preload_key,
+                preload_ghost != null || seed_identity.is_ghost_address(from_alias),
             )
         }
     }
@@ -1051,17 +1061,24 @@ private fun compose_screen_content(
     val signature_loaded by settings_vm.signature_loaded.collectAsStateWithLifecycle()
     val signatures_list by settings_vm.signatures.collectAsStateWithLifecycle()
     var signature_applied by rememberSaveable { mutableStateOf(false) }
+    var draft_loaded by rememberSaveable { mutableStateOf(false) }
     var applied_signature by rememberSaveable { mutableStateOf(preloaded_signature) }
     val current_ghost = remember(from_alias, settings_state.ghost_aliases) {
         settings_state.ghost_aliases.firstOrNull { it.decrypted_address.equals(from_alias, ignoreCase = true) }
     }
     val from_is_ghost = current_ghost != null || seed_identity.is_ghost_address(from_alias)
-    val current_alias_id = remember(from_alias, settings_state.aliases, settings_state.custom_domain_addresses, current_ghost) {
-        current_ghost?.id
-            ?: settings_state.aliases.firstOrNull { it.address == from_alias }?.id
-            ?: settings_state.custom_domain_addresses.firstOrNull { it.address == from_alias }?.id
-            ?: seed_identity.alias_ids[from_alias]
-    }
+    fun signature_key_for(address: String): String? = signature_sender_key(
+        from = address,
+        primary_email = user_email,
+        external_addresses = external_sender_tokens.keys,
+        ghost_id = settings_state.ghost_aliases
+            .firstOrNull { it.decrypted_address.equals(address, ignoreCase = true) }?.id,
+        alias_id = settings_state.aliases.firstOrNull { it.address.equals(address, ignoreCase = true) }?.id,
+        domain_address_id = settings_state.custom_domain_addresses
+            .firstOrNull { it.address.equals(address, ignoreCase = true) }?.id,
+        cached_id = seed_identity.alias_ids[address],
+    )
+    val signature_key = signature_key_for(from_alias)
     val signature_scope_allowed = when (mode) {
         "reply", "reply_all" -> settings_state.preferences?.signature_in_replies != false
         "forward" -> settings_state.preferences?.signature_in_forwards != false
@@ -1073,7 +1090,7 @@ private fun compose_screen_content(
         if (!signature_loaded || signature_applied) return@LaunchedEffect
         if (mode == "draft") { signature_applied = true; return@LaunchedEffect }
         if (prefill.body.isNotBlank()) { signature_applied = true; return@LaunchedEffect }
-        val resolved_sig = if (auto_signature_enabled) settings_vm.signature_for(current_alias_id, from_is_ghost) else null
+        val resolved_sig = if (signature_auto_enabled) settings_vm.signature_for(signature_key, from_is_ghost) else null
         val resolved = plain_signature_with_separator(
             resolved_sig?.takeIf { !it.is_html }?.content.orEmpty(),
             signature_separator_enabled,
@@ -1082,10 +1099,13 @@ private fun compose_screen_content(
         val watermark = if (show_branding) "\n\n${context.getString(R.string.compose_footer_secured_by_plain)}" else ""
         val new_body = seeded_body_with_signature(share_body_prefix, resolved, watermark)
         val seeded_body = seeded_body_with_signature(share_body_prefix, preloaded_signature, initial_watermark)
-        if (body == seeded_body || body == share_body_prefix + initial_watermark || body.isBlank()) {
-            body = new_body
-            initial_body = new_body
+        val untouched = body == seeded_body || body == share_body_prefix + initial_watermark || body.isBlank()
+        if (!untouched) {
+            signature_applied = true
+            return@LaunchedEffect
         }
+        body = new_body
+        initial_body = new_body
         signature_html = html_signature_with_separator(
             resolved_sig?.takeIf { it.is_html }?.content.orEmpty(),
             signature_separator_enabled,
@@ -1095,11 +1115,48 @@ private fun compose_screen_content(
         applied_signature = resolved
         signature_applied = true
     }
-    LaunchedEffect(current_alias_id, from_is_ghost, signature_applied, auto_signature_enabled, signatures_list) {
+    LaunchedEffect(mode, draft_loaded, signature_loaded, settings_state.aliases_settled, settings_state.custom_domain_addresses_settled, settings_state.ghost_aliases_settled) {
+        if (mode != "draft" || draft_signature_checked || !draft_loaded || !signature_loaded) return@LaunchedEffect
+        if (!settings_state.aliases_settled || !settings_state.custom_domain_addresses_settled ||
+            !settings_state.ghost_aliases_settled
+        ) {
+            return@LaunchedEffect
+        }
+        val message = thread_state.messages.firstOrNull() ?: return@LaunchedEffect
+        val saved_from = message.sender_email.trim()
+        val saved_from_is_ghost = settings_state.ghost_aliases
+            .any { it.decrypted_address.equals(saved_from, ignoreCase = true) } ||
+            seed_identity.is_ghost_address(saved_from)
+        val expected = if (signature_auto_enabled) {
+            settings_vm.signature_for(signature_key_for(saved_from), saved_from_is_ghost)
+        } else {
+            null
+        }
+        val stored = message.body_html ?: message.body_text
+        val known = listOfNotNull(expected) + signatures_list
+        val (found, gone) = withContext(Dispatchers.Default) {
+            val candidates = listOfNotNull(marked_draft_signature(stored)) + known.flatMap { signature ->
+                if (signature.is_html) {
+                    listOf(true, false).map { separator ->
+                        editable_draft_text(html_signature_with_separator(signature.content, separator))
+                    }
+                } else {
+                    listOf(true, false).map { separator ->
+                        plain_signature_with_separator(signature.content, separator)
+                    }
+                }
+            }
+            adopt_draft_signature(body, candidates, expected != null)
+        }
+        applied_signature = found
+        signature_removed = gone
+        draft_signature_checked = true
+    }
+    LaunchedEffect(signature_key, from_is_ghost, signature_applied, signature_auto_enabled, signatures_list, sender_picked, draft_signature_checked) {
         if (!signature_applied) return@LaunchedEffect
-        if (mode == "draft") return@LaunchedEffect
+        if (mode == "draft" && (!sender_picked || !draft_signature_checked || !signature_auto_enabled)) return@LaunchedEffect
         if (manual_signature_id != "auto") return@LaunchedEffect
-        val resolved_sig = if (auto_signature_enabled) settings_vm.signature_for(current_alias_id, from_is_ghost) else null
+        val resolved_sig = if (signature_auto_enabled) settings_vm.signature_for(signature_key, from_is_ghost) else null
         val resolved = plain_signature_with_separator(
             resolved_sig?.takeIf { !it.is_html }?.content.orEmpty(),
             signature_separator_enabled,
@@ -1108,22 +1165,24 @@ private fun compose_screen_content(
             resolved_sig?.takeIf { it.is_html }?.content.orEmpty(),
             signature_separator_enabled,
         )
+        if (!signature_removed) {
+            active_signature_placement = resolved_sig?.placement
+            active_signature_id = resolved_sig?.id
+        }
         if (resolved == applied_signature && resolved_html == signature_html) return@LaunchedEffect
-        signature_html = resolved_html
-        active_signature_placement = resolved_sig?.placement
-        active_signature_id = resolved_sig?.id
-        val watermark = context.getString(R.string.compose_footer_secured_by_plain)
-        val watermark_suffix = "\n\n${watermark}"
-        val kept_suffix = if (body.endsWith(watermark_suffix)) watermark_suffix else ""
-        val core = body.substring(0, body.length - kept_suffix.length)
-        val new_core = if (applied_signature.isNotBlank() && core.endsWith(applied_signature)) {
-            val before = core.substring(0, core.length - applied_signature.length)
-            if (resolved.isNotBlank()) before + resolved else before.trimEnd('\n')
-        } else if (applied_signature.isBlank() && resolved.isNotBlank()) {
-            append_signature(core, resolved)
-        } else core
-        body = new_core + kept_suffix
-        applied_signature = resolved
+        val swap = swap_signature(
+            body = body,
+            watermark_suffix = "\n\n" + context.getString(R.string.compose_footer_secured_by_plain),
+            applied = applied_signature,
+            next_plain = resolved,
+            next_html = resolved_html,
+            removed = signature_removed,
+        )
+        if (initial_body == body) initial_body = swap.body
+        body = swap.body
+        signature_html = swap.html
+        applied_signature = swap.applied
+        signature_removed = swap.removed
     }
     LaunchedEffect(settings_state.preferences?.show_aster_branding, signature_applied) {
         if (!signature_applied) return@LaunchedEffect
@@ -1476,7 +1535,6 @@ private fun compose_screen_content(
     var draft_save_job by remember { mutableStateOf<Job?>(null) }
     val pending_images = remember { PendingImageInserts() }
     var preparing_draft_exit by remember { mutableStateOf(false) }
-    var draft_loaded by rememberSaveable { mutableStateOf(false) }
     var current_draft_id by rememberSaveable { mutableStateOf(if (mode == "draft") draft_id.orEmpty() else "") }
     val draft_session_id = rememberSaveable { java.util.UUID.randomUUID().toString() }
     val prefs = settings_state.preferences
@@ -3325,6 +3383,7 @@ private fun compose_screen_content(
                     on_switch = {
                         from_alias = alias_options.first { it.equals(received_address, ignoreCase = true) }
                         from_manually_selected = true
+                        sender_picked = true
                         mismatch_acknowledged = true
                     },
                     on_dismiss = { mismatch_acknowledged = true },
@@ -3836,11 +3895,13 @@ private fun compose_screen_content(
                     typed_sender = selected
                     from_alias = selected
                     from_manually_selected = true
+                    sender_picked = true
                     close_from_sheet()
                 },
                 on_select = { selected ->
                     from_alias = selected
                     from_manually_selected = true
+                    sender_picked = true
                     close_from_sheet()
                 },
                 on_set_primary = { selected ->
@@ -3956,7 +4017,7 @@ private fun compose_screen_content(
     if (show_signature_sheet) {
         SignaturePickerSheet(
             state = signature_sheet_state,
-            signatures = signatures_for_alias(signatures_list, current_alias_id),
+            signatures = signatures_for_sender(signatures_list, signature_key, from_is_ghost),
             current_id = manual_signature_id,
             on_close = { show_signature_sheet = false },
             on_pick = { picked_id ->
@@ -3967,24 +4028,27 @@ private fun compose_screen_content(
                     picked?.takeIf { !it.is_html }?.content.orEmpty(),
                     signature_separator_enabled,
                 )
-                signature_html = html_signature_with_separator(
+                val next_html = html_signature_with_separator(
                     picked?.takeIf { it.is_html }?.content.orEmpty(),
                     signature_separator_enabled,
                 )
                 active_signature_placement = picked?.placement
                 active_signature_id = picked?.id
-                val watermark = context.getString(R.string.compose_footer_secured_by_plain)
-                val watermark_suffix = "\n\n${watermark}"
-                val kept_suffix = if (body.endsWith(watermark_suffix)) watermark_suffix else ""
-                val core = body.substring(0, body.length - kept_suffix.length)
-                val new_core = if (applied_signature.isNotBlank() && core.endsWith(applied_signature)) {
-                    val before = core.substring(0, core.length - applied_signature.length)
-                    if (new_content.isNotBlank()) before + new_content else before.trimEnd('\n')
-                } else if (applied_signature.isBlank() && new_content.isNotBlank()) {
-                    append_signature(core, new_content)
-                } else core
-                body = new_core + kept_suffix
-                applied_signature = new_content
+                val watermark_suffix = "\n\n" + context.getString(R.string.compose_footer_secured_by_plain)
+                val swap = swap_signature(
+                    body = body,
+                    watermark_suffix = watermark_suffix,
+                    applied = applied_signature.takeIf {
+                        find_signature_block(body.removeSuffix(watermark_suffix), it) != null
+                    }.orEmpty(),
+                    next_plain = new_content,
+                    next_html = next_html,
+                    removed = false,
+                )
+                body = swap.body
+                signature_html = swap.html
+                applied_signature = swap.applied
+                signature_removed = false
                 manual_signature_id = picked_id
             },
         )
@@ -4001,6 +4065,7 @@ private fun compose_screen_content(
                         is SettingsViewModel.GhostAliasResult.Success -> {
                             from_alias = result.address
                             from_manually_selected = true
+                            sender_picked = true
                             settings_vm.load_aliases()
                             app_toast.show(context.getString(R.string.ghost_alias_created, result.address))
                         }
@@ -4333,6 +4398,7 @@ private fun compose_screen_content(
                     if (received_option != null) {
                         from_alias = received_option
                         from_manually_selected = true
+                        sender_picked = true
                         mismatch_acknowledged = true
                     }
                 },
@@ -5174,6 +5240,15 @@ private fun format_icon_btn(
             modifier = Modifier.size(18.dp),
         )
     }
+}
+
+internal fun marked_draft_signature(stored: String): String? {
+    val raw = split_draft_quote(stored)?.body_html ?: stored
+    if (!raw.contains("aster_signature") && !raw.contains("data-aster-signature")) return null
+    val inner = org.jsoup.Jsoup.parseBodyFragment(raw)
+        .select("div.aster_signature, div[data-aster-signature=1]")
+        .lastOrNull()?.html() ?: return null
+    return editable_draft_text(inner).takeIf { it.isNotBlank() }
 }
 
 internal fun editable_draft_text(stored: String): String {

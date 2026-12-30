@@ -377,7 +377,7 @@ internal fun domain_detail_view(
         AsterAlertDialog(
             on_dismiss = { address_to_delete = null },
             title = stringResource(R.string.domain_mgmt_address_delete_title),
-            message = stringResource(R.string.domain_mgmt_address_delete_message, address),
+            message = address_delete_message(vm, stringResource(R.string.domain_mgmt_address_delete_message, address), id),
             confirm_label = stringResource(R.string.delete),
             cancel_label = stringResource(R.string.cancel),
             confirm_style = DialogConfirmStyle.destructive,

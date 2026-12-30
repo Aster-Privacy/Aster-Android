@@ -294,7 +294,7 @@ fun alias_detail_screen(
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { confirm_delete = false },
             title = stringResource(R.string.delete_alias),
-            message = stringResource(R.string.alias_delete_confirm_message, alias.address),
+            message = address_delete_message(vm, stringResource(R.string.alias_delete_confirm_message, alias.address), alias.id),
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
                     label = stringResource(R.string.cancel),

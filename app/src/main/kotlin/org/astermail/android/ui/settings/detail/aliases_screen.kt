@@ -484,7 +484,7 @@ fun AliasesScreen(
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { pending_delete_alias = null },
             title = stringResource(R.string.delete_alias),
-            message = stringResource(R.string.alias_delete_confirm_message, address),
+            message = address_delete_message(vm, stringResource(R.string.alias_delete_confirm_message, address), id),
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
                     label = stringResource(R.string.cancel),
@@ -1042,7 +1042,7 @@ private fun aliases_tab(
             org.astermail.android.design.components.AsterDialog(
                 on_dismiss = { pending_delete = null },
                 title = stringResource(R.string.delete_alias),
-                message = stringResource(R.string.alias_delete_confirm_message, address),
+                message = address_delete_message(vm, stringResource(R.string.alias_delete_confirm_message, address), id),
                 footer = {
                     org.astermail.android.design.components.AsterDialogOutlineButton(
                         label = stringResource(R.string.cancel),
@@ -1078,7 +1078,7 @@ private fun aliases_tab(
             org.astermail.android.design.components.AsterDialog(
                 on_dismiss = { pending_domain_address_delete = null },
                 title = stringResource(R.string.delete_alias),
-                message = stringResource(R.string.alias_delete_confirm_message, address),
+                message = address_delete_message(vm, stringResource(R.string.alias_delete_confirm_message, address), address_id),
                 footer = {
                     org.astermail.android.design.components.AsterDialogOutlineButton(
                         label = stringResource(R.string.cancel),
@@ -2785,7 +2785,7 @@ internal fun ghost_tab(
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { pending_expire = null },
             title = stringResource(R.string.ghost_expire_now),
-            message = stringResource(R.string.ghost_expire_confirm_message, address),
+            message = address_delete_message(vm, stringResource(R.string.ghost_expire_confirm_message, address), id),
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
                     label = stringResource(R.string.cancel),

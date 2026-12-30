@@ -2011,9 +2011,7 @@
     <string name="color_theme_show_all">Afficher toutes les couleurs</string>
     <string name="expand_folder">Développer %1$s</string>
     <string name="collapse_folder">Réduire %1$s</string>
-    <string name="signature_alias_conflict">Cet alias a déjà une signature.</string>
     <string name="signature_edit_as_plain">Modifier en texte brut</string>
-    <string name="signature_apply_default">Par défaut (tous les alias)</string>
     <string name="signature_apply_to">Appliquer à</string>
     <string name="signature_name">Nom</string>
     <string name="signature_placement">Emplacement</string>
@@ -3077,7 +3075,6 @@
     <string name="show_email_preview">Texte d’aperçu</string>
     <string name="show_email_preview_subtitle">Afficher une ligne du texte du message dans la liste de la boîte de réception</string>
     <string name="signature_hint_content">Saisissez le texte de la signature.</string>
-    <string name="signature_set_default">Utiliser comme signature par défaut</string>
     <string name="star_failed">Impossible d\'ajouter l\'étoile</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="time_format">Format de l\'heure</string>
@@ -4102,4 +4099,15 @@
     <string name="reply_from_unknown_message">Aster ne peut pas savoir laquelle de vos adresses a reçu ce message. Votre réponse utilise %1$s.</string>
     <string name="not_spam_shares">Cette action indique à Aster que l’expéditeur n’est pas indésirable, à l’aide d’un hachage de son adresse et de son domaine.</string>
     <string name="report_phishing_shares">Cette action informe Aster au sujet de l’expéditeur et peut inclure les domaines des liens du message.</string>
+    <string name="signature_all_other_addresses">Toutes les autres adresses</string>
+    <string name="signature_used_for_other_addresses">Utilisée pour toutes les autres adresses</string>
+    <string name="signature_used_by">Utilisée par %1$s</string>
+    <string name="signature_not_used_automatically">Non utilisée automatiquement</string>
+    <string name="signature_default_locked_hint">Pour modifier ce réglage, activez-le pour une autre signature</string>
+    <string name="signature_turned_off">Désactivée</string>
+    <string name="signature_moves_from">Sera déplacée ici depuis %1$s à l’enregistrement</string>
+    <string name="signature_copy_name">%1$s (copie)</string>
+    <string name="signature_stays_in_list">Sa signature reste dans votre liste.</string>
+    <string name="signatures_keep_addresses">Les signatures restent associées aux mêmes adresses e-mail.</string>
+    <string name="signature_set_as_default">Définir par défaut</string>
 </resources>

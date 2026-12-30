@@ -256,9 +256,10 @@ class SendingLimitedScreenshotTest(private val dark: Boolean) {
             ),
         )
         every { settings_vm.preference_save_failures } returns MutableSharedFlow()
+        every { settings_vm.signature_multi } returns MutableStateFlow(false)
         every { settings_vm.signature_loaded } returns MutableStateFlow(true)
         every { settings_vm.signatures } returns MutableStateFlow(emptyList())
-        every { settings_vm.signature_for(any()) } returns null
+        every { settings_vm.signature_for(any(), any()) } returns null
         val contacts_vm = mockk<ContactsViewModel>(relaxed = true)
         every { contacts_vm.state } returns MutableStateFlow(ContactsUiState())
         val plan_vm = mockk<PlanLimitsViewModel>(relaxed = true)
