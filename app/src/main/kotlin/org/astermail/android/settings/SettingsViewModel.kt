@@ -7677,7 +7677,7 @@ class SettingsViewModel @Inject constructor(
                     save_status = SaveStatus.ERROR,
                     error = user_facing_error(t),
                 )
-                load_signature()
+                if (address_ids != null) load_signature()
                 on_result(false)
             }
         }
