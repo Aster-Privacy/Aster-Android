@@ -235,7 +235,14 @@ class DraftAutoSaveInstrumentedTest {
 
     @Test
     fun a_version_conflict_retries_against_the_server_version() = runBlocking {
-        coEvery { mail_api.create_draft(any()) } returns CreateDraftResponse(id = first_id, version = 1)
+        var stored = ""
+        coEvery { mail_api.create_draft(any()) } answers {
+            stored = firstArg<org.astermail.android.api.mail.CreateDraftRequestBody>().encrypted_content
+            CreateDraftResponse(id = first_id, version = 1)
+        }
+        coEvery { mail_api.get_draft(first_id) } answers {
+            org.astermail.android.api.mail.DraftItem(id = first_id, version = 12, encrypted_content = stored)
+        }
         val seen = java.util.Collections.synchronizedList(mutableListOf<Int>())
         coEvery { mail_api.update_draft(first_id, any()) } answers {
             val body = secondArg<UpdateDraftRequestBody>()

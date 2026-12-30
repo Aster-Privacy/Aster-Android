@@ -56,6 +56,10 @@ class DraftConflictTest {
     private val prefs_store = mutableMapOf<String, String>()
     private var online = false
     private var next_row = 1L
+    private var live_user = "account_a"
+    private val outbox = mutableListOf<org.astermail.android.storage.outbox.PendingSendEntity>()
+    private val outbox_moves = mutableListOf<Pair<String, String?>>()
+    private val files_dir = java.nio.file.Files.createTempDirectory("drafts").toFile()
 
     private fun fake_prefs(): SharedPreferences {
         val prefs: SharedPreferences = mockk(relaxed = true)
@@ -101,7 +105,7 @@ class DraftConflictTest {
         val session_key_store: SessionKeyStore = mockk(relaxed = true)
         every { session_key_store.get_identity_key() } returns "test_identity_key"
         every { session_key_store.get_passphrase() } returns null
-        every { session_key_store.get_user_id() } returns "account_a"
+        every { session_key_store.get_user_id() } answers { live_user }
         every { session_key_store.get_user_email() } returns "me@astermail.org"
         every { session_key_store.has_ratchet_keys() } returns false
         queue = mockk(relaxed = true)
@@ -127,6 +131,13 @@ class DraftConflictTest {
         }
         val context: Context = mockk(relaxed = true)
         val prefs = fake_prefs()
+        every { context.filesDir } returns files_dir
+        every { context.cacheDir } returns files_dir
+        val send_dao: org.astermail.android.storage.outbox.PendingSendDao = mockk(relaxed = true)
+        coEvery { send_dao.get_for_account(any()) } answers { outbox.toList() }
+        coEvery { send_dao.update_draft_id(any(), any()) } answers {
+            outbox_moves.add(firstArg<String>() to secondArg<String?>())
+        }
         every { context.getSharedPreferences(any(), any()) } returns prefs
         val system_folder_bootstrap: SystemFolderBootstrap = mockk(relaxed = true)
         coEvery { system_folder_bootstrap.ensure_system_folders(any()) } returns emptyMap()
@@ -180,7 +191,7 @@ class DraftConflictTest {
             ratchet_encryptor = mockk(relaxed = true),
             ratchet_plaintext_cache = mockk(relaxed = true),
             system_folder_bootstrap = system_folder_bootstrap,
-            pending_send_dao_provider = dagger.Lazy { mockk(relaxed = true) },
+            pending_send_dao_provider = dagger.Lazy { send_dao },
             message_body_dao_provider = dagger.Lazy { mockk(relaxed = true) },
             thread_snapshot_dao_provider = dagger.Lazy { mockk(relaxed = true) },
             context = context,
@@ -192,6 +203,7 @@ class DraftConflictTest {
     @After
     fun teardown() {
         unmockkStatic(Base64::class)
+        files_dir.deleteRecursively()
     }
 
     private suspend fun save(body: String, queue_offline: Boolean = false) =
@@ -268,6 +280,87 @@ class DraftConflictTest {
 
         assertEquals(listOf(id), deleted)
         assertEquals(setOf(server_id), server.keys)
+    }
+
+    @Test
+    fun a_held_save_without_a_known_version_is_kept_as_a_copy() = runTest {
+        created = 1
+        server[server_id] = org.astermail.android.api.mail.DraftItem(
+            id = server_id,
+            version = 9,
+            encrypted_content = "other device",
+        )
+        live_user = "account_b"
+        repo.save_draft(
+            subject = "Hi",
+            body_html = "<p>held</p>",
+            existing_draft_id = server_id,
+            send_owner = "account_a",
+        )
+        live_user = "account_a"
+
+        repo.on_account_restored("account_a")
+
+        assertEquals("other device", server.getValue(server_id).encrypted_content)
+        assertEquals(2, server.size)
+    }
+
+    @Test
+    fun sending_does_not_delete_a_draft_that_changed_elsewhere() = runTest {
+        save("<p>one</p>")
+        val other = edit_elsewhere()
+
+        repo.delete_sent_draft(server_id)
+
+        assertEquals(other, server.getValue(server_id).encrypted_content)
+        assertTrue(server_id !in deleted)
+    }
+
+    @Test
+    fun a_queued_send_follows_the_copy_and_leaves_the_other_draft() = runTest {
+        save("<p>one</p>")
+        outbox.add(
+            org.astermail.android.storage.outbox.PendingSendEntity(
+                id = "send_1",
+                to_json = "[]",
+                cc_json = "[]",
+                bcc_json = "[]",
+                subject = "",
+                body_html = "",
+                sender_email = null,
+                sender_display_name = null,
+                thread_token = null,
+                expires_at = null,
+                expiry_password = null,
+                attachments_json = "[]",
+                sender_alias_hash = null,
+                suppress_branding = null,
+                draft_id = server_id,
+                fire_at_ms = 0,
+                status = "pending",
+                created_at_ms = 0,
+                account_id = "account_a",
+            ),
+        )
+        val other = edit_elsewhere()
+
+        val copy = save("<p>two</p>").getOrThrow()
+        repo.delete_sent_draft(server_id)
+
+        assertEquals(listOf<Pair<String, String?>>("send_1" to copy), outbox_moves)
+        assertEquals(other, server.getValue(server_id).encrypted_content)
+        assertEquals(listOf(copy), deleted)
+    }
+
+    @Test
+    fun a_copy_keeps_what_the_draft_replied_to() = runTest {
+        save("<p>one</p>")
+        edit_elsewhere()
+        server[server_id] = server.getValue(server_id).copy(draft_type = "forward", forward_from_id = "source")
+
+        save("<p>two</p>")
+
+        coVerify { mail_api.create_draft(match { it.draft_type == "forward" && it.forward_from_id == "source" }) }
     }
 
     @Test

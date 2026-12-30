@@ -3207,8 +3207,14 @@ class MailRepositoryTest {
     fun `a held draft that keeps failing never overwrites later edits of that draft`() = runTest {
         val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
         every { context.filesDir } returns files_dir
-        var live = "user_b"
+        var live = "user_a"
         every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.create_draft(any()) } returnsMany listOf(
+            org.astermail.android.api.mail.CreateDraftResponse(id = draft_uuid, version = 3),
+            org.astermail.android.api.mail.CreateDraftResponse(id = "99999999-2222-3333-4444-555555555555", version = 1),
+        )
+        repo.save_draft(subject = "Held", body_html = "<p>first</p>", send_owner = "user_a")
+        live = "user_b"
         repo.save_draft(
             subject = "Held",
             body_html = "<p>held edits</p>",
@@ -3240,7 +3246,7 @@ class MailRepositoryTest {
         await_real { repo.on_account_restored("user_a") }
 
         assertTrue(seen.none { it == 4 })
-        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        coVerify(exactly = 2) { mail_api.create_draft(any()) }
         coVerify(exactly = 0) { mail_api.delete_draft(any()) }
         assertEquals(0, repo.held_draft_count("user_a"))
     }

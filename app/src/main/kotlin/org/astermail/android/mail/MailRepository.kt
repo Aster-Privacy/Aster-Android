@@ -252,6 +252,7 @@ private const val METADATA_PATCH_RETRY_DELAY_MS = 400L
 private const val DRAFT_UPDATE_CONFLICT_RETRIES = 2
 private const val DRAFT_SENT_HASH_LIMIT = 8
 private const val DRAFT_BASE_MAP_LIMIT = 200
+private const val DRAFT_MOVE_MAX_HOPS = 5
 private const val HELD_DRAFT_LIMIT = 20
 const val HELD_DRAFTS_DIR_NAME = "held_drafts"
 private const val UNDO_DRAFT_VERSION_PREFS = "outbox_undo_draft_versions"
@@ -3013,7 +3014,7 @@ class MailRepository @Inject constructor(
             .apply()
     }
 
-    private suspend fun delete_sent_draft(draft_id: String) {
+    internal suspend fun delete_sent_draft(draft_id: String) {
         remember_sweep_id(draft_id)
         if (try_delete_draft(draft_id)) forget_sweep_id(draft_id)
     }
@@ -3043,12 +3044,21 @@ class MailRepository @Inject constructor(
             if (deleted) forget_local_draft(draft_id)
             return deleted
         }
-        draft_save_mutex.withLock { pending_action_queue?.remove_drafts(draft_id) }
+        val moved_id = moved_draft_id(draft_id)
+        draft_save_mutex.withLock {
+            pending_action_queue?.remove_drafts(draft_id)
+            if (moved_id != draft_id) pending_action_queue?.remove_drafts(moved_id)
+        }
+        when (sent_draft_state(moved_id)) {
+            SentDraftState.changed -> return true
+            SentDraftState.unreadable -> return false
+            SentDraftState.unchanged -> Unit
+        }
         repeat(SENT_DRAFT_DELETE_MAX_ATTEMPTS) { attempt ->
-            val outcome = runCatching { mail_api.delete_draft(draft_id) }
+            val outcome = runCatching { mail_api.delete_draft(moved_id) }
             val error = outcome.exceptionOrNull()
             if (error == null || is_missing_draft_error(error)) {
-                forget_draft(draft_id)
+                forget_draft(moved_id)
                 return true
             }
             if (error is CancellationException) throw error
@@ -10206,7 +10216,7 @@ class MailRepository @Inject constructor(
                 reply_to_id = reply_to_id,
                 thread_token = thread_token,
                 attachments = attachments,
-                held_version = held_draft_id?.takeIf { is_uuid(it) }?.let { known_draft_version(it) },
+                held_version = held_draft_id?.takeIf { is_uuid(it) }?.let { draft_versions[it] ?: draft_base(it)?.version },
                 held_at = held_draft_clock.incrementAndGet(),
                 send_options = send_options,
             ),
@@ -10396,9 +10406,9 @@ class MailRepository @Inject constructor(
                 release_held_draft(owner, draft)
                 continue
             }
-            val entry = pin_held_draft_version(owner, draft) ?: continue
-            val pinned_id = entry.existing_draft_id?.takeIf { is_uuid(it) }
-            entry.held_version?.let { version -> pinned_id?.let { draft_versions[it] = version } }
+            val pinned_id = draft.existing_draft_id?.takeIf { is_uuid(it) }
+            val held_version = draft.held_version
+            if (pinned_id != null && held_version != null) draft_versions[pinned_id] = held_version
             val saved = save_draft(
                 subject = draft.subject,
                 body_html = draft.body_html,
@@ -10406,7 +10416,7 @@ class MailRepository @Inject constructor(
                 to = draft.to,
                 cc = draft.cc,
                 bcc = draft.bcc,
-                existing_draft_id = draft.existing_draft_id,
+                existing_draft_id = draft.existing_draft_id.takeUnless { pinned_id != null && held_version == null },
                 draft_type = draft.draft_type,
                 reply_to_id = draft.reply_to_id,
                 thread_token = draft.thread_token,
@@ -10416,27 +10426,9 @@ class MailRepository @Inject constructor(
                 send_owner = owner,
                 hold_if_refused = false,
             )
-            if (saved.isSuccess) release_held_draft(owner, entry)
+            if (saved.isSuccess) release_held_draft(owner, draft)
         }
         if (held.isNotEmpty()) _draft_changes.tryEmit(Unit)
-    }
-
-    private suspend fun pin_held_draft_version(owner: String, draft: HeldDraft): HeldDraft? {
-        if (draft.held_version != null) return draft
-        val server_id = draft.existing_draft_id?.takeIf { is_uuid(it) } ?: return draft
-        val current = try {
-            mail_api.get_draft(server_id).version
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            return if (error is org.astermail.android.api.ApiError.NotFoundError) draft else null
-        }
-        if (!send_owner_holds(owner)) return null
-        val pinned = draft.copy(held_version = current)
-        update_held_drafts_off_main(owner) { kept ->
-            if (kept[draft.key] == draft) kept[draft.key] = pinned
-        }
-        return pinned
     }
 
     suspend fun on_account_restored(account_id: String) {
@@ -10484,9 +10476,19 @@ class MailRepository @Inject constructor(
                 copying = true
             }
         }
-        val normalized_draft_type = normalize_draft_type(draft_type)
+        val original = if (copying && target_id != null) {
+            runCatching { server_draft_or_null(target_id) }.getOrNull()?.takeIf { it.id == target_id }
+        } else {
+            null
+        }
+        val requested_draft_type = normalize_draft_type(draft_type)
+        val normalized_draft_type = original?.draft_type?.takeIf { requested_draft_type == "new" }
+            ?.let { normalize_draft_type(it) }
+            ?: requested_draft_type
+        val source_reply_to_id = reply_to_id?.takeIf { is_uuid(it) } ?: original?.reply_to_id
         val linked_thread_token = thread_token?.takeIf { it.isNotBlank() }
-            ?: reply_to_id
+            ?: original?.thread_token?.takeIf { it.isNotBlank() }
+            ?: source_reply_to_id
                 ?.takeIf { is_uuid(it) && normalized_draft_type == "reply" }
                 ?.let { runCatching { get_or_create_thread_token(it, null) }.getOrNull() }
         if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
@@ -10496,8 +10498,8 @@ class MailRepository @Inject constructor(
                 encrypted_content = encrypted_content,
                 content_nonce = content_nonce,
                 content_hash = content_hash,
-                reply_to_id = reply_to_id?.takeIf { is_uuid(it) },
-                forward_from_id = null,
+                reply_to_id = source_reply_to_id,
+                forward_from_id = original?.forward_from_id,
                 thread_token = linked_thread_token,
                 size_bytes = encrypted_content.length,
                 has_attachments = attachment_count > 0,
@@ -10511,6 +10513,7 @@ class MailRepository @Inject constructor(
             draft_session_ids.entries.forEach { if (it.value == target_id) it.setValue(new_id) }
             draft_item_cache.remove(target_id)
             copied_draft_ids.add(new_id)
+            remember_draft_move(target_id, new_id)
         }
         if (replaced_id != null && replaced_id != new_id) {
             runCatching { mail_api.delete_draft(replaced_id) }
@@ -10531,7 +10534,7 @@ class MailRepository @Inject constructor(
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 if (pending_action_queue?.is_queued(action.id) != true) return@withContext false
                 val local = is_local_draft_id(key)
-                val target_id = if (local) local_draft_server_id(key) else payload.ids.firstOrNull()
+                val target_id = (if (local) local_draft_server_id(key) else payload.ids.firstOrNull())?.let { moved_draft_id(it) }
                 val written = write_draft_remote(
                     target_id = target_id,
                     encrypted_content = content,
@@ -10603,15 +10606,62 @@ class MailRepository @Inject constructor(
         if (draft.encrypted_content.isNotEmpty()) content_hash_of(draft.encrypted_content)
         else draft.content_hash.takeIf { it.isNotEmpty() }
 
+    private val draft_move_prefs by lazy {
+        context.getSharedPreferences("draft_moves", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun moved_draft_id(draft_id: String): String {
+        var current = draft_id
+        repeat(DRAFT_MOVE_MAX_HOPS) {
+            val next = runCatching { draft_move_prefs.getString(current, null) }.getOrNull()
+                ?.takeIf { is_uuid(it) }
+                ?: return current
+            current = next
+        }
+        return current
+    }
+
+    private suspend fun remember_draft_move(from_id: String, to_id: String) {
+        runCatching {
+            val editor = draft_move_prefs.edit()
+            if (draft_move_prefs.all.size >= DRAFT_BASE_MAP_LIMIT) editor.clear()
+            editor.putString(from_id, to_id).apply()
+        }
+        for (row in pending_rows_for_current_account().orEmpty()) {
+            if (row.draft_id == from_id) runCatching { pending_send_dao().update_draft_id(row.id, to_id) }
+        }
+    }
+
+    private enum class SentDraftState { unchanged, changed, unreadable }
+
+    private suspend fun sent_draft_state(draft_id: String): SentDraftState {
+        val known = draft_base(draft_id) ?: return SentDraftState.unchanged
+        val server = try {
+            server_draft_or_null(draft_id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return SentDraftState.unreadable
+        }
+        if (server == null || server.id != draft_id) return SentDraftState.unchanged
+        if (server.version == (draft_versions[draft_id] ?: known.version)) return SentDraftState.unchanged
+        val own = server_content_hash(server)?.let { it in known.content_hashes } == true
+        return if (own) SentDraftState.unchanged else SentDraftState.changed
+    }
+
     fun note_draft_opened(draft_id: String) {
+        runCatching { draft_move_prefs.edit().remove(draft_id).apply() }
         val opened = opened_drafts.remove(draft_id) ?: return
         if (pending_action_queue?.has_queued_draft(draft_id) == true) return
         draft_versions[draft_id] = opened.version
         store_draft_base(draft_id, opened)
     }
 
-    fun take_draft_copy_notice(draft_id: String?): Boolean =
-        draft_id != null && copied_draft_ids.remove(draft_id)
+    fun take_draft_copy_notice(draft_id: String?): Boolean {
+        if (draft_id == null) return false
+        val server_id = if (is_local_draft_id(draft_id)) local_draft_server_id(draft_id) else draft_id
+        return server_id != null && copied_draft_ids.remove(server_id)
+    }
 
     private suspend fun server_draft_or_null(draft_id: String): org.astermail.android.api.mail.DraftItem? =
         try {
