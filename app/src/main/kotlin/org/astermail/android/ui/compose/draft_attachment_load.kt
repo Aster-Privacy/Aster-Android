@@ -60,3 +60,11 @@ internal fun load_draft_attachments(
     }
     return DraftAttachmentLoad(payloads, problem)
 }
+
+internal fun DraftAttachmentLoad.would_drop_saved_file(existing_draft_id: String?): Boolean =
+    problem is DraftAttachmentProblem.Unreadable && !existing_draft_id.isNullOrBlank()
+
+internal fun <T> not_yet_attached(listed: List<T>, attached_names: List<String>, name_of: (T) -> String): List<T> {
+    val unmatched = attached_names.toMutableList()
+    return listed.filterNot { unmatched.remove(name_of(it)) }
+}

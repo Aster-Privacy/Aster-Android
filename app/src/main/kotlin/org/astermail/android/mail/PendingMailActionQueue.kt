@@ -146,7 +146,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun remove_drafts(key: String): Boolean =
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                val rows = _actions.value.filter { it.kind == PendingActionKind.save_draft && it.payload.key == key }
+                val rows = _actions.value.filter { it.is_draft_for(key) }
                 if (rows.isEmpty()) return@withLock false
                 val dao = org.astermail.android.di.database_open_gate.await("pending actions", dao_provider)
                 rows.forEach { dao.delete_by_id(it.id) }
@@ -175,7 +175,10 @@ class PendingMailActionQueue @Inject constructor(
     fun is_queued(id: Long): Boolean = _actions.value.any { it.id == id }
 
     fun has_queued_draft(key: String): Boolean =
-        _actions.value.any { it.kind == PendingActionKind.save_draft && it.payload.key == key }
+        _actions.value.any { it.is_draft_for(key) }
+
+    private fun PendingMailAction.is_draft_for(key: String): Boolean =
+        kind == PendingActionKind.save_draft && (payload.key == key || key in payload.ids)
 
     private fun draft_rows_locked(account_id: String, key: String): List<PendingMailAction> =
         _actions.value.filter {
