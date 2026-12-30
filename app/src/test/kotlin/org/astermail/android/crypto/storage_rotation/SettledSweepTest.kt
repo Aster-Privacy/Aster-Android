@@ -333,12 +333,31 @@ class SettledSweepTest {
         fun raised(key_set: String): Boolean {
             StorageKeyPendingNotice.reset()
             StorageKeyPendingNotice.observe_sweep(unreadable, "user", key_set, items_shown = shown)
-            return StorageKeyPendingNotice.saved_items_pending.value
+            val raised_now = StorageKeyPendingNotice.saved_items_pending.value
+            if (raised_now) StorageKeyPendingNotice.consume_saved_items()
+            return raised_now
         }
 
         assertTrue(raised("first"))
         assertTrue(!raised("first"))
         assertTrue(raised("second"))
+        StorageKeyPendingNotice.reset()
+    }
+
+    @Test
+    fun a_notice_that_was_never_shown_is_raised_again() {
+        val chats = MemoryProgressStore()
+        val items = MemoryProgressStore()
+        val unsettled = ResealRunResult(ResealRunStatus.DONE, StepCounts(), LEGACY_KEY_ROWS_UNSETTLED)
+        val unreadable = ResealRunResult(ResealRunStatus.DONE, StepCounts(), LEGACY_KEY_ROWS_UNREADABLE)
+
+        repeat(2) {
+            StorageKeyPendingNotice.reset()
+            StorageKeyPendingNotice.observe_sweep(unreadable, "user", "keys", chats, items)
+            StorageKeyPendingNotice.observe_sweep(unsettled, "user", "keys", chats, items)
+            assertTrue(StorageKeyPendingNotice.saved_chats_pending.value)
+            assertTrue(StorageKeyPendingNotice.saved_items_pending.value)
+        }
         StorageKeyPendingNotice.reset()
     }
 
@@ -502,7 +521,9 @@ class SettledSweepTest {
         fun raised(key_set: String): Boolean {
             StorageKeyPendingNotice.reset()
             StorageKeyPendingNotice.observe_sweep(unsettled, "user", key_set, shown)
-            return StorageKeyPendingNotice.saved_chats_pending.value
+            val raised_now = StorageKeyPendingNotice.saved_chats_pending.value
+            if (raised_now) StorageKeyPendingNotice.consume_saved_chats()
+            return raised_now
         }
 
         assertTrue(raised("first"))

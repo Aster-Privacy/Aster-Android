@@ -1039,7 +1039,7 @@
     <string name="vault_open_failed_body">Войдите в браузере, а затем снова войдите здесь.</string>
     <string name="storage_key_update_pending_notice">Aster Mail не удалось завершить обновление ключа, который защищает ваши сохраненные данные. Изменения по-прежнему сохраняются, а Aster Mail продолжает попытки в фоновом режиме.</string>
     <string name="storage_key_saved_chats_pending_notice">Часть сохраненных данных чатов не удалось перенести на новый ключ, поэтому Aster Mail по-прежнему принимает старый ключ. Aster Mail продолжает попытки.</string>
-    <string name="storage_key_saved_items_pending_notice">Некоторые сохранённые элементы пока не удалось обновить, поэтому старый ключ остаётся в использовании. Aster Mail повторяет попытку каждый день.</string>
+    <string name="storage_key_saved_items_pending_notice">Некоторые сохранённые элементы пока не удалось обновить, поэтому старый ключ остаётся в использовании. Aster Mail продолжает попытки.</string>
     <string name="could_not_start_checkout">Не удалось перейти к оплате</string>
     <string name="could_not_open_portal">Не удалось открыть портал оплаты</string>
     <string name="cancel_failed">Не удалось отменить подписку</string>

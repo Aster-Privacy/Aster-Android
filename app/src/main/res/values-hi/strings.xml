@@ -1447,7 +1447,7 @@
     <string name="vault_open_failed_body">वेब पर साइन इन करें, फिर यहाँ दोबारा साइन इन करें।</string>
     <string name="storage_key_update_pending_notice">Aster Mail आपके सहेजे गए डेटा की सुरक्षा करने वाली कुंजी को अपडेट करना पूरा नहीं कर सका। आपके बदलाव अब भी सहेजे जाते हैं, और Aster Mail पृष्ठभूमि में कोशिश करता रहता है।</string>
     <string name="storage_key_saved_chats_pending_notice">सहेजी गई चैट का कुछ डेटा आपकी नई कुंजी में नहीं ले जाया जा सका, इसलिए Aster Mail अभी भी आपकी पुरानी कुंजी स्वीकार करता है। Aster Mail कोशिश करता रहता है।</string>
-    <string name="storage_key_saved_items_pending_notice">कुछ सहेजे गए आइटम अभी अपडेट नहीं हो सके, इसलिए एक पुरानी कुंजी उपयोग में बनी हुई है। Aster Mail हर दिन फिर से प्रयास करता है।</string>
+    <string name="storage_key_saved_items_pending_notice">कुछ सहेजे गए आइटम अभी अपडेट नहीं हो सके, इसलिए एक पुरानी कुंजी उपयोग में बनी हुई है। Aster Mail प्रयास करता रहता है।</string>
     <string name="could_not_start_checkout">चेकआउट शुरू नहीं हो सका</string>
     <string name="could_not_open_portal">बिलिंग पोर्टल नहीं खुल सका</string>
     <string name="cancel_failed">सदस्यता रद्द नहीं हो सकी</string>
