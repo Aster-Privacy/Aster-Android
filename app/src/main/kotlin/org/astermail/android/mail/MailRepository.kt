@@ -10234,7 +10234,11 @@ class MailRepository @Inject constructor(
                 val requested_id = session_id?.let { draft_session_ids[it] }
                     ?: existing_draft_id?.takeIf { it.isNotBlank() }
                 val local_key = requested_id?.takeIf { is_local_draft_id(it) }
-                val target_id = if (local_key != null) local_draft_server_id(local_key) else requested_id
+                val target_id = if (local_key != null) {
+                    local_draft_server_id(local_key)
+                } else {
+                    requested_id?.let { moved_draft_id(it) }
+                }
                 val queue = pending_action_queue
                 val account = send_owner?.trim()?.takeIf { it.isNotBlank() }
                     ?: current_account_id()?.takeIf { it.isNotBlank() }
@@ -10508,7 +10512,12 @@ class MailRepository @Inject constructor(
             }
             val pinned_id = draft.existing_draft_id?.takeIf { is_uuid(it) }
             val held_version = draft.held_version
-            if (pinned_id != null && held_version != null) draft_versions[pinned_id] = held_version
+            val stale = pinned_id != null && (
+                held_version == null ||
+                    moved_draft_id(pinned_id) != pinned_id ||
+                    (draft_base(pinned_id)?.version ?: 0) > held_version
+                )
+            if (pinned_id != null && held_version != null && !stale) draft_versions[pinned_id] = held_version
             val saved = save_draft(
                 subject = draft.subject,
                 body_html = draft.body_html,
@@ -10516,7 +10525,7 @@ class MailRepository @Inject constructor(
                 to = draft.to,
                 cc = draft.cc,
                 bcc = draft.bcc,
-                existing_draft_id = draft.existing_draft_id.takeUnless { pinned_id != null && held_version == null },
+                existing_draft_id = draft.existing_draft_id.takeUnless { stale },
                 draft_type = draft.draft_type,
                 reply_to_id = draft.reply_to_id,
                 thread_token = draft.thread_token,
@@ -10869,10 +10878,20 @@ class MailRepository @Inject constructor(
                     dropped_local = true
                     local_draft_server_id(resolved_id).also { if (it == null) forget_local_draft(resolved_id) }
                 }
-                server_id?.also { retiring_draft_ids.add(it) }
+                server_id?.let { moved_draft_id(it) }?.also {
+                    pending_action_queue?.remove_drafts(it)
+                    retiring_draft_ids.add(it)
+                }
             }
             if (target == null) return@async dropped_local
             _draft_changes.tryEmit(Unit)
+            val state = sent_draft_state(target)
+            if (state != SentDraftState.unchanged) {
+                if (state == SentDraftState.unreadable) remember_sweep_id(target)
+                retiring_draft_ids.remove(target)
+                _draft_changes.tryEmit(Unit)
+                return@async state == SentDraftState.changed
+            }
             val deleted = runCatching { mail_api.delete_draft(target) }.fold(
                 onSuccess = { true },
                 onFailure = { it is org.astermail.android.api.ApiError.NotFoundError },

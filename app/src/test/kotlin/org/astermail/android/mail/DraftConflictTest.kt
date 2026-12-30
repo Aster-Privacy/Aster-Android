@@ -375,6 +375,45 @@ class DraftConflictTest {
     }
 
     @Test
+    fun discarding_after_send_keeps_a_draft_that_changed_elsewhere() = runTest {
+        save("<p>one</p>")
+        val other = edit_elsewhere()
+
+        repo.discard_sent_draft(server_id, null).await()
+
+        assertEquals(other, server.getValue(server_id).encrypted_content)
+        assertTrue(deleted.isEmpty())
+    }
+
+    @Test
+    fun a_held_save_older_than_the_stored_draft_is_kept_as_a_copy() = runTest {
+        save("<p>one</p>")
+        live_user = "account_b"
+        repo.save_draft(subject = "Hi", body_html = "<p>held</p>", existing_draft_id = server_id, send_owner = "account_a")
+        live_user = "account_a"
+        save("<p>newer</p>").getOrThrow()
+        val newer = server.getValue(server_id).encrypted_content
+
+        repo.on_account_restored("account_a")
+
+        assertEquals(newer, server.getValue(server_id).encrypted_content)
+        assertEquals(2, server.size)
+    }
+
+    @Test
+    fun a_later_save_of_the_old_draft_goes_to_the_copy() = runTest {
+        save("<p>one</p>")
+        val other = edit_elsewhere()
+        val copy = save("<p>two</p>").getOrThrow()
+
+        val id = repo.save_draft(subject = "Hi", body_html = "<p>three</p>", existing_draft_id = server_id).getOrThrow()
+
+        assertEquals(copy, id)
+        assertEquals(2, created)
+        assertEquals(other, server.getValue(server_id).encrypted_content)
+    }
+
+    @Test
     fun a_draft_without_a_known_version_is_copied_not_replaced() = runTest {
         created = 1
         server[server_id] = org.astermail.android.api.mail.DraftItem(
