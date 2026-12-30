@@ -26,6 +26,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 const val SAVED_CHATS_NOTICE_STEP = "saved_chats_notice"
+const val SAVED_ITEMS_NOTICE_STEP = "saved_items_notice"
+
+private const val NOTICE_SINCE = "since"
+private const val NOTICE_SHOWN = "shown"
+
+private val DELAYED_NOTICE_REASONS = setOf(LEGACY_KEY_SWEEP_BLOCKED, LEGACY_KEY_HELD_STALE)
 
 val STORAGE_KEY_PENDING_RETRY_DELAYS_SECS = longArrayOf(60, 300, 900, 1800)
 
@@ -39,6 +45,9 @@ object StorageKeyPendingNotice {
     private val _saved_chats_pending = MutableStateFlow(false)
     val saved_chats_pending: StateFlow<Boolean> = _saved_chats_pending.asStateFlow()
     private val saved_chats_announced = HashSet<String>()
+    private val _saved_items_pending = MutableStateFlow(false)
+    val saved_items_pending: StateFlow<Boolean> = _saved_items_pending.asStateFlow()
+    private val saved_items_announced = HashSet<String>()
 
     fun observe(outcome: StorageVaultOutcome) {
         synchronized(this) {
@@ -57,8 +66,16 @@ object StorageKeyPendingNotice {
         user_id: String = "",
         key_set: String = "",
         shown: ProgressStore? = null,
+        items_shown: ProgressStore? = null,
+        now_ms: Long = System.currentTimeMillis(),
     ) {
         synchronized(this) {
+            if (result.reason == LEGACY_KEY_ROWS_UNREADABLE || result.reason in DELAYED_NOTICE_REASONS) {
+                observe_saved_items(result.reason in DELAYED_NOTICE_REASONS, user_id, key_set, items_shown, now_ms)
+            } else if (result.status == ResealRunStatus.DONE && result.reason != LEGACY_KEY_ROWS_UNSETTLED) {
+                saved_items_announced.remove(user_id)
+                _saved_items_pending.value = false
+            }
             if (result.reason == LEGACY_KEY_ROWS_UNSETTLED) {
                 val seen = runCatching { shown?.load()?.key_id }.getOrNull() == key_set
                 if (saved_chats_announced.add(user_id) && !seen) {
@@ -70,6 +87,29 @@ object StorageKeyPendingNotice {
                 _saved_chats_pending.value = false
             }
         }
+    }
+
+    private fun observe_saved_items(
+        delayed: Boolean,
+        user_id: String,
+        key_set: String,
+        store: ProgressStore?,
+        now: Long,
+    ) {
+        val saved = runCatching { store?.load() }.getOrNull()?.takeIf { it.key_id == key_set }
+        if (saved != null && NOTICE_SHOWN in saved.steps) return
+        val since = saved?.steps?.get(NOTICE_SINCE)?.cursor?.toLongOrNull()?.coerceAtMost(now) ?: now
+        val steps = mutableMapOf(NOTICE_SINCE to StepProgress(cursor = since.toString()))
+        val due = !delayed || now - since >= BLOCKED_SWEEP_RETRY_MS
+        if (due && saved_items_announced.add(user_id)) {
+            steps[NOTICE_SHOWN] = StepProgress()
+            _saved_items_pending.value = true
+        }
+        runCatching { store?.save(ResealProgress(key_set, steps = steps)) }
+    }
+
+    fun consume_saved_items() {
+        _saved_items_pending.value = false
     }
 
     fun consume_saved_chats() {
@@ -86,6 +126,8 @@ object StorageKeyPendingNotice {
             _pending.value = false
             saved_chats_announced.clear()
             _saved_chats_pending.value = false
+            saved_items_announced.clear()
+            _saved_items_pending.value = false
         }
     }
 }

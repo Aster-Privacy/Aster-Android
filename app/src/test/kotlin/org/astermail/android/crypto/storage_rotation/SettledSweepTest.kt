@@ -327,6 +327,38 @@ class SettledSweepTest {
     }
 
     @Test
+    fun an_unreadable_row_raises_the_saved_items_notice_once_for_each_key_set() {
+        val shown = MemoryProgressStore()
+        val unreadable = ResealRunResult(ResealRunStatus.DONE, StepCounts(), LEGACY_KEY_ROWS_UNREADABLE)
+        fun raised(key_set: String): Boolean {
+            StorageKeyPendingNotice.reset()
+            StorageKeyPendingNotice.observe_sweep(unreadable, "user", key_set, items_shown = shown)
+            return StorageKeyPendingNotice.saved_items_pending.value
+        }
+
+        assertTrue(raised("first"))
+        assertTrue(!raised("first"))
+        assertTrue(raised("second"))
+        StorageKeyPendingNotice.reset()
+    }
+
+    @Test
+    fun a_refused_row_raises_the_saved_items_notice_after_a_day() {
+        StorageKeyPendingNotice.reset()
+        val shown = MemoryProgressStore()
+        val blocked = ResealRunResult(ResealRunStatus.INTERRUPTED, StepCounts(), LEGACY_KEY_SWEEP_BLOCKED)
+        fun raised(at: Long): Boolean {
+            StorageKeyPendingNotice.observe_sweep(blocked, "user", "keys", items_shown = shown, now_ms = at)
+            return StorageKeyPendingNotice.saved_items_pending.value
+        }
+
+        assertTrue(!raised(now))
+        assertTrue(!raised(now + BLOCKED_SWEEP_RETRY_MS - 1))
+        assertTrue(raised(now + BLOCKED_SWEEP_RETRY_MS))
+        StorageKeyPendingNotice.reset()
+    }
+
+    @Test
     fun a_refused_row_is_not_recorded_as_settled_after_the_key_is_retired() = runBlocking {
         val server = RatchetRowServer(ratchet_sync_row(legacy_key), always_reject = true)
         val settled = MemoryProgressStore()
