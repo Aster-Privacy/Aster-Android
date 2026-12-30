@@ -163,8 +163,11 @@ class OneTimePqReplyTest {
             ).toByteArray(Charsets.UTF_8),
         )
         val keys_api = mockk<KeysApi>(relaxed = true)
-        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
-            PublicKeyResponse(username = "reader", public_key = armor { pgp.publicKey.encode(it) })
+        served_key = armor { pgp.publicKey.encode(it) }
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } answers {
+            if (key_lookup_fails) throw java.io.IOException("lookup unavailable")
+            PublicKeyResponse(username = "reader", public_key = served_key)
+        }
         bundle = PrekeyBundleResponse(
             user_id = "u_reader",
             kem_identity_key = ik_b64,
@@ -175,8 +178,8 @@ class OneTimePqReplyTest {
             x3dh_max_version = null,
         )
         ratchet_api = mockk(relaxed = true)
-        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bundle
-        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns bundle
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } answers { bundle }
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } answers { bundle }
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Unsupported
         coEvery { ratchet_api.fetch_pq_secret(any()) } returns null
 
@@ -240,6 +243,65 @@ class OneTimePqReplyTest {
     }
 
     private lateinit var sender_pins: RatchetIdentityPinStore
+    private lateinit var served_key: String
+    private var key_lookup_fails = false
+
+    private fun use_unsigned_bundle() {
+        bundle = bundle.copy(signed_prekey_signature = "")
+        encryptor.require_verified_prekey_bundle = false
+    }
+
+    private suspend fun attach(known_contact: Boolean = sender_pins.was_sent_to(me)): AttachmentKeyVerdict =
+        attachment_key_verdict(sender_pins, me, PrekeyBindingVerifier.owner_fingerprint(served_key), known_contact)
+
+    @Test
+    fun `a text message followed by a file is allowed`() = runTest {
+        use_unsigned_bundle()
+        one_time_reply("first note")
+        assertTrue(sender_pins.was_sent_to(me))
+        assertTrue(sender_pins.owner_key_pin(me).isNullOrBlank())
+        assertEquals(AttachmentKeyVerdict.ALLOWED, attach())
+    }
+
+    @Test
+    fun `a file can be sent after a post-quantum refusal is accepted`() = runTest {
+        use_unsigned_bundle()
+        val refused = runCatching {
+            encryptor.encrypt_confirmed(replier, listOf(me), "note", allow_non_post_quantum = false)
+        }.exceptionOrNull()
+        assertTrue(refused is PostQuantumUnavailableException)
+
+        val known = sender_pins.was_sent_to(me)
+        one_time_reply("note")
+
+        assertEquals(AttachmentKeyVerdict.ALLOWED, attach(known))
+    }
+
+    @Test
+    fun `a file can be sent after a failed key lookup`() = runTest {
+        use_unsigned_bundle()
+        key_lookup_fails = true
+        one_time_reply("first note")
+        assertFalse(sender_pins.was_sent_to(me))
+
+        key_lookup_fails = false
+        val known = sender_pins.was_sent_to(me)
+        one_time_reply("again")
+
+        assertEquals(AttachmentKeyVerdict.ALLOWED, attach(known))
+    }
+
+    @Test
+    fun `a saved key that differs is allowed once the user verifies`() = runTest {
+        use_unsigned_bundle()
+        sender_pins.save_attachment_key_if_absent(me, "0000000000000000000000000000000000000000")
+        one_time_reply("first note")
+        assertEquals(AttachmentKeyVerdict.UNCONFIRMED, attach())
+
+        sender_pins.pin_owner_key_if_absent(me, PrekeyBindingVerifier.owner_fingerprint(served_key).orEmpty())
+
+        assertEquals(AttachmentKeyVerdict.ALLOWED, attach())
+    }
 
     private suspend fun one_time_reply(body: String): String {
         val sealed = JSONObject(encryptor.encrypt_confirmed(replier, listOf(me), body, allow_non_post_quantum = true)!!)

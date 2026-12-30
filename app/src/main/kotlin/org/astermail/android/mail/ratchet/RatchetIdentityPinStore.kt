@@ -1524,9 +1524,15 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
-    suspend fun mark_sent_to(recipient_email: String): Unit = mutex.withLock {
+    suspend fun mark_sent_to(recipient_email: String, key_fingerprint: String? = null): Unit = mutex.withLock {
         val contact = contact_of(recipient_email) ?: return@withLock
-        prefs.edit().putBoolean(scoped(refresh_scope(), "$sent_to_prefix${contact.id}"), true).commit()
+        val scope = refresh_scope()
+        val key = "$attachment_key_prefix${contact.id}"
+        val editor = prefs.edit().putBoolean(scoped(scope, "$sent_to_prefix${contact.id}"), true)
+        if (!key_fingerprint.isNullOrBlank() && read_string(scope, key) == null) {
+            editor.putString(scoped(scope, key), key_fingerprint)
+        }
+        editor.commit()
     }
 
     fun was_sent_to(recipient_email: String): Boolean {

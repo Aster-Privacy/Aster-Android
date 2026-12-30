@@ -684,7 +684,23 @@ class RatchetEncryptor @Inject constructor(
                 )
             }
         }
-        runCatching { identity_pins.mark_sent_to(recipient_email) }
+        record_sent_contact(recipient_email)
+    }
+
+    private suspend fun record_sent_contact(recipient_email: String) {
+        try {
+            if (identity_pins.was_sent_to(recipient_email)) return
+            val fingerprint = if (identity_pins.owner_key_pin(recipient_email).isNullOrBlank()) {
+                PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email)) ?: return
+            } else {
+                null
+            }
+            identity_pins.mark_sent_to(recipient_email, fingerprint)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return
+        }
     }
 
     private fun differs_from_pinned_identity(

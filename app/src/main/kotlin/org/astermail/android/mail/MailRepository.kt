@@ -9819,27 +9819,25 @@ class MailRepository @Inject constructor(
 
     private suspend fun require_pinned_recipient_key(recipient: String, served_key: String, known_contact: Boolean) {
         val pins = identity_pins_provider?.get() ?: return
-        val (owner_pin, saved_key) = try {
-            pins.owner_key_pin(recipient) to pins.attachment_key_pin(recipient)
+        val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
+        val verdict = try {
+            org.astermail.android.mail.ratchet.attachment_key_verdict(pins, recipient, served, known_contact)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), t)
         }
-        val pinned = owner_pin?.takeIf { it.isNotBlank() } ?: saved_key
-        if (pinned.isNullOrBlank()) {
-            if (known_contact) throw unconfirmed_attachment_key(recipient)
-            org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
-                ?.let { pins.save_attachment_key_if_absent(recipient, it) }
-            return
+        when (verdict) {
+            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.ALLOWED -> Unit
+            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.UNCONFIRMED ->
+                throw unconfirmed_attachment_key(recipient)
+            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.CHANGED -> {
+                if (served != null) {
+                    runCatching { pins.flag_owner_key_change(recipient, served, System.currentTimeMillis()) }
+                }
+                throw untrusted_attachment_key(recipient)
+            }
         }
-        val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
-        if (org.astermail.android.mail.ratchet.owner_key_trusted(pinned, served)) return
-        if (owner_pin.isNullOrBlank()) throw unconfirmed_attachment_key(recipient)
-        if (served != null) {
-            runCatching { pins.flag_owner_key_change(recipient, served, System.currentTimeMillis()) }
-        }
-        throw untrusted_attachment_key(recipient)
     }
 
     private fun untrusted_attachment_key(recipient: String) = IllegalStateException(
