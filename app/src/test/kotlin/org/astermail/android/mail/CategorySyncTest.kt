@@ -158,7 +158,7 @@ class CategorySyncTest {
 
     private fun list_returns(vararg items: MailItem) {
         coEvery {
-            mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+            mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         } returns MailItemsListResponse(items = items.toList(), has_more = false, next_cursor = null, total = items.size)
     }
 
