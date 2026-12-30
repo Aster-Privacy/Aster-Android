@@ -1340,7 +1340,15 @@
     <string name="ext_error_sync_failed">सिंक नहीं हो सका। खाते की लॉगिन जानकारी जांचें और फिर से कोशिश करें।</string>
     <string name="ext_manual_saved">खाता जुड़ गया। सिंक शुरू हो रहा है…</string>
     <string name="ext_last_sync">पिछला सिंक: %1$s</string>
-    <string name="ext_section_oauth">झटपट बदलें</string>
+    <string name="ext_section_oauth">अपने प्रदाता से साइन इन करें</string>
+    <string name="ext_error_oauth_not_connected">आपका खाता जुड़ नहीं सका। फिर से साइन इन करें।</string>
+    <string name="ext_error_oauth_denied">आपने साइन इन रद्द किया, इसलिए कोई खाता नहीं जुड़ा।</string>
+    <string name="ext_error_oauth_expired">साइन इन की समय सीमा खत्म हो गई। फिर से साइन इन करें।</string>
+    <string name="ext_error_oauth_limit">आप अपने प्लान में शामिल जुड़े हुए खातों की संख्या तक पहुंच गए हैं।</string>
+    <string name="ext_error_oauth_wrong_account">आपने यह साइन इन किसी दूसरे Aster खाते से शुरू किया था। उस खाते पर जाएं या यहां फिर से साइन इन करें।</string>
+    <string name="ext_label_missing">इस खाते का कोई लेबल नहीं है, इसलिए इसका मेल सिर्फ़ आपके इनबॉक्स में दिखता है। इस खाते का नया मेल अलग से देखने के लिए लेबल बनाएं।</string>
+    <string name="ext_label_created">लेबल बनाया गया</string>
+    <string name="ext_error_label_failed">लेबल नहीं बन सका। फिर से कोशिश करें।</string>
     <string name="ext_oauth_body">एक ही चरण में खाता जोड़ने के लिए अपने प्रदाता से साइन इन करें।</string>
     <string name="ext_oauth_connect_microsoft">Microsoft से साइन इन करें</string>
     <string name="ext_oauth_connect_yahoo">Yahoo से साइन इन करें</string>

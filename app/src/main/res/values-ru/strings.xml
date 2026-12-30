@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">Не удалось синхронизировать. Проверьте учётные данные аккаунта и повторите попытку.</string>
     <string name="ext_manual_saved">Аккаунт добавлен. Начинается синхронизация…</string>
     <string name="ext_last_sync">Последняя синхронизация: %1$s</string>
-    <string name="ext_section_oauth">Быстрое переключение</string>
+    <string name="ext_section_oauth">Вход через провайдера</string>
+    <string name="ext_error_oauth_not_connected">Не удалось подключить аккаунт. Войдите ещё раз.</string>
+    <string name="ext_error_oauth_denied">Вы отменили вход, поэтому аккаунт не подключён.</string>
+    <string name="ext_error_oauth_expired">Срок действия входа истёк. Войдите ещё раз.</string>
+    <string name="ext_error_oauth_limit">Достигнуто число связанных аккаунтов, доступное в вашем тарифе.</string>
+    <string name="ext_error_oauth_wrong_account">Вы начали этот вход из другого аккаунта Aster. Перейдите в тот аккаунт или войдите здесь ещё раз.</string>
+    <string name="ext_label_missing">У этого аккаунта нет метки, поэтому его почта видна только во входящих. Создайте метку, чтобы видеть новую почту этого аккаунта отдельно.</string>
+    <string name="ext_label_created">Метка создана</string>
+    <string name="ext_error_label_failed">Не удалось создать метку. Повторите попытку.</string>
     <string name="ext_oauth_body">Войдите через своего провайдера, чтобы подключить аккаунт в один шаг.</string>
     <string name="ext_oauth_connect_microsoft">Войти через Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Войти через Yahoo</string>

@@ -42,10 +42,22 @@ class AppLinkManifestTest {
             .textContent
 
     private fun declared_hosts(): List<String> =
-        elements("AndroidManifest.xml", "data").map { it.getAttribute("android:host") }.filter { it.isNotEmpty() }
+        elements("AndroidManifest.xml", "data")
+            .filter { (it.parentNode as Element).getAttribute("android:autoVerify") == "true" }
+            .map { it.getAttribute("android:host") }
+            .filter { it.isNotEmpty() }
 
     private fun hosts_for(folder: String): Set<String> =
         declared_hosts().map { if (it == "@string/app_link_extra_host") extra_host(folder) else it }.toSet()
+
+    @Test
+    fun provider_sign_in_returns_to_the_app() {
+        val links = elements("AndroidManifest.xml", "data").filter { it.getAttribute("android:scheme") == "aster" }
+        assertEquals(
+            listOf("aster://oauth/callback"),
+            links.map { "aster://" + it.getAttribute("android:host") + it.getAttribute("android:path") },
+        )
+    }
 
     @Test
     fun older_systems_declare_only_the_primary_host() {

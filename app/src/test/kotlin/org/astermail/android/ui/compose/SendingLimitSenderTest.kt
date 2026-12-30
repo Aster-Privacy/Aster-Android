@@ -75,7 +75,7 @@ class SendingLimitSenderTest {
     private val api = mockk<ExternalAccountsApi>(relaxed = true)
 
     private suspend fun send_from_connected_account(): Result<Unit> =
-        ExternalAccountsViewModel(mockk<Context>(relaxed = true), api, mockk(relaxed = true), mockk(relaxed = true))
+        ExternalAccountsViewModel(mockk<Context>(relaxed = true), api, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
             .send_via_account("token", listOf("sam@example.com"), emptyList(), emptyList(), "Hi", "Body", emptyList())
 
     @Test

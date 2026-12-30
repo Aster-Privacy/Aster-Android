@@ -996,7 +996,15 @@
     <string name="ext_error_sync_failed">Falha na sincronização. Verifique as credenciais da conta e tente novamente.</string>
     <string name="ext_manual_saved">Conta adicionada. Sincronização iniciando…</string>
     <string name="ext_last_sync">Última sincronização: %1$s</string>
-    <string name="ext_section_oauth">Troca rápida</string>
+    <string name="ext_section_oauth">Entrar com seu provedor</string>
+    <string name="ext_error_oauth_not_connected">Não foi possível conectar sua conta. Entre novamente.</string>
+    <string name="ext_error_oauth_denied">Você cancelou o login, então nenhuma conta foi conectada.</string>
+    <string name="ext_error_oauth_expired">O login expirou. Entre novamente.</string>
+    <string name="ext_error_oauth_limit">Você atingiu o número de contas vinculadas incluído no seu plano.</string>
+    <string name="ext_error_oauth_wrong_account">Você começou este login em outra conta Aster. Mude para essa conta ou entre novamente aqui.</string>
+    <string name="ext_label_missing">Esta conta não tem etiqueta, então seus e-mails aparecem apenas na caixa de entrada. Crie uma etiqueta para ver separadamente os novos e-mails desta conta.</string>
+    <string name="ext_label_created">Etiqueta criada</string>
+    <string name="ext_error_label_failed">Não foi possível criar a etiqueta. Tente novamente.</string>
     <string name="ext_oauth_body">Entre com seu provedor para conectar uma conta em uma única etapa.</string>
     <string name="ext_oauth_connect_microsoft">Entrar com Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Entrar com Yahoo</string>

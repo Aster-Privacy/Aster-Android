@@ -998,7 +998,15 @@
     <string name="ext_error_sync_failed">Synchronisierung fehlgeschlagen. Zugangsdaten des Kontos prüfen und erneut versuchen.</string>
     <string name="ext_manual_saved">Konto hinzugefügt. Synchronisierung beginnt…</string>
     <string name="ext_last_sync">Letzte Synchronisierung: %1$s</string>
-    <string name="ext_section_oauth">Schnellwechsel</string>
+    <string name="ext_section_oauth">Mit Ihrem Anbieter anmelden</string>
+    <string name="ext_error_oauth_not_connected">Ihr Konto konnte nicht verbunden werden. Melden Sie sich erneut an.</string>
+    <string name="ext_error_oauth_denied">Sie haben die Anmeldung abgebrochen. Es wurde kein Konto verbunden.</string>
+    <string name="ext_error_oauth_expired">Die Anmeldung ist abgelaufen. Melden Sie sich erneut an.</string>
+    <string name="ext_error_oauth_limit">Sie haben die Anzahl verknüpfter Konten erreicht, die Ihr Tarif umfasst.</string>
+    <string name="ext_error_oauth_wrong_account">Sie haben diese Anmeldung mit einem anderen Aster-Konto begonnen. Wechseln Sie zu diesem Konto oder melden Sie sich hier erneut an.</string>
+    <string name="ext_label_missing">Dieses Konto hat kein Label, daher erscheinen seine E-Mails nur im Posteingang. Erstellen Sie ein Label, um neue E-Mails dieses Kontos getrennt zu sehen.</string>
+    <string name="ext_label_created">Label erstellt</string>
+    <string name="ext_error_label_failed">Das Label konnte nicht erstellt werden. Versuchen Sie es erneut.</string>
     <string name="ext_oauth_body">Melden Sie sich mit Ihrem Anbieter an, um ein Konto in einem Schritt zu verbinden.</string>
     <string name="ext_oauth_connect_microsoft">Mit Microsoft anmelden</string>
     <string name="ext_oauth_connect_yahoo">Mit Yahoo anmelden</string>

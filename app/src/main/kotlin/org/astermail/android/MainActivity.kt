@@ -245,6 +245,9 @@ class MainActivity :
     @javax.inject.Inject
     lateinit var family_invites: dagger.Lazy<org.astermail.android.family.FamilyInvitesController>
 
+    @javax.inject.Inject
+    lateinit var pending_oauth_links: dagger.Lazy<org.astermail.android.imports.PendingOAuthLinks>
+
     private val lockdown_listener =
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             runOnUiThread { enforce_secure_flag() }
@@ -521,6 +524,14 @@ class MainActivity :
         pending_launch.pending_open_billing.value = true
     }
 
+    private fun consume_oauth_return(intent: Intent?) {
+        val callback = org.astermail.android.imports.parse_oauth_return(intent?.dataString) ?: return
+        intent?.data = null
+        if (pending_oauth_links.get().find(callback.state) == null) return
+        org.astermail.android.imports.oauth_return_store.pending.value = callback
+        pending_launch.pending_open_connected_accounts.value = true
+    }
+
     private fun consume_guard_veto(intent: Intent?) {
         val link = org.astermail.android.ui.guard.parse_guard_veto(intent?.dataString) ?: return
         intent?.data = null
@@ -536,6 +547,7 @@ class MainActivity :
 
     private fun consume_open_email_extra(intent: Intent?) {
         consume_billing_return(intent)
+        consume_oauth_return(intent)
         consume_guard_veto(intent)
         consume_family_invite(intent)
         val trusted = internal_launch_token.is_trusted(this, intent)
@@ -682,6 +694,7 @@ class pending_launch_state {
     val pending_open_sessions = mutableStateOf(false)
     val pending_open_contact_sync = mutableStateOf(false)
     val pending_open_billing = mutableStateOf(false)
+    val pending_open_connected_accounts = mutableStateOf(false)
     val pending_guard_target = mutableStateOf<guard_launch_target?>(null)
     val pending_guard_veto = mutableStateOf<org.astermail.android.ui.guard.guard_veto_link?>(null)
     val pending_account_link = mutableStateOf<String?>(null)
@@ -702,6 +715,7 @@ class pending_launch_state {
             pending_open_sessions.value ||
             pending_open_contact_sync.value ||
             pending_open_billing.value ||
+            pending_open_connected_accounts.value ||
             pending_guard_target.value != null ||
             pending_account_link.value != null
 
@@ -1043,6 +1057,17 @@ private fun AsterNavHost() {
         val current = nav_controller.currentBackStackEntry?.destination?.route
         if (current?.contains("billing") == true) return@LaunchedEffect
         nav_controller.navigate(routes.settings_detail("billing")) {
+            launchSingleTop = true
+        }
+    }
+
+    val pending_connected_accounts = pending.pending_open_connected_accounts.value
+    androidx.compose.runtime.LaunchedEffect(pending_connected_accounts, is_signed_in_state, is_locked) {
+        if (!pending_connected_accounts || !is_signed_in_state || is_locked) return@LaunchedEffect
+        pending.pending_open_connected_accounts.value = false
+        val current = nav_controller.currentBackStackEntry?.destination?.route
+        if (current?.contains("external_accounts") == true) return@LaunchedEffect
+        nav_controller.navigate(routes.settings_detail("external_accounts")) {
             launchSingleTop = true
         }
     }

@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">Synchroniseren mislukt. Controleer de accountgegevens en probeer het opnieuw.</string>
     <string name="ext_manual_saved">Account toegevoegd. Synchronisatie gestart…</string>
     <string name="ext_last_sync">Laatste synchronisatie: %1$s</string>
-    <string name="ext_section_oauth">Snel wisselen</string>
+    <string name="ext_section_oauth">Inloggen met je provider</string>
+    <string name="ext_error_oauth_not_connected">Je account kon niet worden gekoppeld. Log opnieuw in.</string>
+    <string name="ext_error_oauth_denied">Je hebt het inloggen geannuleerd, dus er is geen account gekoppeld.</string>
+    <string name="ext_error_oauth_expired">De inlogpoging is verlopen. Log opnieuw in.</string>
+    <string name="ext_error_oauth_limit">Je hebt het aantal gekoppelde accounts bereikt dat bij je abonnement hoort.</string>
+    <string name="ext_error_oauth_wrong_account">Je bent met inloggen begonnen vanuit een ander Aster-account. Schakel over naar dat account of log hier opnieuw in.</string>
+    <string name="ext_label_missing">Dit account heeft geen label, dus de e-mail staat alleen in je inbox. Maak een label aan om nieuwe e-mail van dit account apart te zien.</string>
+    <string name="ext_label_created">Label aangemaakt</string>
+    <string name="ext_error_label_failed">Het label kon niet worden aangemaakt. Probeer het opnieuw.</string>
     <string name="ext_oauth_body">Log in met je provider om in één stap een account te koppelen.</string>
     <string name="ext_oauth_connect_microsoft">Aanmelden met Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Aanmelden met Yahoo</string>
