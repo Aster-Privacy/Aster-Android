@@ -2367,6 +2367,7 @@ class MailRepository @Inject constructor(
         }
         val recorded_version = undo_draft_version(row.id)
         val server_draft = row.draft_id?.takeIf { is_uuid(it) }
+        var changed_elsewhere = false
         if (server_draft != null) {
             val current = try {
                 mail_api.get_draft(server_draft)
@@ -2378,14 +2379,11 @@ class MailRepository @Inject constructor(
             }
             if (!send_owner_holds(owner)) return@withLock
             if (recorded_version != null) {
-                if (current.version != recorded_version) {
-                    drop_row()
-                    return@withLock
-                }
-                draft_versions[server_draft] = current.version
+                changed_elsewhere = current.version != recorded_version
+                if (!changed_elsewhere) draft_versions[server_draft] = current.version
             }
         }
-        val into_server_draft = server_draft != null && recorded_version != null
+        val into_server_draft = server_draft != null && recorded_version != null && !changed_elsewhere
         val readable = runCatching { pending_send_dao().get_readable(row.id) }
         val content = readable.getOrNull()
         val restored = if (content == null) {
@@ -2451,7 +2449,7 @@ class MailRepository @Inject constructor(
             hold_if_refused = false,
         ).getOrNull()?.takeIf { it.isNotBlank() }
         row.draft_id?.takeIf { it.isNotBlank() }?.let { existing ->
-            return save_sent_content(existing) ?: existing
+            return save_sent_content(existing) ?: existing.takeUnless { strict_version }
         }
         if (waiter != null) {
             val late = kotlinx.coroutines.withTimeoutOrNull(UNDO_RESTORE_DRAFT_WAIT_MS) { waiter.await() }
@@ -4119,20 +4117,26 @@ class MailRepository @Inject constructor(
     suspend fun fetch_draft_for_compose(
         draft_id: String,
     ): Result<Pair<InboxItem, DecryptedEnvelope?>> = runCatching {
-        var cursor: String? = null
-        var draft: org.astermail.android.api.mail.DraftItem? = draft_item_cache[draft_id]
-            ?: runCatching { mail_api.get_draft(draft_id) }.getOrNull()?.takeIf { it.id == draft_id }
-        var pages = 0
-        while (draft == null && pages < 50) {
-            val response = mail_api.list_drafts(limit = 100, cursor = cursor)
-            draft = response.items.firstOrNull { it.id == draft_id }
-            if (draft != null) break
-            if (!response.has_more || response.next_cursor == null) break
-            cursor = response.next_cursor
-            pages++
+        val queued = queued_draft_payload(draft_id)
+        val server = try {
+            find_server_draft(draft_id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            if (queued == null) throw error
+            null
         }
-        val found = draft ?: throw IllegalStateException("draft not found")
-        opened_drafts[found.id] = DraftBase(found.version, listOfNotNull(server_content_hash(found)))
+        server?.let { opened_drafts[it.id] = DraftBase(it.version, listOfNotNull(server_content_hash(it))) }
+        val found = if (queued == null) {
+            server ?: throw IllegalStateException("draft not found")
+        } else {
+            (server ?: queued_draft_stub(draft_id, queued)).copy(
+                encrypted_content = queued.content.orEmpty(),
+                content_nonce = queued.nonce.orEmpty(),
+                has_attachments = queued.count > 0,
+                attachment_count = queued.count,
+            )
+        }
         val envelope = account_data_writer.retry_after_key_load {
             withContext(Dispatchers.IO) {
                 try_decrypt_envelope(
@@ -4148,6 +4152,41 @@ class MailRepository @Inject constructor(
         val item = withContext(Dispatchers.IO) { decrypt_draft_item(found) }
         Pair(item, envelope)
     }
+
+    private suspend fun find_server_draft(draft_id: String): org.astermail.android.api.mail.DraftItem? {
+        draft_item_cache[draft_id]?.let { return it }
+        runCatching { mail_api.get_draft(draft_id) }.getOrNull()?.takeIf { it.id == draft_id }?.let { return it }
+        var cursor: String? = null
+        var pages = 0
+        while (pages < 50) {
+            val response = mail_api.list_drafts(limit = 100, cursor = cursor)
+            response.items.firstOrNull { it.id == draft_id }?.let { return it }
+            if (!response.has_more || response.next_cursor == null) break
+            cursor = response.next_cursor
+            pages++
+        }
+        return null
+    }
+
+    private suspend fun queued_draft_payload(draft_id: String): PendingActionPayload? {
+        val queue = pending_action_queue ?: return null
+        val account = current_account_id()?.takeIf { it.isNotBlank() } ?: return null
+        queue.await_loaded()
+        return queue.for_account(account).lastOrNull { action ->
+            action.kind == PendingActionKind.save_draft &&
+                (action.payload.key == draft_id || draft_id in action.payload.ids) &&
+                action.payload.content != null &&
+                action.payload.nonce != null
+        }?.payload
+    }
+
+    private fun queued_draft_stub(draft_id: String, queued: PendingActionPayload) =
+        org.astermail.android.api.mail.DraftItem(
+            id = draft_id,
+            draft_type = normalize_draft_type(queued.value ?: "new"),
+            reply_to_id = queued.reply_to,
+            thread_token = queued.token,
+        )
 
     suspend fun fetch_draft_source_link(draft_id: String): Pair<String, Boolean>? {
         val draft = draft_item_cache[draft_id]

@@ -234,6 +234,22 @@ data class AttachmentItem(
     val mime_type: String,
 )
 
+internal fun saved_attachment_fields(items: List<AttachmentItem>): List<String> =
+    items.flatMap { listOf(it.uri.toString(), it.name, it.size.toString(), it.mime_type) }
+
+internal fun attachments_from_saved_fields(
+    fields: List<String>,
+    parse: (String) -> Uri = Uri::parse,
+): List<AttachmentItem> = fields.chunked(4).filter { it.size == 4 }.map { (uri, name, size, mime_type) ->
+    AttachmentItem(parse(uri), name, size.toLongOrNull() ?: 0L, mime_type)
+}
+
+private val saved_attachments_saver =
+    androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<List<AttachmentItem>>, ArrayList<String>>(
+        save = { ArrayList(saved_attachment_fields(it.value)) },
+        restore = { androidx.compose.runtime.mutableStateOf(attachments_from_saved_fields(it)) },
+    )
+
 private fun attachment_bytes(
     context: android.content.Context,
     uri: Uri,
@@ -1413,8 +1429,10 @@ private fun compose_screen_content(
     var discarded by remember { mutableStateOf(false) }
     var send_error by remember { mutableStateOf<String?>(null) }
     var send_error_upgrade by remember { mutableStateOf(false) }
-    var attachments by remember { mutableStateOf(listOf<AttachmentItem>()) }
-    var initial_attachments by remember { mutableStateOf(listOf<AttachmentItem>()) }
+    var attachments by rememberSaveable(saver = saved_attachments_saver) { mutableStateOf(listOf<AttachmentItem>()) }
+    var initial_attachments by rememberSaveable(saver = saved_attachments_saver) {
+        mutableStateOf(listOf<AttachmentItem>())
+    }
     var observed_attachments by remember { mutableStateOf<List<AttachmentItem>?>(null) }
     val draft_attachment_cache = remember { DraftAttachmentCache() }
     var inline_images by remember { mutableStateOf(listOf<AttachmentItem>()) }
@@ -1656,7 +1674,8 @@ private fun compose_screen_content(
         }
     }
 
-    suspend fun attach_uris(uris: List<Uri>): Boolean {
+    suspend fun attach_uris(requested: List<Uri>): Boolean {
+        val uris = requested.filterNot { uri -> attachments.any { it.uri == uri } }
         if (uris.isEmpty()) return true
         send_error = null
         val existing_names = attachments.map { it.name }.toMutableSet()
@@ -1740,12 +1759,12 @@ private fun compose_screen_content(
         }
     }
     val forward_listed = forward_source?.let { thread_state.attachments[it.id] }.orEmpty()
-    var forward_loaded_for by remember { mutableStateOf<String?>(null) }
-    var forwarded_uris by remember { mutableStateOf(setOf<Uri>()) }
+    var forward_loaded_for by rememberSaveable { mutableStateOf<String?>(null) }
+    var forwarded_uri_list by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(original_withheld) {
         if (original_withheld) {
-            attachments = attachments.filterNot { it.uri in forwarded_uris }
-            forwarded_uris = emptySet()
+            attachments = attachments.filterNot { it.uri.toString() in forwarded_uri_list }
+            forwarded_uri_list = emptyList()
             forward_loaded_for = null
         }
     }
@@ -1787,7 +1806,7 @@ private fun compose_screen_content(
                 failed_name = listed.filename
                 continue
             }
-            forwarded_uris = forwarded_uris + stored.uri
+            forwarded_uri_list = forwarded_uri_list + stored.uri.toString()
             attachments = attachments + AttachmentItem(stored.uri, stored.name, stored.size, stored.mime_type)
         }
         if (failed_name != null) {

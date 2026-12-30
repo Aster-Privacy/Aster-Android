@@ -364,6 +364,17 @@ class DraftConflictTest {
     }
 
     @Test
+    fun reopening_a_draft_edited_offline_shows_the_queued_edit() = runTest {
+        save("<p>one</p>")
+        online = false
+        save("<p>offline edit</p>", queue_offline = true)
+
+        val opened = repo.fetch_draft_for_compose(server_id).getOrThrow()
+
+        assertTrue(opened.second?.body_html.orEmpty().contains("offline edit"))
+    }
+
+    @Test
     fun a_draft_without_a_known_version_is_copied_not_replaced() = runTest {
         created = 1
         server[server_id] = org.astermail.android.api.mail.DraftItem(

@@ -2740,7 +2740,8 @@ class MailRepositoryTest {
         await_real { repo.reconcile_pending_sends() }
 
         coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
-        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        coVerify(exactly = 0) { mail_api.delete_draft(any()) }
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
         assertNull(pending_send_dao.get_by_id("held_newer"))
     }
 
