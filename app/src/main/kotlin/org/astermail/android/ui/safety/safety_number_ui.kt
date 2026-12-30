@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -118,11 +119,15 @@ fun remember_safety_number_repository(): SafetyNumberRepository {
     }
 }
 
-fun safety_number_target(emails: List<String>): String? {
+fun safety_number_target(emails: List<String>): String? = safety_number_targets(emails).firstOrNull()
+
+fun safety_number_targets(emails: List<String>): List<String> {
     val addresses = emails.map { trim_lookup_address(it) }.filter { it.isNotEmpty() }
-    return addresses.firstOrNull { is_aster_domain_recipient(it) }
-        ?: addresses.firstOrNull { HostedRecipientDirectory.is_hosted(it) }
-        ?: addresses.firstOrNull { awaits_classification(it) }
+    return (
+        addresses.filter { is_aster_domain_recipient(it) } +
+            addresses.filter { HostedRecipientDirectory.is_hosted(it) } +
+            addresses.filter { awaits_classification(it) }
+        ).distinctBy { it.lowercase() }
 }
 
 fun safety_number_notice_target(email: String?): String? =
@@ -136,9 +141,9 @@ private fun awaits_classification(address: String): Boolean =
     address.none { it.isISOControl() } && HostedRecipientDirectory.needs_lookup(address)
 
 @Composable
-private fun remember_section_target(emails: List<String>): String? {
+private fun remember_section_targets(emails: List<String>): List<String> {
     val context = LocalContext.current
-    var target by remember(emails) { mutableStateOf(safety_number_target(emails)) }
+    var targets by remember(emails) { mutableStateOf(safety_number_targets(emails)) }
     LaunchedEffect(emails) {
         val addresses = emails.map { trim_lookup_address(it) }
         if (addresses.any { is_aster_domain_recipient(it) } || addresses.none { awaits_classification(it) }) {
@@ -149,9 +154,9 @@ private fun remember_section_target(emails: List<String>): String? {
                 .mail_repository()
                 .classify_recipients(addresses)
         }
-        target = safety_number_target(emails)
+        targets = safety_number_targets(emails)
     }
-    return target
+    return targets
 }
 
 @Composable
@@ -476,10 +481,19 @@ fun SafetyNumberNotice(email: String?, name: String?, modifier: Modifier = Modif
 
 @Composable
 fun SafetyNumberSection(emails: List<String>, name: String) {
-    val target = remember_section_target(emails)
+    val targets = remember_section_targets(emails)
+    targets.forEachIndexed { index, target ->
+        key(target) {
+            SafetyNumberRow(target = target, name = name, show_title = index == 0, show_address = targets.size > 1)
+        }
+    }
+}
+
+@Composable
+private fun SafetyNumberRow(target: String, name: String, show_title: Boolean, show_address: Boolean) {
     val state = remember_safety_number_state(target)
     var show_dialog by remember(target) { mutableStateOf(false) }
-    if (target == null || state == null || !safety_number_row_visible(target, state)) return
+    if (state == null || !safety_number_row_visible(target, state)) return
     val colors = AsterMaterial.colors
     val shape = SquircleShape(AsterRadius.xl)
     val display_name = name.trim().ifEmpty { target }
@@ -497,13 +511,15 @@ fun SafetyNumberSection(emails: List<String>, name: String) {
             .fillMaxWidth()
             .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.sm),
     ) {
-        Text(
-            text = stringResource(R.string.safety_number_section_title),
-            color = colors.text_tertiary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = AsterSpacing.md, bottom = 6.dp),
-        )
+        if (show_title) {
+            Text(
+                text = stringResource(R.string.safety_number_section_title),
+                color = colors.text_tertiary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = AsterSpacing.md, bottom = 6.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -527,6 +543,13 @@ fun SafetyNumberSection(emails: List<String>, name: String) {
                     color = colors.text_primary,
                     fontSize = 15.sp,
                 )
+                if (show_address) {
+                    Text(
+                        text = target,
+                        color = colors.text_tertiary,
+                        fontSize = 12.sp,
+                    )
+                }
                 Text(
                     text = status_text,
                     color = colors.text_tertiary,

@@ -47,10 +47,14 @@ open class RatchetIdentityPinException(
     message: String,
 ) : RatchetEncryptionException(recipient, message)
 
-class RecipientKeyUntrustedException(
+open class RecipientKeyUntrustedException(
     recipient: String?,
     message: String,
 ) : RatchetIdentityPinException(recipient, message)
+
+class RecipientKeyUnconfirmedException(
+    recipient: String,
+) : RecipientKeyUntrustedException(recipient, "recipient key is not confirmed")
 
 class PostQuantumUnavailableException(
     val recipients: List<String>,
@@ -679,6 +683,23 @@ class RatchetEncryptor @Inject constructor(
                     "recipient identity key does not match the pinned identity",
                 )
             }
+        }
+        record_sent_contact(recipient_email)
+    }
+
+    private suspend fun record_sent_contact(recipient_email: String) {
+        try {
+            if (identity_pins.was_sent_to(recipient_email)) return
+            val fingerprint = if (identity_pins.owner_key_pin(recipient_email).isNullOrBlank()) {
+                PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email)) ?: return
+            } else {
+                null
+            }
+            identity_pins.mark_sent_to(recipient_email, fingerprint)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return
         }
     }
 

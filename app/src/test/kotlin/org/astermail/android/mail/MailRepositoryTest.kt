@@ -228,13 +228,33 @@ class MailRepositoryTest {
             org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = true)
     }
 
+    private var pins_override: org.astermail.android.mail.ratchet.RatchetIdentityPinStore? = null
+
     private fun first_seen_sender_pins(): org.astermail.android.mail.ratchet.RatchetIdentityPinStore {
+        pins_override?.let { return it }
         val pins = mockk<org.astermail.android.mail.ratchet.RatchetIdentityPinStore>(relaxed = true)
         coEvery { pins.check_sender_key(any(), any(), any()) } returns
             org.astermail.android.mail.ratchet.SavedKeyCheck.FIRST
         every { pins.is_external_route_held(any()) } answers { firstArg<String>() in held_routes }
         coEvery { pins.accept_external_route(any()) } answers { held_routes.remove(firstArg<String>()) }
+        every { pins.owner_key_pin(any()) } answers { owner_pins[firstArg<String>()] }
+        coEvery { pins.flag_owner_key_change(any(), any(), any()) } answers {
+            flagged_owner_keys.add(firstArg<String>() to secondArg<String>())
+            mockk(relaxed = true)
+        }
         return pins
+    }
+
+    private val owner_pins = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val flagged_owner_keys = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+
+    private fun serve_new_recipient_key(): Pair<String, String> {
+        val keys = org.astermail.android.crypto.PgpKeyGenerator.generate("Friend", "friend@astermail.org", "pw".toCharArray())
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(username = "friend", public_key = keys.armored_public_key)
+        val fingerprint = org.astermail.android.mail.ratchet.PrekeyBindingVerifier
+            .owner_fingerprint(keys.armored_public_key)!!
+        return keys.armored_public_key to fingerprint
     }
 
     private val held_routes = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -1048,6 +1068,7 @@ class MailRepositoryTest {
     @After
     fun teardown() {
         unmockkStatic(Base64::class)
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
     }
 
     private fun fake_mail_item(
@@ -5615,6 +5636,97 @@ class MailRepositoryTest {
 
         assertEquals(1, found.size)
         assertTrue(found[0].contains("BEGIN PGP PUBLIC KEY"))
+    }
+
+    @Test
+    fun `an attachment is not sealed to a key that differs from the saved contact key`() = runTest {
+        val (_, served) = serve_new_recipient_key()
+        owner_pins["friend@astermail.org"] = "0".repeat(40)
+
+        val result = runCatching {
+            repo.fetch_internal_public_keys(listOf("friend@astermail.org"), "me@astermail.org")
+        }
+
+        assert_refused_for_identity(result.exceptionOrNull())
+        assertEquals(listOf("friend@astermail.org" to served), flagged_owner_keys.toList())
+    }
+
+    private fun assert_refused_for_identity(error: Throwable?) {
+        assertEquals(SendFailureReason.IDENTITY_CHANGED, send_failure_reason_for(error))
+        assertTrue(is_permanent_send_failure_cause(error))
+    }
+
+    private fun real_pins(): org.astermail.android.mail.ratchet.RatchetIdentityPinStore {
+        io.mockk.mockkObject(org.astermail.android.storage.SecurePrefs)
+        val prefs = in_memory_prefs()
+        every { org.astermail.android.storage.SecurePrefs.open(any(), any()) } returns prefs
+        val keys = SessionKeyStore(null)
+        return org.astermail.android.mail.ratchet.RatchetIdentityPinStore(mockk(relaxed = true), keys)
+            .also { pins_override = it }
+    }
+
+    private fun in_memory_prefs(): android.content.SharedPreferences {
+        val values = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        val editor = mockk<android.content.SharedPreferences.Editor>()
+        every { editor.putString(any(), any()) } answers {
+            values[firstArg()] = secondArg<String>()
+            editor
+        }
+        every { editor.putBoolean(any(), any()) } answers { values[firstArg()] = secondArg<Boolean>(); editor }
+        every { editor.remove(any()) } answers { values.remove(firstArg<String>()); editor }
+        every { editor.commit() } returns true
+        every { editor.apply() } returns Unit
+        val prefs = mockk<android.content.SharedPreferences>()
+        every { prefs.edit() } returns editor
+        every { prefs.getString(any(), any()) } answers { values[firstArg<String>()] as? String ?: secondArg<String?>() }
+        every { prefs.getBoolean(any(), any()) } answers { values[firstArg<String>()] as? Boolean ?: secondArg<Boolean>() }
+        every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
+        every { prefs.all } answers { values.toMap() }
+        return prefs
+    }
+
+    private suspend fun attach_to_friend(): List<String> {
+        val recipients = listOf("friend@astermail.org")
+        val known = repo.known_contacts_before_send(recipients, "me@astermail.org")
+        pins_override?.mark_sent_to(recipients.first())
+        return repo.fetch_internal_public_keys(recipients, "me@astermail.org", known)
+    }
+
+    @Test
+    fun `a contact who wrote first can be sent files twice`() = runTest {
+        val pins = real_pins()
+        val (armored, _) = serve_new_recipient_key()
+        val their_identity = java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 })
+        val conversation = org.astermail.android.mail.ratchet.X3dh
+            .derive_conversation_id("me@astermail.org", "friend@astermail.org")
+        pins.record(conversation, "friend@astermail.org", their_identity, 1L)
+        pins.remember_sender_identity("friend@astermail.org", their_identity)
+
+        assertEquals(listOf(armored), attach_to_friend())
+        assertEquals(listOf(armored), attach_to_friend())
+    }
+
+    @Test
+    fun `a contact written to before with no saved key is refused until compared`() = runTest {
+        val pins = real_pins()
+        serve_new_recipient_key()
+        pins.mark_sent_to("friend@astermail.org")
+
+        val error = runCatching { attach_to_friend() }.exceptionOrNull()
+
+        assertEquals(SendFailureReason.KEY_UNCONFIRMED, send_failure_reason_for(error))
+        assertTrue(is_permanent_send_failure_cause(error))
+    }
+
+    @Test
+    fun `an attachment is sealed to a key that matches the saved contact key`() = runTest {
+        val (armored, served) = serve_new_recipient_key()
+        owner_pins["friend@astermail.org"] = served.uppercase()
+
+        val found = repo.fetch_internal_public_keys(listOf("friend@astermail.org"), "me@astermail.org")
+
+        assertEquals(listOf(armored), found)
+        assertTrue(flagged_owner_keys.isEmpty())
     }
 
     @Test

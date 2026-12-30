@@ -242,3 +242,22 @@ fun recipient_lookup_username(address: String): String {
 
 fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
     remembered_x3dh_version >= HandshakeV5.VERSION
+
+enum class AttachmentKeyVerdict { ALLOWED, UNCONFIRMED, CHANGED }
+
+suspend fun attachment_key_verdict(
+    pins: RatchetIdentityPinStore,
+    recipient: String,
+    served: String?,
+    known_contact: Boolean,
+): AttachmentKeyVerdict {
+    val owner_pin = pins.owner_key_pin(recipient)?.takeIf { it.isNotBlank() }
+    val expected = owner_pin ?: pins.attachment_key_pin(recipient)?.takeIf { it.isNotBlank() }
+    if (expected == null) {
+        if (known_contact) return AttachmentKeyVerdict.UNCONFIRMED
+        served?.let { pins.save_attachment_key_if_absent(recipient, it) }
+        return AttachmentKeyVerdict.ALLOWED
+    }
+    if (owner_key_trusted(expected, served)) return AttachmentKeyVerdict.ALLOWED
+    return if (owner_pin == null) AttachmentKeyVerdict.UNCONFIRMED else AttachmentKeyVerdict.CHANGED
+}
