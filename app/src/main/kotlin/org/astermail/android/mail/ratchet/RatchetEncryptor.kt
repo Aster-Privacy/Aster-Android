@@ -1027,6 +1027,10 @@ class RatchetEncryptor @Inject constructor(
         if (state != null && state.bootstrap == null) {
             state = null
         }
+        val awaits_key_review = required_identity == null && identity_pins.has_held_send_change(recipient_email)
+        if (awaits_key_review) {
+            state = null
+        }
         if (state != null && required_identity != null &&
             state.bootstrap?.recipient_identity_key != required_identity
         ) {
@@ -1153,6 +1157,10 @@ class RatchetEncryptor @Inject constructor(
                 }
                 resolved_bundle = entry.bundle
                 signature_covers_pq_identity = verify_directory_bundle(conversation_id, recipient_email, entry)
+                if (awaits_key_review) {
+                    identity_pins.mark_held_changes_match_saved_keys(recipient_email)
+                    throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
+                }
                 account_binding = account_handshake_binding(sender_email, recipient_email, entry)
             }
 

@@ -439,6 +439,66 @@ class ChangedIdentitySessionTest {
         assertEquals("m2", open(second, "id-2"))
     }
 
+    private suspend fun assert_send_waits_for_key_review() {
+        val before = sender_states.values.single().send_message_number
+        val outcome = runCatching { send("held", with_recovery = false) }
+        assertTrue(outcome.exceptionOrNull() is RecipientKeyUntrustedException)
+        assertEquals(before, sender_states.values.single().send_message_number)
+    }
+
+    private fun other_identity(): String =
+        RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
+
+    @Test
+    fun `a marked owner key holds the stored session until it is reviewed`() = runTest {
+        send("m0", with_recovery = false)
+        val saved = checkNotNull(sender_pins.owner_key_pin(me))
+        sender_pins.flag_owner_key_change(me, "0".repeat(saved.length), 1L)
+
+        assert_send_waits_for_key_review()
+        assert_send_waits_for_key_review()
+
+        sender_pins.acknowledge_sender(me)
+        send("m1", with_recovery = false)
+        assertEquals(saved, sender_pins.owner_key_pin(me))
+        assertTrue(sender_pins.unacknowledged_changes.value.isEmpty())
+    }
+
+    @Test
+    fun `reviewing a reverted identity mark keeps the saved identity usable`() = runTest {
+        send("m0", with_recovery = false)
+        val conversation_id = X3dh.derive_conversation_id(replier, me)
+        val saved = checkNotNull(sender_pins.pinned_fingerprint(conversation_id))
+        sender_pins.flag_identity_change(conversation_id, me, other_identity(), 1L)
+
+        assert_send_waits_for_key_review()
+
+        assertTrue(sender_pins.acknowledge_sender(me).isEmpty())
+        send("m1", with_recovery = false)
+        send("m2", with_recovery = false)
+        assertEquals(saved, sender_pins.pinned_fingerprint(conversation_id))
+    }
+
+    @Test
+    fun `a later received notice does not release a held send`() = runTest {
+        send("m0", with_recovery = false)
+        val conversation_id = X3dh.derive_conversation_id(replier, me)
+        sender_pins.flag_identity_change(conversation_id, me, other_identity(), 1L)
+        sender_pins.flag_sender_rotation(conversation_id, me, other_identity(), 2L)
+
+        assert_send_waits_for_key_review()
+    }
+
+    @Test
+    fun `a received notice alone does not hold the send`() = runTest {
+        send("m0", with_recovery = false)
+        val conversation_id = X3dh.derive_conversation_id(replier, me)
+        sender_pins.flag_sender_rotation(conversation_id, me, other_identity(), 1L)
+        assertEquals(1, sender_pins.unacknowledged_changes.value.size)
+
+        send("m1", with_recovery = false)
+    }
+
     @Test
     fun `messages after a changed identity open with a recovery copy`() = runTest {
         assert_changed_identity_stays_readable()
