@@ -759,6 +759,12 @@
     <string name="smtp_token_unavailable">यह टोकन अब उपलब्ध नहीं है।</string>
     <string name="smtp_token_name_invalid">ज़्यादा से ज़्यादा 64 वर्णों का नाम डालें।</string>
     <string name="smtp_token_address_in_use">इस पते के लिए एक सक्रिय टोकन पहले से है। नया बनाने के लिए पहले उसे रद्द करें।</string>
+    <string name="smtp_token_error_refused">इस पते के लिए टोकन नहीं बनाया जा सका। पक्का करें कि आपके प्लान में SMTP टोकन शामिल हैं, आपकी टोकन सीमा पूरी नहीं हुई है, पता चालू है और उसका डोमेन सत्यापित है।</string>
+    <string name="smtp_token_error_plan_required">SMTP टोकन के लिए भुगतान वाला प्लान चाहिए। टोकन बनाने के लिए अपना प्लान अपग्रेड करें।</string>
+    <string name="smtp_token_error_limit_reached">आपकी टोकन सीमा पूरी हो गई है। दूसरा टोकन बनाने के लिए ऐसा टोकन रद्द करें जिसका आप अब इस्तेमाल नहीं करते।</string>
+    <string name="smtp_token_error_unavailable">इस खाते के लिए SMTP टोकन उपलब्ध नहीं हैं। मदद चाहिए तो सहायता टीम से संपर्क करें।</string>
+    <string name="smtp_token_error_address_disabled">यह पता बंद है। इसके लिए टोकन बनाने के लिए पहले पता चालू करें।</string>
+    <string name="smtp_token_error_address_unverified">इस पते का इस्तेमाल SMTP टोकन के लिए नहीं किया जा सकता। पक्का करें कि यह किसी सक्रिय और सत्यापित कस्टम डोमेन का पता है।</string>
     <string name="smtp_token_not_e2e_title">SMTP टोकन से भेजे गए संदेश एंड-टू-एंड एन्क्रिप्टेड नहीं होते</string>
     <string name="smtp_token_not_e2e_body">SMTP टोकन से भेजी गई ईमेल रास्ते में TLS से सुरक्षित रहती है और हमारे सर्वर पर ज़ीरो-एक्सेस एन्क्रिप्शन के साथ रखी जाती है, लेकिन वह एंड-टू-एंड एन्क्रिप्टेड नहीं होती। Aster ऐप के बाहर से भेजी गई मेल पर Aster एंड-टू-एंड एन्क्रिप्शन लागू नहीं कर सकता। SMTP टोकन सिर्फ़ ऐसी स्वचालित या लेन-देन वाली मेल के लिए इस्तेमाल करें जहां एंड-टू-एंड एन्क्रिप्शन ज़रूरी नहीं है।</string>
     <string name="clipboard_label_smtp_token">SMTP सेटिंग</string>

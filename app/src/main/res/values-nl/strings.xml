@@ -503,6 +503,12 @@
     <string name="smtp_token_unavailable">Dit token is niet meer beschikbaar.</string>
     <string name="smtp_token_name_invalid">Voer een naam in van maximaal 64 tekens.</string>
     <string name="smtp_token_address_in_use">Er bestaat al een actieve token voor dit adres. Trek deze eerst in om een nieuwe te genereren.</string>
+    <string name="smtp_token_error_refused">Er kon geen token voor dit adres worden gemaakt. Controleer of je abonnement SMTP-tokens bevat, of je je tokenlimiet nog niet hebt bereikt, of het adres is ingeschakeld en of het domein is geverifieerd.</string>
+    <string name="smtp_token_error_plan_required">SMTP-tokens vereisen een betaald abonnement. Upgrade je abonnement om een token te maken.</string>
+    <string name="smtp_token_error_limit_reached">Je hebt je tokenlimiet bereikt. Trek een token in dat je niet meer gebruikt om een nieuw token te maken.</string>
+    <string name="smtp_token_error_unavailable">SMTP-tokens zijn niet beschikbaar voor dit account. Neem contact op met support als je hulp nodig hebt.</string>
+    <string name="smtp_token_error_address_disabled">Dit adres is uitgeschakeld. Schakel het adres eerst in om er een token voor te maken.</string>
+    <string name="smtp_token_error_address_unverified">Dit adres kan niet worden gebruikt voor SMTP-tokens. Controleer of het bij een actief en geverifieerd eigen domein hoort.</string>
     <string name="smtp_token_not_e2e_title">Berichten die met SMTP-tokens worden verzonden, zijn niet end-to-end versleuteld</string>
     <string name="smtp_token_not_e2e_body">E-mail die via een SMTP-token wordt verzonden, wordt onderweg beschermd met TLS en op onze servers opgeslagen met zero-access-versleuteling, maar is niet end-to-end versleuteld. Aster kan geen end-to-end-versleuteling toepassen op e-mail die buiten de Aster-apps ontstaat. Gebruik SMTP-tokens alleen voor geautomatiseerde of transactionele e-mail waarbij end-to-end-versleuteling niet vereist is.</string>
     <string name="clipboard_label_smtp_token">SMTP-instellingen</string>

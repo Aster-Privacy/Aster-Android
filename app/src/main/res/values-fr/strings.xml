@@ -530,6 +530,12 @@
     <string name="smtp_token_unavailable">Ce jeton n\'est plus disponible.</string>
     <string name="smtp_token_name_invalid">Saisissez un nom de 64 caractères maximum.</string>
     <string name="smtp_token_address_in_use">Un jeton actif existe déjà pour cette adresse. Révoquez-le d\'abord pour en générer un nouveau.</string>
+    <string name="smtp_token_error_refused">Impossible de créer un jeton pour cette adresse. Vérifiez que votre forfait inclut les jetons SMTP, que vous n\'avez pas atteint votre limite de jetons, que l\'adresse est activée et que son domaine est vérifié.</string>
+    <string name="smtp_token_error_plan_required">Les jetons SMTP nécessitent un forfait payant. Pour créer un jeton, mettez à niveau votre forfait.</string>
+    <string name="smtp_token_error_limit_reached">Vous avez atteint votre limite de jetons. Pour en créer un autre, révoquez un jeton que vous n\'utilisez plus.</string>
+    <string name="smtp_token_error_unavailable">Les jetons SMTP ne sont pas disponibles pour ce compte. Si vous avez besoin d\'aide, contactez l\'assistance.</string>
+    <string name="smtp_token_error_address_disabled">Cette adresse est désactivée. Pour créer un jeton pour cette adresse, activez-la d\'abord.</string>
+    <string name="smtp_token_error_address_unverified">Cette adresse ne peut pas être utilisée avec des jetons SMTP. Vérifiez qu\'elle appartient à un domaine personnalisé actif et vérifié.</string>
     <string name="smtp_token_not_e2e_title">Les messages envoyés avec des jetons SMTP ne sont pas chiffrés de bout en bout</string>
     <string name="smtp_token_not_e2e_body">Les e-mails envoyés via un jeton SMTP sont protégés par TLS en transit et stockés avec un chiffrement à accès zéro sur nos serveurs, mais ils ne sont pas chiffrés de bout en bout. Aster ne peut pas appliquer le chiffrement de bout en bout aux messages provenant de l\'extérieur des applications Aster. N\'utilisez les jetons SMTP que pour des messages automatisés ou transactionnels où le chiffrement de bout en bout n\'est pas requis.</string>
     <string name="clipboard_label_smtp_token">Réglages SMTP</string>

@@ -503,6 +503,12 @@
     <string name="smtp_token_unavailable">Questo token non è più disponibile.</string>
     <string name="smtp_token_name_invalid">Inserisci un nome di massimo 64 caratteri.</string>
     <string name="smtp_token_address_in_use">Esiste già un token attivo per questo indirizzo. Revocalo prima per generarne uno nuovo.</string>
+    <string name="smtp_token_error_refused">Impossibile creare un token per questo indirizzo. Verifica che il tuo piano includa i token SMTP, che tu non abbia raggiunto il limite di token, che l\'indirizzo sia attivo e che il suo dominio sia verificato.</string>
+    <string name="smtp_token_error_plan_required">I token SMTP richiedono un piano a pagamento. Per creare un token, passa a un piano superiore.</string>
+    <string name="smtp_token_error_limit_reached">Hai raggiunto il limite di token. Per crearne un altro, revoca un token che non usi più.</string>
+    <string name="smtp_token_error_unavailable">I token SMTP non sono disponibili per questo account. Se hai bisogno di aiuto, contatta l\'assistenza.</string>
+    <string name="smtp_token_error_address_disabled">Questo indirizzo è disattivato. Per creare un token per questo indirizzo, prima attivalo.</string>
+    <string name="smtp_token_error_address_unverified">Questo indirizzo non può essere usato con i token SMTP. Verifica che appartenga a un dominio personalizzato attivo e verificato.</string>
     <string name="smtp_token_not_e2e_title">I messaggi inviati con token SMTP non sono crittografati end-to-end</string>
     <string name="smtp_token_not_e2e_body">Le email inviate tramite un token SMTP sono protette da TLS durante il transito e archiviate con crittografia zero-access sui nostri server, ma non sono crittografate end-to-end. Aster non può applicare la crittografia end-to-end alle email che hanno origine al di fuori delle app Aster. Usa i token SMTP solo per email automatizzate o transazionali in cui la crittografia end-to-end non è richiesta.</string>
     <string name="clipboard_label_smtp_token">Impostazioni SMTP</string>

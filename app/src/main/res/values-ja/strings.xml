@@ -503,6 +503,12 @@
     <string name="smtp_token_unavailable">このトークンは利用できません。</string>
     <string name="smtp_token_name_invalid">64 文字以内で名前を入力してください。</string>
     <string name="smtp_token_address_in_use">このアドレスにはすでに有効なトークンが存在します。新しいトークンを生成するには、まず既存のトークンを取り消してください。</string>
+    <string name="smtp_token_error_refused">このアドレスのトークンを作成できませんでした。プランに SMTP トークンが含まれていること、トークンの上限に達していないこと、アドレスが有効でドメインが確認済みであることを確認してください。</string>
+    <string name="smtp_token_error_plan_required">SMTP トークンには有料プランが必要です。トークンを作成するには、プランをアップグレードしてください。</string>
+    <string name="smtp_token_error_limit_reached">トークンの上限に達しました。別のトークンを作成するには、使用していないトークンを取り消してください。</string>
+    <string name="smtp_token_error_unavailable">このアカウントでは SMTP トークンを利用できません。サポートが必要な場合は、サポートにお問い合わせください。</string>
+    <string name="smtp_token_error_address_disabled">このアドレスは無効になっています。トークンを作成するには、先にアドレスを有効にしてください。</string>
+    <string name="smtp_token_error_address_unverified">このアドレスは SMTP トークンに使用できません。有効で確認済みのカスタムドメインのアドレスであることを確認してください。</string>
     <string name="smtp_token_not_e2e_title">SMTP トークンで送信したメッセージはエンドツーエンドで暗号化されません</string>
     <string name="smtp_token_not_e2e_body">SMTP トークンを通じて送信したメールは、転送中は TLS によって保護され、当社のサーバー上ではゼロアクセス暗号化で保管されますが、エンドツーエンドで暗号化されるわけではありません。Aster は、Aster アプリの外部から発信されたメールにエンドツーエンド暗号化を適用することはできません。SMTP トークンは、エンドツーエンド暗号化が不要な自動メールやトランザクションメールにのみご利用ください。</string>
     <string name="clipboard_label_smtp_token">SMTP 設定</string>

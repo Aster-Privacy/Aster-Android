@@ -504,6 +504,12 @@
     <string name="smtp_token_unavailable">Dieser Token ist nicht mehr verfügbar.</string>
     <string name="smtp_token_name_invalid">Geben Sie einen Namen mit bis zu 64 Zeichen ein.</string>
     <string name="smtp_token_address_in_use">Für diese Adresse besteht bereits ein aktiver Token. Widerrufen Sie ihn zuerst, um einen neuen zu erstellen.</string>
+    <string name="smtp_token_error_refused">Für diese Adresse konnte kein Token erstellt werden. Prüfen Sie, ob Ihr Tarif SMTP-Token umfasst, ob Sie Ihr Token-Limit noch nicht erreicht haben, ob die Adresse aktiviert ist und ob ihre Domain verifiziert ist.</string>
+    <string name="smtp_token_error_plan_required">SMTP-Token erfordern einen kostenpflichtigen Tarif. Um einen Token zu erstellen, erweitern Sie Ihren Tarif.</string>
+    <string name="smtp_token_error_limit_reached">Sie haben Ihr Token-Limit erreicht. Um einen weiteren Token zu erstellen, widerrufen Sie einen, den Sie nicht mehr verwenden.</string>
+    <string name="smtp_token_error_unavailable">SMTP-Token sind für dieses Konto nicht verfügbar. Wenn Sie Hilfe benötigen, wenden Sie sich an den Support.</string>
+    <string name="smtp_token_error_address_disabled">Diese Adresse ist deaktiviert. Um einen Token für sie zu erstellen, aktivieren Sie zuerst die Adresse.</string>
+    <string name="smtp_token_error_address_unverified">Diese Adresse kann nicht für SMTP-Token verwendet werden. Prüfen Sie, ob sie zu einer aktiven und verifizierten eigenen Domain gehört.</string>
     <string name="smtp_token_not_e2e_title">Mit SMTP-Token gesendete Nachrichten sind nicht Ende-zu-Ende-verschlüsselt</string>
     <string name="smtp_token_not_e2e_body">E-Mails, die über einen SMTP-Token gesendet werden, sind während der Übertragung durch TLS geschützt und werden mit Zero-Access-Verschlüsselung auf unseren Servern gespeichert, sind jedoch nicht Ende-zu-Ende-verschlüsselt. Aster kann keine Ende-zu-Ende-Verschlüsselung auf E-Mails anwenden, die außerhalb der Aster-Apps entstehen. Verwenden Sie SMTP-Token nur für automatisierte oder transaktionale E-Mails, bei denen keine Ende-zu-Ende-Verschlüsselung erforderlich ist.</string>
     <string name="clipboard_label_smtp_token">SMTP-Einstellungen</string>

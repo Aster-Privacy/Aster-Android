@@ -503,6 +503,12 @@
     <string name="smtp_token_unavailable">이 토큰은 더 이상 사용할 수 없습니다.</string>
     <string name="smtp_token_name_invalid">64자 이내의 이름을 입력하세요.</string>
     <string name="smtp_token_address_in_use">이 주소에 대한 활성 토큰이 이미 존재합니다. 새 토큰을 생성하려면 먼저 폐기하세요.</string>
+    <string name="smtp_token_error_refused">이 주소에 대한 토큰을 생성할 수 없습니다. 요금제에 SMTP 토큰이 포함되어 있는지, 토큰 한도에 도달하지 않았는지, 주소가 켜져 있고 도메인이 인증되었는지 확인하세요.</string>
+    <string name="smtp_token_error_plan_required">SMTP 토큰에는 유료 요금제가 필요합니다. 토큰을 생성하려면 요금제를 업그레이드하세요.</string>
+    <string name="smtp_token_error_limit_reached">토큰 한도에 도달했습니다. 다른 토큰을 생성하려면 더 이상 사용하지 않는 토큰을 폐기하세요.</string>
+    <string name="smtp_token_error_unavailable">이 계정에서는 SMTP 토큰을 사용할 수 없습니다. 도움이 필요하면 지원팀에 문의하세요.</string>
+    <string name="smtp_token_error_address_disabled">이 주소는 꺼져 있습니다. 이 주소의 토큰을 생성하려면 먼저 주소를 켜세요.</string>
+    <string name="smtp_token_error_address_unverified">이 주소는 SMTP 토큰에 사용할 수 없습니다. 활성 상태이고 인증된 사용자 지정 도메인의 주소인지 확인하세요.</string>
     <string name="smtp_token_not_e2e_title">SMTP 토큰으로 보낸 메시지는 종단간 암호화되지 않습니다</string>
     <string name="smtp_token_not_e2e_body">SMTP 토큰을 통해 보낸 이메일은 전송 중에는 TLS로 보호되고 당사 서버에는 무접근 암호화로 저장되지만, 종단간 암호화되지는 않습니다. Aster는 Aster 앱 외부에서 발신되는 메일에는 종단간 암호화를 적용할 수 없습니다. 종단간 암호화가 필요하지 않은 자동화 메일이나 거래 메일에만 SMTP 토큰을 사용하세요.</string>
     <string name="clipboard_label_smtp_token">SMTP 설정</string>

@@ -503,6 +503,12 @@
     <string name="smtp_token_unavailable">لم يعد هذا الرمز متاحًا.</string>
     <string name="smtp_token_name_invalid">أدخل اسمًا لا يزيد على 64 حرفًا.</string>
     <string name="smtp_token_address_in_use">يوجد رمز نشط بالفعل لهذا العنوان. قم بإلغائه أولًا لإنشاء رمز جديد.</string>
+    <string name="smtp_token_error_refused">تعذّر إنشاء رمز لهذا العنوان. تأكد من أن خطتك تتضمن رموز SMTP، ومن أنك لم تصل إلى حد الرموز لديك، ومن أن العنوان مفعّل ونطاقه موثّق.</string>
+    <string name="smtp_token_error_plan_required">تتطلب رموز SMTP خطة مدفوعة. لإنشاء رمز، قم بترقية خطتك.</string>
+    <string name="smtp_token_error_limit_reached">لقد وصلت إلى حد الرموز لديك. لإنشاء رمز آخر، قم بإلغاء رمز لم تعد تستخدمه.</string>
+    <string name="smtp_token_error_unavailable">رموز SMTP غير متاحة لهذا الحساب. إذا كنت بحاجة إلى مساعدة، فتواصل مع الدعم.</string>
+    <string name="smtp_token_error_address_disabled">هذا العنوان معطّل. لإنشاء رمز له، قم بتفعيل العنوان أولًا.</string>
+    <string name="smtp_token_error_address_unverified">لا يمكن استخدام هذا العنوان مع رموز SMTP. تأكد من أنه ينتمي إلى نطاق مخصص نشط وموثّق.</string>
     <string name="smtp_token_not_e2e_title">الرسائل المُرسَلة برموز SMTP ليست مشفرة من طرف إلى طرف</string>
     <string name="smtp_token_not_e2e_body">البريد المُرسَل عبر رمز SMTP محمي بواسطة TLS أثناء النقل ويُخزَّن بتشفير معدوم الوصول على خوادمنا، لكنه ليس مشفرًا من طرف إلى طرف. لا يمكن لـ Aster تطبيق التشفير من طرف إلى طرف على البريد الذي ينشأ خارج تطبيقات Aster. استخدم رموز SMTP فقط للبريد المؤتمت أو المعاملاتي حيث لا يكون التشفير من طرف إلى طرف مطلوبًا.</string>
     <string name="clipboard_label_smtp_token">إعدادات SMTP</string>
