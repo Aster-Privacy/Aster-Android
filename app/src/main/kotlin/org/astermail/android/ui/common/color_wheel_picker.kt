@@ -66,6 +66,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -167,9 +168,10 @@ fun color_swatch_row(
                     Box(
                         modifier = Modifier
                             .size(swatch_size)
+                            .swatch_ring(is_selected, rgb_color(rgb))
                             .clip(CircleShape)
                             .background(rgb_color(rgb))
-                            .swatch_ring(is_selected),
+                            .swatch_edge(is_selected),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (is_selected) swatch_check(rgb, swatch_size)
@@ -210,15 +212,18 @@ private fun preset_color_name_res(hex: String): Int? = when (preset_color_name(h
     else -> null
 }
 
+private fun Modifier.swatch_ring(is_selected: Boolean, color: Color): Modifier =
+    if (!is_selected) this else drawBehind {
+        drawCircle(
+            color = color,
+            radius = size.minDimension / 2 + 3.dp.toPx(),
+            style = Stroke(width = 2.dp.toPx()),
+        )
+    }
+
 @Composable
-private fun Modifier.swatch_ring(is_selected: Boolean): Modifier {
-    val colors = AsterMaterial.colors
-    return border(
-        if (is_selected) 2.dp else 1.dp,
-        if (is_selected) colors.text_primary else colors.border_secondary,
-        CircleShape,
-    )
-}
+private fun Modifier.swatch_edge(is_selected: Boolean): Modifier =
+    if (is_selected) this else border(1.dp, AsterMaterial.colors.border_secondary, CircleShape)
 
 @Composable
 private fun swatch_check(fill_rgb: Int, swatch_size: Dp) {
@@ -283,6 +288,7 @@ fun custom_color_swatch(
         Box(
             modifier = Modifier
                 .size(size)
+                .swatch_ring(is_selected, selected_rgb?.let(::rgb_color) ?: AsterMaterial.colors.text_secondary)
                 .clip(CircleShape)
                 .then(
                     if (selected_rgb != null) {
@@ -291,7 +297,7 @@ fun custom_color_swatch(
                         Modifier.background(Brush.sweepGradient(rainbow_stops))
                     }
                 )
-                .swatch_ring(is_selected),
+                .swatch_edge(is_selected),
             contentAlignment = Alignment.Center,
         ) {
             if (selected_rgb != null) swatch_check(selected_rgb, size)

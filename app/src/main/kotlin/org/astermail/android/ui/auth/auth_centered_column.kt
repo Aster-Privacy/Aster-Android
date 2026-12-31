@@ -35,8 +35,27 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import org.astermail.android.design.AsterSpacing
+
+internal val auth_form_max_width = 480.dp
+
+internal fun Modifier.auth_side_padding(minimum: Dp = AsterSpacing.xxl): Modifier =
+    layout { measurable, constraints ->
+        val spare = if (constraints.hasBoundedWidth) {
+            (constraints.maxWidth - auth_form_max_width.roundToPx()) / 2
+        } else {
+            0
+        }
+        val side = maxOf(minimum.roundToPx(), spare)
+        val placeable = measurable.measure(constraints.offset(horizontal = -side * 2))
+        layout(placeable.width + side * 2, placeable.height) {
+            placeable.placeRelative(side, 0)
+        }
+    }
 
 @Composable
 internal fun auth_centered_column(
@@ -55,7 +74,8 @@ internal fun auth_centered_column(
                 .fillMaxWidth()
                 .verticalScroll(scroll_state)
                 .heightIn(min = viewport_height)
-                .padding(horizontal = horizontal_padding, vertical = vertical_padding),
+                .auth_side_padding(horizontal_padding)
+                .padding(vertical = vertical_padding),
             horizontalAlignment = horizontal_alignment,
             verticalArrangement = vertical_arrangement,
             content = content,

@@ -126,6 +126,8 @@ import org.astermail.android.contacts.ContactGroup
 import org.astermail.android.contacts.ContactsTab
 import org.astermail.android.contacts.ContactsViewModel
 import org.astermail.android.contacts.DuplicateCluster
+import org.astermail.android.contacts.duplicate_cluster_ids
+import org.astermail.android.contacts.next_duplicate_cluster
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterEasing
 import org.astermail.android.design.AsterExpandVisibility
@@ -147,10 +149,13 @@ import org.astermail.android.design.components.AsterDialogOutlineButton
 import org.astermail.android.design.components.AsterDialogPrimaryButton
 import org.astermail.android.design.components.AsterDivider
 import org.astermail.android.design.components.AsterIconButton
+import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Star
 import org.astermail.android.ui.common.page_surface
 import org.astermail.android.ui.mail.inbox_card_content_padding
@@ -227,6 +232,7 @@ fun ContactsScreen(
     var editing_group by remember { mutableStateOf<ContactGroup?>(null) }
     var show_group_picker by remember { mutableStateOf(false) }
     var merge_cluster by remember { mutableStateOf<DuplicateCluster?>(null) }
+    var skipped_clusters by remember { mutableStateOf<Set<Set<String>>>(emptySet()) }
     var pending_group_delete by remember { mutableStateOf<ContactGroup?>(null) }
 
     val permission_launcher = rememberLauncherForActivityResult(
@@ -253,7 +259,8 @@ fun ContactsScreen(
 
     LaunchedEffect(ui_state.error) {
         ui_state.error?.let { err ->
-            org.astermail.android.ui.common.app_toast.show(err.toString())
+            val shown_on_page = shows_contacts_load_failure(ui_state) && err == ui_state.contacts_load_error
+            if (!shown_on_page) org.astermail.android.ui.common.app_toast.show(err.toString())
             vm.clear_flags()
         }
     }
@@ -775,8 +782,36 @@ fun ContactsScreen(
                     on_edit = { editing_group = it },
                     on_delete = { pending_group_delete = it },
                 )
+            } else if (shows_contacts_load_failure(ui_state)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = nav_bottom)
+                        .padding(AsterSpacing.xxl)
+                        .testTag("contacts_load_failed"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = ui_state.contacts_load_error ?: stringResource(R.string.error_no_connection),
+                        color = colors.text_muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(AsterSpacing.lg))
+                    AsterSecondaryButton(
+                        label = stringResource(R.string.retry),
+                        onClick = { vm.load_contacts() },
+                    )
+                }
             } else if (ui_state.tab == ContactsTab.TRASH && contacts_pending) {
-                Spacer(Modifier.weight(1f).fillMaxWidth())
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = nav_bottom),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    org.astermail.android.design.components.aster_spinner(color = colors.accent_blue)
+                }
             } else if (ui_state.tab == ContactsTab.TRASH) {
                 trash_pane(
                     contacts = filtered_trash,
@@ -803,7 +838,9 @@ fun ContactsScreen(
                     duplicate_banner(
                         count = ui_state.duplicate_count,
                         on_review = {
-                            ui_state.duplicate_clusters.firstOrNull()?.let { merge_cluster = it }
+                            val next = next_duplicate_cluster(ui_state.duplicate_clusters, skipped_clusters)
+                            if (next == null) skipped_clusters = emptySet()
+                            merge_cluster = next ?: ui_state.duplicate_clusters.firstOrNull()
                         },
                         on_dismiss = { vm.dismiss_duplicates() },
                     )
@@ -1101,11 +1138,10 @@ fun ContactsScreen(
                 new_group_for_selection = false
             },
             on_create = { name, color, icon ->
-                val add_selection = new_group_for_selection
-                show_new_group = false
-                new_group_for_selection = false
-                vm.create_group(name, color, icon, add_selection = add_selection) { ok ->
+                vm.create_group(name, color, icon, add_selection = new_group_for_selection) { ok ->
                     if (ok) {
+                        show_new_group = false
+                        new_group_for_selection = false
                         org.astermail.android.ui.common.app_toast.show(context.getString(R.string.group_created).toString())
                     }
                 }
@@ -1119,9 +1155,9 @@ fun ContactsScreen(
             is_busy = ui_state.is_bulk_working,
             on_dismiss = { editing_group = null },
             on_create = { name, color, icon ->
-                editing_group = null
                 vm.update_group(group.id, name, color, icon) { ok ->
                     if (ok) {
+                        if (editing_group?.id == group.id) editing_group = null
                         org.astermail.android.ui.common.app_toast.show(context.getString(R.string.saved).toString())
                     }
                 }
@@ -1152,13 +1188,29 @@ fun ContactsScreen(
     }
 
     merge_cluster?.let { cluster ->
+        val skipped_with_this = skipped_clusters.plusElement(duplicate_cluster_ids(cluster))
+        val after_skip = next_duplicate_cluster(ui_state.duplicate_clusters, skipped_with_this)
         merge_dialog(
             cluster = cluster,
             is_busy = ui_state.is_bulk_working,
             on_dismiss = { merge_cluster = null },
+            on_skip = if (after_skip != null) {
+                {
+                    skipped_clusters = skipped_with_this
+                    merge_cluster = after_skip
+                }
+            } else {
+                null
+            },
             on_merge = { ordered ->
-                merge_cluster = null
                 vm.merge_duplicates(ordered) { ok ->
+                    if (merge_cluster == cluster) {
+                        merge_cluster = if (ok) {
+                            next_duplicate_cluster(vm.state.value.duplicate_clusters, skipped_clusters)
+                        } else {
+                            null
+                        }
+                    }
                     if (ok) {
                         org.astermail.android.ui.common.app_toast.show(context.getString(R.string.contacts_merged).toString())
                     }
@@ -1370,7 +1422,7 @@ private fun trash_pane(
     val colors = AsterMaterial.colors
     if (contacts.isEmpty()) {
         contacts_empty_state(
-            icon = if (query.isBlank()) TablerIcons.Trash else TablerIcons.Search,
+            icon = if (query.isBlank()) Icons.Filled.Delete else TablerIcons.Search,
             title = if (query.isBlank()) {
                 stringResource(R.string.no_contacts_in_trash)
             } else {
@@ -1497,7 +1549,7 @@ private fun groups_pane(
     }
     if (groups.isEmpty()) {
         contacts_empty_state(
-            icon = if (query.isBlank()) TablerIcons.Users else TablerIcons.Search,
+            icon = if (query.isBlank()) Icons.Filled.Group else TablerIcons.Search,
             title = if (query.isBlank()) {
                 stringResource(R.string.no_groups_yet)
             } else {
@@ -1747,14 +1799,15 @@ private fun group_picker_dialog(
 }
 
 @Composable
-private fun merge_dialog(
+internal fun merge_dialog(
     cluster: DuplicateCluster,
     is_busy: Boolean,
     on_dismiss: () -> Unit,
+    on_skip: (() -> Unit)?,
     on_merge: (List<Contact>) -> Unit,
 ) {
     val colors = AsterMaterial.colors
-    var primary_id by remember(cluster.key) { mutableStateOf(cluster.contacts.first().id) }
+    var primary_id by remember(duplicate_cluster_ids(cluster)) { mutableStateOf(cluster.contacts.first().id) }
     AsterDialog(
         on_dismiss = on_dismiss,
         title = stringResource(R.string.merge_contacts),
@@ -1835,7 +1888,7 @@ private fun merge_dialog(
                             }
                             val details = listOf(contact.phone, contact.company)
                                 .filter { it.isNotBlank() }
-                                .joinToString(" · ")
+                                .joinToString(", ")
                             if (details.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
@@ -1856,6 +1909,13 @@ private fun merge_dialog(
                 label = stringResource(R.string.cancel),
                 onClick = on_dismiss,
             )
+            if (on_skip != null) {
+                AsterDialogOutlineButton(
+                    label = stringResource(R.string.onboarding_skip),
+                    enabled = !is_busy,
+                    onClick = on_skip,
+                )
+            }
             AsterDialogPrimaryButton(
                 label = stringResource(R.string.merge),
                 is_loading = is_busy,

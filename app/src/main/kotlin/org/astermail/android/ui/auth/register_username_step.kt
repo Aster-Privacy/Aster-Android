@@ -35,18 +35,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.res.painterResource
@@ -61,7 +62,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.components.aster_menu_item
@@ -75,6 +79,77 @@ import androidx.compose.runtime.mutableStateOf
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterTextField
 
+internal data class typed_address(val text: String, val name: String, val domain: String?)
+
+internal fun clean_address_name(input: String): String =
+    input.lowercase()
+        .filter { it in 'a'..'z' || it in '0'..'9' || it == '.' }
+        .replace(Regex("\\.{2,}"), ".")
+        .trimStart('.')
+        .take(40)
+
+internal fun read_typed_address(input: String): typed_address {
+    val typed = input.trim().lowercase()
+    val name = clean_address_name(typed.substringBefore('@'))
+    if ('@' !in typed) return typed_address(name, name, null)
+    val domain = typed.substringAfter('@')
+        .filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }
+    return typed_address("$name@$domain", name, domain)
+}
+
+internal fun is_name_too_short(name: String): Boolean =
+    name.isNotEmpty() && name.replace(".", "").length < 3
+
+internal fun display_name_from_address(local_part: String): String =
+    local_part.split('.', '_', '-')
+        .map { word -> word.filterNot { it.isDigit() } }
+        .filter { it.isNotEmpty() }
+        .joinToString(" ") { word -> word.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) } }
+
+@Composable
+internal fun setup_display_name_field(value: String, on_change: (String) -> Unit) {
+    AsterTextField(
+        value = value,
+        onValueChange = { on_change(it.take(100)) },
+        label = stringResource(R.string.display_name),
+        placeholder = stringResource(R.string.your_name),
+        keyboard_options = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Words,
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Done,
+        ),
+        content_type = ContentType.PersonFullName,
+    )
+    Spacer(Modifier.height(AsterSpacing.lg))
+}
+
+@Composable
+internal fun name_too_short_line() {
+    val tint = AsterMaterial.colors.warning
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 20.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Error,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = stringResource(R.string.create_alias_too_short).trimEnd('.', '\u3002', '\u0964'),
+            color = tint,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
 @Composable
 fun RegisterUsernameStep(
     state: RegisterFlowState,
@@ -85,6 +160,11 @@ fun RegisterUsernameStep(
     on_sign_in: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
+    var typed by rememberSaveable { mutableStateOf(state.username.value) }
+    val submit: () -> Unit = {
+        typed = state.username.value
+        on_next()
+    }
 
     onboarding_column {
         onboarding_title(
@@ -92,30 +172,30 @@ fun RegisterUsernameStep(
             subtitle = stringResource(R.string.onboarding_address_subtitle),
         )
 
-        var held_error by remember { mutableStateOf(error_message) }
-        LaunchedEffect(error_message) { if (error_message != null) held_error = error_message }
-        AsterExpandVisibility(visible = error_message != null) {
-            Column {
-                error_banner(message = error_message ?: held_error.orEmpty())
-                Spacer(Modifier.height(AsterSpacing.lg))
-            }
-        }
-
         AsterTextField(
-            value = state.username.value,
+            value = typed,
             onValueChange = { input ->
-                val filtered = input.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '.' }
-                state.username.value = filtered.replace(Regex("\\.{2,}"), ".").trimStart('.')
+                val read = read_typed_address(input)
+                state.username.value = read.name
+                if (read.domain != null && read.domain in domain_options) {
+                    state.email_domain.value = read.domain
+                    state.email_domain_chosen.value = true
+                    typed = read.name
+                } else {
+                    typed = read.text
+                }
             },
+            modifier = Modifier.onFocusChanged { if (!it.hasFocus) typed = state.username.value },
             label = stringResource(R.string.onboarding_address_label),
             placeholder = stringResource(R.string.username_placeholder),
+            error_text = error_message?.let { as_field_hint(it) },
             keyboard_options = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Done,
             ),
             keyboard_actions = KeyboardActions(
                 onDone = {
-                    if (!is_checking && state.username.value.replace(".", "").length in 3..40) on_next()
+                    if (!is_checking && state.username.value.replace(".", "").length in 3..40) submit()
                 },
             ),
             trailing_icon = {
@@ -125,17 +205,22 @@ fun RegisterUsernameStep(
                     on_select = {
                         state.email_domain.value = it
                         state.email_domain_chosen.value = true
+                        typed = state.username.value
                     },
                 )
             },
             content_type = ContentType.NewUsername,
         )
+        if (is_name_too_short(state.username.value)) {
+            Spacer(Modifier.height(AsterSpacing.sm))
+            name_too_short_line()
+        }
 
         Spacer(Modifier.height(AsterSpacing.xl))
 
         AsterButton(
             label = stringResource(if (is_checking) R.string.checking_availability else R.string.continue_action),
-            onClick = on_next,
+            onClick = submit,
             enabled = !is_checking && state.username.value.replace(".", "").length in 3..40,
             is_loading = is_checking,
         )

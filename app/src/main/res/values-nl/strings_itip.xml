@@ -15,6 +15,7 @@
     <string name="itip_invite_card_add">Toevoegen aan agenda</string>
     <string name="itip_invite_card_cancel">Geannuleerde afspraak</string>
     <string name="itip_invite_card_canceled_chip">Geannuleerd</string>
+    <string name="itip_invite_card_mark_canceled">Markeren als geannuleerd</string>
     <string name="itip_invite_card_guests">Gasten</string>
     <string name="itip_invite_card_in_calendar">In je agenda</string>
     <string name="itip_invite_card_loading">Uitnodiging lezen...</string>

@@ -49,7 +49,6 @@ import org.astermail.android.security.LockdownStore
 import org.astermail.android.ui.common.edge_swipe_to_open
 import org.astermail.android.ui.common.nav_anim_duration_ms
 import org.astermail.android.ui.security.AppLockScreen
-import androidx.compose.foundation.layout.fillMaxWidth
 import org.astermail.android.ui.common.nav_backward_enter
 import org.astermail.android.ui.common.nav_backward_exit
 import org.astermail.android.ui.common.nav_forward_enter
@@ -745,9 +744,12 @@ private val special_offer_hidden_routes = setOf(
     routes.welcome,
     routes.sign_in,
     routes.register,
-    routes.forgot_password,
+    routes.forgot_password.substringBefore('?'),
     routes.guard_approve.substringBefore('/'),
 )
+
+internal fun drawer_sheet_width(screen: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    minOf(screen * 0.87f, 360.dp)
 
 internal fun special_offer_allowed_on(route: String?): Boolean {
     if (route == null) return true
@@ -766,7 +768,9 @@ private object routes {
         val encoded = android.net.Uri.encode(email)
         return "sign_in?email=$encoded"
     }
-    const val forgot_password = "forgot_password"
+    const val forgot_password = "forgot_password?email={email}"
+
+    fun forgot_password_for(email: String): String = "forgot_password?email=" + android.net.Uri.encode(email)
     const val guard_approve = "guard_approve/{id}"
 
     fun guard_approve_for(request_id: String): String = "guard_approve/" + android.net.Uri.encode(request_id)
@@ -840,6 +844,9 @@ private object routes {
         return "compose?reply_to=&mode=draft&draft_id=$encoded&to=&thread_ghost="
     }
     const val pending_send_preview = "pending_send_preview"
+    const val scheduled_message = "scheduled_message/{message_id}"
+    fun scheduled_message_for(message_id: String): String =
+        "scheduled_message/" + android.net.Uri.encode(message_id)
     const val settings = "settings"
     const val settings_search = "settings_search"
     const val contacts = "contacts"
@@ -915,10 +922,15 @@ private fun AsterNavHost() {
             pending_guard_sign_in = !is_signed_in_state &&
                 org.astermail.android.ui.guard.has_pending_guard_sign_in(guard_context),
             onboarding_seen = theme_vm.onboarding_seen.value,
+            has_unfinished_setup = org.astermail.android.ui.auth.load_setup_resume(
+                guard_context,
+                auth_gate.auth_repository.signed_in_user_id(),
+            ) != null,
         )
     }
     val start = when (start_kind) {
         org.astermail.android.ui.common.launch_start.inbox -> routes.inbox
+        org.astermail.android.ui.common.launch_start.setup -> routes.register
         org.astermail.android.ui.common.launch_start.sign_in -> routes.sign_in
         org.astermail.android.ui.common.launch_start.onboarding -> routes.onboarding
         org.astermail.android.ui.common.launch_start.welcome -> routes.welcome
@@ -931,6 +943,13 @@ private fun AsterNavHost() {
         if (ready_before_inbox) org.astermail.android.ui.common.first_frame_gate.mark_ready()
     }
     val nav_controller = rememberNavController()
+    androidx.compose.runtime.LaunchedEffect(nav_controller) {
+        nav_controller.currentBackStackEntryFlow.collect { entry ->
+            if (entry.destination.route == routes.inbox) {
+                org.astermail.android.ui.auth.clear_setup_resume(guard_context)
+            }
+        }
+    }
     val notification_prompt_allowed by remember(nav_controller) {
         nav_controller.currentBackStackEntryFlow.map { it.destination.route != routes.register }
     }.collectAsState(initial = false)
@@ -942,6 +961,16 @@ private fun AsterNavHost() {
     val nav_duration = if (org.astermail.android.design.aster_reduce_motion()) 0 else nav_anim_duration_ms
     val nav_back_duration = if (nav_duration == 0) 0 else org.astermail.android.ui.common.nav_anim_backward_ms
 
+    val gate_accounts_vm: org.astermail.android.accounts.AccountsViewModel = hiltViewModel()
+    val gate_accounts by gate_accounts_vm.state.collectAsStateWithLifecycle()
+    var last_account_email by rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(is_signed_in_state, gate_accounts) {
+        if (!is_signed_in_state) return@LaunchedEffect
+        gate_accounts.accounts.firstOrNull { it.id == gate_accounts.current_account_id }?.let {
+            last_account_email = it.email
+        }
+    }
+
     val session_expired_state by auth_gate.session_expired.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(session_expired_state, is_signed_in_state) {
         if (!session_expired_state || is_signed_in_state) return@LaunchedEffect
@@ -952,7 +981,12 @@ private fun AsterNavHost() {
                 duration_ms = org.astermail.android.ui.common.toast_action_duration_ms,
             ),
         )
-        nav_controller.navigate(routes.welcome) {
+        gate_accounts_vm.refresh()
+        val expired_email = session_expired_email(
+            last_email = last_account_email,
+            saved_emails = gate_accounts_vm.state.value.accounts.map { it.email },
+        )
+        nav_controller.navigate(expired_email?.let { routes.sign_in_for(it) } ?: routes.sign_in) {
             popUpTo(0) { inclusive = true }
             launchSingleTop = true
         }
@@ -1025,9 +1059,19 @@ private fun AsterNavHost() {
     val pending_share = pending.pending_share.value
     val pending_share_token = pending.pending_share_token.value
     androidx.compose.runtime.LaunchedEffect(pending_share_token, is_signed_in_state, is_locked) {
-        if (pending_share == null || !is_signed_in_state || is_locked) return@LaunchedEffect
-        nav_controller.navigate(routes.compose_share(pending_share_token)) {
-            popUpTo(routes.compose) { inclusive = true }
+        val step = org.astermail.android.share.share_launch_step_for(
+            has_share = pending_share != null,
+            is_signed_in = is_signed_in_state,
+            is_locked = is_locked,
+        )
+        when (step) {
+            org.astermail.android.share.share_launch_step.wait -> Unit
+            org.astermail.android.share.share_launch_step.ask_to_sign_in ->
+                org.astermail.android.ui.common.app_toast.show(context.getString(R.string.share_sign_in_to_finish))
+            org.astermail.android.share.share_launch_step.open ->
+                nav_controller.navigate(routes.compose_share(pending_share_token)) {
+                    popUpTo(routes.compose) { inclusive = true }
+                }
         }
     }
 
@@ -1378,7 +1422,7 @@ private fun AsterNavHost() {
                         nav_controller.navigate(routes.welcome) { popUpTo(0) { inclusive = true } }
                     }
                 },
-                on_forgot_password = { nav_controller.navigate(routes.forgot_password) },
+                on_forgot_password = { email -> nav_controller.navigate(routes.forgot_password_for(email)) },
                 on_signed_in = {
                     sign_in_settings_vm.reset_for_account_switch()
                     sign_in_settings_vm.load_preferences(force = true)
@@ -1399,13 +1443,13 @@ private fun AsterNavHost() {
         composable(routes.register) {
             val register_settings_vm = org.astermail.android.settings.shared_settings_view_model()
             RegisterScreen(
+                on_account_created = { register_settings_vm.reset_for_account_switch() },
                 on_back = {
                     if (!nav_controller.popBackStack()) {
                         nav_controller.navigate(routes.welcome) { popUpTo(0) { inclusive = true } }
                     }
                 },
                 on_registered = { destination ->
-                    register_settings_vm.reset_for_account_switch()
                     register_settings_vm.load_preferences(force = true)
                     register_settings_vm.load_signature()
                     mark_signed_up_now(context)
@@ -1440,8 +1484,18 @@ private fun AsterNavHost() {
                 },
             )
         }
-        composable(routes.forgot_password) {
+        composable(
+            route = routes.forgot_password,
+            arguments = listOf(
+                navArgument("email") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { entry ->
             ForgotPasswordScreen(
+                prefill_email = entry.arguments?.getString("email").orEmpty(),
                 on_back = { pop_once(nav_controller) },
                 on_submit = { _ -> pop_once(nav_controller) },
                 on_sign_in = { email ->
@@ -1611,6 +1665,19 @@ private fun AsterNavHost() {
                 },
                 mail_vm = shared_mail_vm,
                 settings_vm = shared_settings_vm,
+            )
+        }
+        composable(
+            route = routes.scheduled_message,
+            arguments = listOf(navArgument("message_id") { type = NavType.StringType }),
+        ) { entry ->
+            val inbox_entry = remember(entry) {
+                try { nav_controller.getBackStackEntry(routes.inbox) } catch (_: Throwable) { null }
+            }
+            org.astermail.android.ui.mail.ScheduledMessageScreen(
+                message_id = entry.arguments?.getString("message_id").orEmpty(),
+                mail_vm = if (inbox_entry != null) hiltViewModel(inbox_entry) else hiltViewModel(),
+                on_back = { pop_once(nav_controller) },
             )
         }
         composable(
@@ -1886,7 +1953,7 @@ private fun AsterNavHost() {
                             ) {}
                         },
                         on_add_account = {
-                            open_add_account(nav_controller, account_accounts_state.can_add_more)
+                            open_add_account(nav_controller, account_accounts_state)
                         },
                         on_manage_account = {
                             nav_controller.navigate(routes.settings_detail("profile"))
@@ -2579,7 +2646,7 @@ composable(routes.settings_detail("family")) {
             on_use_account = { account ->
                 switch_to_stored_account(account, nav_controller, invite_accounts_vm, invite_settings_vm, null) {}
             },
-            on_use_another = { open_add_account(nav_controller, invite_accounts.can_add_more) },
+            on_use_another = { open_add_account(nav_controller, invite_accounts) },
             on_joined = {
                 invite_settings_vm.load_subscription(force = true)
                 invite_settings_vm.load_storage(force = true)
@@ -3006,7 +3073,7 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     filter_kind = null
                 }
             },
-            on_add_account = { open_add_account(nav_controller, accounts_state.can_add_more) },
+            on_add_account = { open_add_account(nav_controller, accounts_state) },
             on_manage_account = { navigate_once(nav_controller, routes.settings) },
             on_open_storage = { navigate_once(nav_controller, routes.settings_detail("storage")) },
             on_logout = {
@@ -3081,7 +3148,7 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                 depth = node.depth,
                 path_label = folder_index.path(label.label_token)
                     .filter { it.isNotBlank() }
-                    .joinToString(" · "),
+                    .joinToString(" / "),
                 color = label.encrypted_color?.takeIf { it.startsWith("#") },
             )
         } }
@@ -3304,7 +3371,9 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     topEnd = 28.dp,
                     bottomEnd = 28.dp,
                 ),
-                modifier = Modifier.fillMaxWidth(0.87f),
+                modifier = Modifier.width(
+                    drawer_sheet_width(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp),
+                ),
             ) {
             DrawerContent(
                 selected_id = selected_folder,
@@ -3401,7 +3470,7 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     }
                 },
                 on_add_account = {
-                    open_add_account(nav_controller, accounts_state.can_add_more)
+                    open_add_account(nav_controller, accounts_state)
                     scope.launch { drawer_state.close() }
                 },
                 on_open_workspace_sheet = {
@@ -3429,7 +3498,9 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     on_move_order = { item, direction -> settings_vm.move_folder(item.label_id, direction) },
                     on_toggle_mute = { item -> settings_vm.toggle_folder_notifications(item.id) },
                     on_set_lock = { item, password -> settings_vm.set_folder_lock(item.label_id, password) {} },
-                    on_remove_lock = { item, password -> settings_vm.remove_folder_lock(item.label_id, password) {} },
+                    on_remove_lock = { item, password, on_result ->
+                        settings_vm.remove_folder_lock(item.label_id, password, on_result)
+                    },
                     on_lock_now = { item ->
                         if (item.id == active_folder_token) leave_protected_folder()
                         settings_vm.lock_folder(item.label_id)
@@ -3744,6 +3815,7 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                                     open_mail_detail(nav_controller, id)
                                 }
                             },
+                            on_open_scheduled = { id -> navigate_once(nav_controller, routes.scheduled_message_for(id)) },
                             on_open_settings = { nav_controller.navigate(routes.settings) },
                             on_open_account = {
                                 accounts_vm.refresh_with_profile()
@@ -4165,10 +4237,38 @@ private fun switch_to_stored_account(
     }
 }
 
-private fun open_add_account(nav_controller: NavHostController, can_add_more: Boolean) {
-    if (can_add_more) {
+internal fun account_limit_notice(
+    resources: android.content.res.Resources,
+    can_add_more: Boolean,
+    max_accounts: Int,
+): String? = if (can_add_more) {
+    null
+} else {
+    resources.getQuantityString(R.plurals.account_limit_for_plan, max_accounts, max_accounts)
+}
+
+internal fun session_expired_email(last_email: String?, saved_emails: List<String>): String? =
+    saved_emails.firstOrNull { it.isNotBlank() && it.equals(last_email, ignoreCase = true) }
+        ?: saved_emails.singleOrNull()?.takeIf { it.isNotBlank() }
+
+private fun open_add_account(
+    nav_controller: NavHostController,
+    accounts_state: org.astermail.android.accounts.AccountsUiState,
+) {
+    val notice = account_limit_notice(
+        resources = nav_controller.context.resources,
+        can_add_more = accounts_state.can_add_more,
+        max_accounts = accounts_state.max_accounts,
+    )
+    if (notice == null) {
         nav_controller.navigate(routes.sign_in_for(""))
     } else {
+        org.astermail.android.ui.common.app_toast.show(
+            org.astermail.android.ui.common.TopToastState(
+                message = notice,
+                duration_ms = org.astermail.android.ui.common.toast_action_duration_ms,
+            ),
+        )
         nav_controller.navigate(routes.settings_detail("billing"))
     }
 }

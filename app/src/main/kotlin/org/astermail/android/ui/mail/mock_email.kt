@@ -950,6 +950,19 @@ const val DATE_FORMAT_MONTH_FIRST = "MM/DD/YYYY"
 const val DATE_FORMAT_DAY_FIRST = "DD/MM/YYYY"
 const val DATE_FORMAT_YEAR_FIRST = "YYYY-MM-DD"
 
+private val quoted_date_text = Regex("'[^']*'")
+
+internal fun device_date_format(locale: Locale): String {
+    val order = display_date_pattern(locale, "yMMMd", null)
+        .replace(quoted_date_text, "")
+        .filter { it in "yMLd" }
+    return when {
+        order.startsWith("y") -> DATE_FORMAT_YEAR_FIRST
+        order.startsWith("d") -> DATE_FORMAT_DAY_FIRST
+        else -> DATE_FORMAT_MONTH_FIRST
+    }
+}
+
 fun date_format_sample(preference: String, locale: Locale, millis: Long): String {
     val format = SimpleDateFormat(display_date_pattern(locale, "MMMd", preference), locale)
     AsterTimePreferences.time_zone?.let { format.timeZone = it }

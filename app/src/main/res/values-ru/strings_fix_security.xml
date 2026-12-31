@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Вчера</string>
     <string name="security_activity_show_more">Показать больше</string>
     <string name="security_activity_empty_filter">Нет активности, соответствующей этому фильтру.</string>
+    <string name="backup_codes_leave_title">Вы сохранили резервные коды?</string>
+    <string name="backup_codes_leave_message">Больше они не появятся.</string>
+    <string name="backup_codes_leave_confirm">Да, коды сохранены</string>
 </resources>

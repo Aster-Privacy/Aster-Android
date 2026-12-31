@@ -756,7 +756,8 @@ private fun crypto_detail_row(label: String, value: String, monospace: Boolean =
 
 @Composable
 private fun crypto_qr_box(content: String) {
-    val image = remember(content) { render_qr_code(content, 640) }
+    val qr_pixels = with(androidx.compose.ui.platform.LocalDensity.current) { 208.dp.roundToPx() }
+    val image = remember(content, qr_pixels) { render_qr_code(content, qr_pixels) }
     if (image != null) {
         Box(
             modifier = Modifier.fillMaxWidth(),

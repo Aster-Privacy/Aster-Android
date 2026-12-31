@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +82,12 @@ import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.settings.AliasDetailState
 import org.astermail.android.settings.SettingsViewModel
+
+internal val alias_address_keyboard = KeyboardOptions(
+    keyboardType = KeyboardType.Email,
+    autoCorrectEnabled = false,
+    imeAction = ImeAction.Done,
+)
 
 @Composable
 internal fun alias_inline_field(
@@ -128,7 +137,7 @@ internal fun alias_add_row(
     button_label: String,
     test_tag: String,
     enabled: Boolean,
-    on_add: (String) -> Unit,
+    on_add: (String) -> Boolean,
 ) {
     var draft by remember { mutableStateOf("") }
     Row(
@@ -139,6 +148,7 @@ internal fun alias_add_row(
             value = draft,
             onValueChange = { draft = it.take(320) },
             placeholder = placeholder,
+            keyboard_options = alias_address_keyboard,
             modifier = Modifier
                 .weight(1f)
                 .testTag(test_tag),
@@ -156,8 +166,7 @@ internal fun alias_add_row(
                     },
                 )
                 .clickable(enabled = can_add, role = Role.Button) {
-                    on_add(draft)
-                    draft = ""
+                    if (on_add(draft)) draft = ""
                 }
                 .heightIn(min = 48.dp)
                 .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)
@@ -297,6 +306,14 @@ internal fun alias_entry_row(
     }
 }
 
+internal fun alias_blocked_reason_label(reason: String): Int = when (reason) {
+    "alias_disabled" -> R.string.alias_blocked_reason_alias_disabled
+    "blocked_sender" -> R.string.alias_blocked_reason_blocked_sender
+    "sender_pin" -> R.string.alias_blocked_reason_sender_pin
+    "alias_rule" -> R.string.alias_blocked_reason_alias_rule
+    else -> R.string.alias_pin_blocked
+}
+
 @Composable
 internal fun alias_blocked_log_section(detail: AliasDetailState) {
     if (detail.blocked_locked) {
@@ -319,7 +336,7 @@ internal fun alias_blocked_log_section(detail: AliasDetailState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = event.blocked_reason,
+                        text = stringResource(alias_blocked_reason_label(event.blocked_reason)),
                         color = colors.text_primary,
                         fontSize = 14.sp,
                         maxLines = 2,
@@ -520,7 +537,7 @@ private fun describe_rule_conditions(rule: AliasRule): String {
             "$field $operator \"${condition.value}\""
         }
     }
-    return parts.joinToString(" · ")
+    return parts.joinToString(", ")
 }
 
 @Composable

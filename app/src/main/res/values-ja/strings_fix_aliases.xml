@@ -23,7 +23,7 @@
     <string name="alias_receive_mail_off">一時停止中です。このアドレス宛ての新しいメールは配信されません。</string>
     <string name="alias_pin_subtitle">このエイリアスをリストの一番上に表示します。</string>
     <string name="alias_danger_zone">危険な操作</string>
-    <string name="alias_delete_row_subtitle">このアドレスを完全に削除します。</string>
+    <string name="alias_delete_row_subtitle">このアドレスでのメールの受信を停止</string>
     <string name="alias_protection_section">保護</string>
     <string name="alias_automation_section">自動化</string>
     <string name="alias_pin_mode_title">モード</string>

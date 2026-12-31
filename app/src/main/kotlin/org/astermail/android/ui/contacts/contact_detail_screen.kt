@@ -337,6 +337,13 @@ fun ContactDetailScreen(
                         fontSize = 20.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .testTag("contact_name")
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClickLabel = stringResource(R.string.copy),
+                                onLongClick = { copy_value(header_title) },
+                            ),
                     )
                     if (contact.pronouns.isNotBlank()) {
                         Spacer(Modifier.height(2.dp))

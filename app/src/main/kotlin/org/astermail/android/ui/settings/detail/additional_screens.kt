@@ -1405,7 +1405,7 @@ fun FoldersScreen(
                 depth = node.depth,
                 path_label = org.astermail.android.folders.folder_path(state.labels, node.label.label_token)
                     .filter { it.isNotBlank() }
-                    .joinToString(" · "),
+                    .joinToString(" / "),
             )
         }
 
@@ -1465,7 +1465,11 @@ fun FoldersScreen(
                             detail_row(
                                 title = folder_name,
                                 subtitle = count_text,
-                                icon = TablerIcons.Folder,
+                                icon = if (org.astermail.android.folders.is_folder_protected(f)) {
+                                    TablerIcons.Lock
+                                } else {
+                                    TablerIcons.Folder
+                                },
                                 icon_tint = f.encrypted_color
                                     ?.takeIf { it.startsWith("#") }
                                     ?.let { org.astermail.android.design.parse_hex_color_safe(it) },
@@ -1578,21 +1582,66 @@ fun FoldersScreen(
 
     pending_folder_delete?.let { target ->
         val target_name = target.encrypted_name?.takeIf { it.isNotBlank() } ?: target.label_token
-        val has_subfolders = org.astermail.android.folders.descendant_tokens(
-            state.labels,
-            target.label_token,
-        ).isNotEmpty()
-        org.astermail.android.design.components.AsterAlertDialog(
+        folder_delete_dialog(
+            target = target,
+            folder_name = target_name,
+            has_subfolders = org.astermail.android.folders.descendant_tokens(
+                state.labels,
+                target.label_token,
+            ).isNotEmpty(),
+            totp_enabled = state.security_status?.totp_enabled == true,
+            purge_default = state.preferences?.purge_locked_folder_on_delete ?: false,
             on_dismiss = { pending_folder_delete = null },
-            title = stringResource(R.string.delete_folder_confirm_title),
-            message = delete_folder_confirm_body(target_name, has_subfolders),
-            confirm_label = stringResource(R.string.delete),
-            cancel_label = stringResource(R.string.cancel),
-            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
-            on_confirm = {
+            on_delete = {
                 vm.delete_label(target.id)
                 pending_folder_delete = null
             },
+            on_delete_protected = { password, totp_code, purge, on_outcome ->
+                vm.delete_label(
+                    label_id = target.id,
+                    password = password,
+                    totp_code = totp_code,
+                    purge_contents = purge,
+                    on_outcome = on_outcome,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+internal fun folder_delete_dialog(
+    target: org.astermail.android.api.labels.LabelItem,
+    folder_name: String,
+    has_subfolders: Boolean,
+    totp_enabled: Boolean,
+    purge_default: Boolean,
+    on_dismiss: () -> Unit,
+    on_delete: () -> Unit,
+    on_delete_protected: (
+        String,
+        String?,
+        Boolean,
+        (org.astermail.android.folders.protected_delete_outcome) -> Unit,
+    ) -> Unit,
+) {
+    if (org.astermail.android.folders.is_folder_protected(target)) {
+        org.astermail.android.ui.drawer.protected_folder_delete_dialog(
+            folder_name = folder_name,
+            totp_enabled = totp_enabled,
+            purge_default = purge_default,
+            on_dismiss = on_dismiss,
+            on_confirm = on_delete_protected,
+        )
+    } else {
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = on_dismiss,
+            title = stringResource(R.string.delete_folder_confirm_title),
+            message = delete_folder_confirm_body(folder_name, has_subfolders),
+            confirm_label = stringResource(R.string.delete),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = on_delete,
         )
     }
 }
@@ -1995,7 +2044,7 @@ fun KidsReservedScreen(on_back: () -> Unit) {
         if (seats != null && seats.max_members > 0) {
             Text(
                 text = pluralStringResource(R.plurals.kids_seats_used, seats.max_members, seats.seats_used, seats.max_members) +
-                    " · " +
+                    ", " +
                     pluralStringResource(R.plurals.kids_seats_free, seats.seats_remaining, seats.seats_remaining),
                 color = colors.text_tertiary,
                 fontSize = 12.sp,

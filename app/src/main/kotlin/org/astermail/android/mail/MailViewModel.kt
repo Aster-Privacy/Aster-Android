@@ -2772,12 +2772,23 @@ class MailViewModel @Inject constructor(
         return protected_ids
     }
 
+    private fun load_more_cooling_down(): Boolean =
+        load_more_failures >= LOAD_MORE_FAILURE_LIMIT && load_more_clock_ms() < load_more_retry_at
+
+    fun load_older_on_tap(tab_filter: ((InboxItem) -> Boolean)? = null) {
+        if (load_more_cooling_down()) {
+            emit_toast(context.getString(R.string.older_messages_failed))
+        } else {
+            load_more(tab_filter)
+        }
+    }
+
     fun load_more(tab_filter: ((InboxItem) -> Boolean)? = null) {
         val state = _inbox_state.value
         if (state.is_loading || !state.has_more) return
         if (state.is_loading_more && load_more_job?.isActive == true) return
+        if (load_more_cooling_down()) return
         if (load_more_failures >= LOAD_MORE_FAILURE_LIMIT) {
-            if (load_more_clock_ms() < load_more_retry_at) return
             load_more_failures = 0
             load_more_retry_at = 0L
         }
@@ -2848,7 +2859,7 @@ class MailViewModel @Inject constructor(
                         _inbox_state.update { it.copy(is_loading_more = false, next_cursor = cursor) }
                     } else {
                         _inbox_state.update { it.copy(is_loading_more = false) }
-                        if (!auth_failed) emit_toast(context.getString(R.string.failed_to_load))
+                        if (!auth_failed) emit_toast(context.getString(R.string.older_messages_failed))
                     }
                     return@launch
                 }
@@ -4889,14 +4900,19 @@ class MailViewModel @Inject constructor(
             return
         }
         val item_ids = listOf(item_id)
-        val removed_items = _inbox_state.value.items.filter { it.id == item_id }
-        _inbox_state.value = _inbox_state.value.copy(
-            items = _inbox_state.value.items.filter { it.id != item_id },
-        )
-        val stats_change = adjust_stats_for_removed(removed_items)
+        val keeps_row = snooze_keeps_row(_inbox_state.value.current_folder)
+        val removed_items = if (keeps_row) emptyList() else _inbox_state.value.items.filter { it.id == item_id }
+        if (!keeps_row) {
+            _inbox_state.value = _inbox_state.value.copy(
+                items = _inbox_state.value.items.filter { it.id != item_id },
+            )
+        }
+        val stats_change = if (keeps_row) null else adjust_stats_for_removed(removed_items)
         val search_removed = remove_search_items(item_ids)
-        pending_removed_ids.addAll(item_ids)
-        protect_removed(item_ids)
+        if (!keeps_row) {
+            pending_removed_ids.addAll(item_ids)
+            protect_removed(item_ids)
+        }
         viewModelScope.launch {
             try {
                 repository.snooze(item_id, snoozed_until_iso).fold(
@@ -4904,6 +4920,7 @@ class MailViewModel @Inject constructor(
                         confirm_stats_delta(stats_change)
                         invalidate_caches(listOf("inbox", "snoozed"))
                         load_stats()
+                        reload_open_snoozed_list()
                         emit_toast(context.getString(R.string.snoozed_until, label))
                     },
                     onFailure = { t ->
@@ -5664,9 +5681,11 @@ class MailViewModel @Inject constructor(
             val failed_ids = repository.unsnooze_bulk(ids).getOrElse { ids.toSet() }
             val ok_ids = ids.filter { it !in failed_ids }.toSet()
             if (ok_ids.isNotEmpty()) {
-                _inbox_state.value = _inbox_state.value.copy(
-                    items = _inbox_state.value.items.filter { it.id !in ok_ids },
-                )
+                if (snooze_keeps_row(_inbox_state.value.current_folder)) {
+                    _inbox_state.value = _inbox_state.value.copy(
+                        items = _inbox_state.value.items.filter { it.id !in ok_ids },
+                    )
+                }
                 invalidate_caches(listOf("inbox", "snoozed"))
                 load_stats(force = true)
             }
@@ -5678,6 +5697,11 @@ class MailViewModel @Inject constructor(
                 emit_toast(context.resources.getQuantityString(R.plurals.unsnoozed_count, count, count))
             }
         }
+    }
+
+    private fun reload_open_snoozed_list() {
+        val folder = _inbox_state.value.current_folder
+        if (snooze_keeps_row(folder)) load_inbox(folder, force = true)
     }
 
     private fun patch_thread_item_tag(ids: Set<String>, tag_token: String, add: Boolean): InboxItem? {
@@ -5910,14 +5934,19 @@ class MailViewModel @Inject constructor(
         val ids = item_ids.filter { it != DEMO_PHISH_ITEM_ID }
         if (ids.isEmpty()) return
         val id_set = ids.toSet()
-        val removed_items = _inbox_state.value.items.filter { it.id in id_set }
-        _inbox_state.value = _inbox_state.value.copy(
-            items = _inbox_state.value.items.filter { it.id !in id_set },
-        )
-        val stats_change = adjust_stats_for_removed(removed_items)
+        val keeps_row = snooze_keeps_row(_inbox_state.value.current_folder)
+        val removed_items = if (keeps_row) emptyList() else _inbox_state.value.items.filter { it.id in id_set }
+        if (!keeps_row) {
+            _inbox_state.value = _inbox_state.value.copy(
+                items = _inbox_state.value.items.filter { it.id !in id_set },
+            )
+        }
+        val stats_change = if (keeps_row) null else adjust_stats_for_removed(removed_items)
         val search_removed = remove_search_items(ids)
-        pending_removed_ids.addAll(ids)
-        protect_removed(ids)
+        if (!keeps_row) {
+            pending_removed_ids.addAll(ids)
+            protect_removed(ids)
+        }
         viewModelScope.launch {
             var resync = false
             try {
@@ -5937,6 +5966,7 @@ class MailViewModel @Inject constructor(
                     resync = outcome.skipped > 0
                     emit_toast(context.getString(R.string.couldnt_snooze))
                 } else {
+                    reload_open_snoozed_list()
                     emit_toast(context.getString(R.string.snoozed_until, label))
                 }
             } catch (t: Throwable) {
@@ -8068,6 +8098,9 @@ class MailViewModel @Inject constructor(
         _scheduled_discard_ids.value = emptySet()
     }
 
+    suspend fun fetch_scheduled_content(id: String): Result<ScheduledMessageContent?> =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { repository.fetch_scheduled_content(id) }
+
     fun delete_scheduled(id: String) =
         run_scheduled_action(
             id,
@@ -8103,7 +8136,7 @@ class MailViewModel @Inject constructor(
         }
     }
 
-    fun refresh() {
+    fun refresh(announce_failure: Boolean = false) {
         val folder = _inbox_state.value.current_folder
         val read_filter = _inbox_state.value.read_filter
         if (_inbox_state.value.is_refreshing && refresh_job?.isActive == true) return
@@ -8179,6 +8212,7 @@ class MailViewModel @Inject constructor(
                     search_index_manager.ensure_index_built()
                 },
                 onFailure = { t ->
+                    val had_rows = _inbox_state.value.items.isNotEmpty()
                     _inbox_state.update {
                         it.copy(
                             is_refreshing = false,
@@ -8189,6 +8223,7 @@ class MailViewModel @Inject constructor(
                             error = if (it.items.isEmpty() && !is_cancellation(t)) friendly_load_error(t) else null,
                         )
                     }
+                    if (announce_failure && had_rows && !is_cancellation(t)) emit_toast(friendly_load_error(t))
                 },
             )
         }
@@ -8828,7 +8863,7 @@ class MailViewModel @Inject constructor(
                 t is java.net.UnknownHostException ||
                 t is java.net.ConnectException ||
                 t is java.io.IOException -> connection_failure_text(repository.is_network_available())
-            else -> R.string.something_went_wrong
+            else -> R.string.error_generic
         }
         return context.getString(res)
     }

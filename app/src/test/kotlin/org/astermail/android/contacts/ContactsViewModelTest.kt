@@ -37,6 +37,7 @@ import org.astermail.android.api.contacts.CreateContactGroupResponse
 import org.astermail.android.api.contacts.DeleteContactResponse
 import org.astermail.android.api.contacts.SuccessResponse
 import org.astermail.android.ui.contacts.Contact
+import org.astermail.android.ui.contacts.contacts_load_failed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -312,6 +313,25 @@ class ContactsViewModelTest {
         assertFalse(state.is_loading)
         assertEquals("Connection timed out. Please try again.", state.error)
         assertTrue(state.contacts.isEmpty())
+    }
+
+    @Test
+    fun `a failed contact load gives its reason and clears it once contacts arrive`() = runTest {
+        coEvery { repository.fetch_contacts() } returns Result.failure(RuntimeException("network timeout"))
+        vm.load_contacts()
+        assertFalse(contacts_load_failed(vm.state.value))
+        advanceUntilIdle()
+
+        assertTrue(contacts_load_failed(vm.state.value))
+        assertEquals("Connection timed out. Please try again.", vm.state.value.contacts_load_error)
+
+        coEvery { repository.fetch_contacts() } returns Result.success(emptyList())
+        vm.load_contacts()
+        assertFalse(contacts_load_failed(vm.state.value))
+        advanceUntilIdle()
+
+        assertFalse(contacts_load_failed(vm.state.value))
+        assertNull(vm.state.value.contacts_load_error)
     }
 
     @Test

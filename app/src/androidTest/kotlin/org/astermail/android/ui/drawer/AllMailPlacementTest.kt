@@ -96,13 +96,13 @@ class AllMailPlacementTest {
             .fetchSemanticsNode()
             .boundsInRoot
             .top
-        val more_top = compose_rule.onNodeWithText("MORE")
+        val more_top = compose_rule.onNodeWithText("More")
             .performScrollTo()
             .fetchSemanticsNode()
             .boundsInRoot
             .top
 
         assert(all_mail_top >= trash_bottom - 1f) { "All Mail ($all_mail_top) must sit below Trash ($trash_bottom)" }
-        assert(all_mail_top < more_top) { "All Mail ($all_mail_top) must sit above MORE ($more_top)" }
+        assert(all_mail_top < more_top) { "All Mail ($all_mail_top) must sit above More ($more_top)" }
     }
 }

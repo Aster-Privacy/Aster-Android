@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -296,6 +297,45 @@ class external_account_label_test {
         assertEquals("from-sign-in", created_tags.single().tag_token)
         assertEquals(address, created_name())
         assertNull(view_model.state.value.error)
+    }
+
+    @Test
+    fun a_new_mail_only_sign_in_skips_older_mail_before_the_first_sync() {
+        links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE, only_new = true))
+        assertEquals(true, links.find(link_state)?.only_new)
+        has_accounts(account("new", address))
+        coEvery { api.complete_oauth(any()) } returns OAuthCompleteResponse(success = true, provider = "yahoo")
+        coEvery { api.get_sync_settings("new") } returns mockk(relaxed = true)
+        coEvery { api.update_sync_settings(any()) } returns mockk { every { success } returns true }
+        coEvery { api.list_oauth_folders("new") } returns mockk {
+            every { folders } returns listOf(
+                mockk {
+                    every { excluded } returns false
+                    every { name } returns "INBOX"
+                },
+            )
+        }
+        coEvery { api.save_folder_mapping(any()) } returns mockk { every { success } returns true }
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
+        wait_for { it.oauth_connected == 1 && it.connecting_provider == null }
+        coVerify(timeout = 5_000) { api.trigger_sync(any()) }
+        coVerifyOrder {
+            api.update_sync_settings(match { it.sync_since_date != null })
+            api.save_folder_mapping(match { it.selected_folders == listOf("INBOX") })
+            api.trigger_sync(any())
+        }
+        assertNull(view_model.state.value.error)
+    }
+
+    @Test
+    fun a_new_mail_only_sign_in_does_not_import_older_mail_when_the_choice_cannot_be_saved() {
+        links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE, only_new = true))
+        has_accounts(account("new", address))
+        coEvery { api.complete_oauth(any()) } returns OAuthCompleteResponse(success = true, provider = "yahoo")
+        coEvery { api.get_sync_settings("new") } throws java.io.IOException("offline")
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
+        assertEquals(ExternalAccountsError.UPDATE_FAILED, wait_for { it.error != null }.error)
+        coVerify(exactly = 0) { api.trigger_sync(any()) }
     }
 
     @Test

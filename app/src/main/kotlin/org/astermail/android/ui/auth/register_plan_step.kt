@@ -21,10 +21,30 @@
 
 package org.astermail.android.ui.auth
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import org.astermail.android.design.components.AsterSecondaryButton
+import org.astermail.android.design.island_surface_color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +67,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -88,7 +114,6 @@ import org.astermail.android.ui.settings.detail.plan_feature_label
 import org.astermail.android.ui.settings.detail.switcher_option
 import org.astermail.android.ui.upgrade.upgrade_plan_display_name
 import org.astermail.android.ui.upgrade.upgrade_plans_split_by_period
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import org.astermail.android.SITE_PRIVACY_URL
 import org.astermail.android.SITE_TERMS_URL
@@ -256,9 +281,21 @@ fun RegisterPlanStep(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            startY = size.height - 32.dp.toPx(),
+                            endY = size.height,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
                 .verticalScroll(plan_scroll)
-                .padding(horizontal = AsterSpacing.xxl)
-                .padding(top = AsterSpacing.lg),
+                .auth_side_padding()
+                .padding(top = AsterSpacing.lg, bottom = 32.dp),
         ) {
             onboarding_title(
                 title = stringResource(R.string.choose_your_plan),
@@ -374,18 +411,16 @@ fun RegisterPlanStep(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(if (plan_scroll.canScrollForward) colors.border_secondary else Color.Transparent),
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AsterSpacing.xxl)
-                .padding(top = AsterSpacing.sm, bottom = AsterSpacing.lg),
+                .background(
+                    island_surface_color(colors),
+                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                )
+                .navigationBarsPadding()
+                .auth_side_padding()
+                .padding(top = AsterSpacing.xl, bottom = AsterSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (paid_at_entry) {
@@ -411,7 +446,7 @@ fun RegisterPlanStep(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(AsterSpacing.sm))
+                    Spacer(Modifier.height(AsterSpacing.md))
                     AsterButton(
                         label = stringResource(R.string.upgrade_get_plan, upgrade_plan_display_name(active_plan)),
                         onClick = {
@@ -420,33 +455,14 @@ fun RegisterPlanStep(
                         },
                         is_loading = state.is_acting,
                     )
-                    if (!play_install) {
-                        Spacer(Modifier.height(AsterSpacing.sm))
-                        Text(
-                            text = stringResource(R.string.checkout_money_back),
-                            color = colors.text_secondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Spacer(Modifier.height(AsterSpacing.xs))
+                    Spacer(Modifier.height(AsterSpacing.sm))
                 }
-                signup_plan_legal_links()
-                Spacer(Modifier.height(AsterSpacing.xs))
-                onboarding_text_link(
+                AsterSecondaryButton(
                     label = stringResource(R.string.continue_with_free),
-                    on_click = finish,
-                )
-                Text(
-                    text = stringResource(R.string.signup_plan_free_includes),
-                    color = colors.text_tertiary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    textAlign = TextAlign.Center,
+                    onClick = finish,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                signup_plan_legal_links(show_guarantee = !play_install && active_plan != null)
             }
         }
     }
@@ -480,10 +496,10 @@ private fun signup_plan_row(
             format_bytes(plan.storage_limit_bytes).replace(whole_unit_suffix, " "),
             aliases_text,
             domains_text,
-        ),
+        ).substringBefore(" - ").trim(),
         selected = is_selected,
         enabled = enabled,
-        overline = if (is_recommended) stringResource(R.string.fix_billing_plan_recommended) else null,
+        title_badge = if (is_recommended) stringResource(R.string.fix_billing_plan_recommended) else null,
         tint_selected = false,
         on_click = on_select,
         trailing = {
@@ -533,22 +549,69 @@ internal fun signup_plan_highlight_rows(code: String): Pair<Int?, List<Int>> = w
     )
 }
 
+private fun signup_plan_feature_icon(res: Int): ImageVector = when (res) {
+    R.string.settings_plan_bullet_star_storage,
+    R.string.settings_plan_bullet_nova_storage,
+    R.string.settings_plan_bullet_supernova_storage,
+    -> Icons.Filled.Cloud
+    R.string.settings_plan_bullet_star_aliases,
+    R.string.settings_plan_bullet_unlimited_aliases,
+    -> Icons.Filled.AlternateEmail
+    R.string.settings_plan_bullet_star_domains,
+    R.string.settings_plan_bullet_nova_domains,
+    R.string.settings_plan_bullet_unlimited_domains,
+    -> Icons.Filled.Language
+    R.string.settings_plan_bullet_nova_attachments,
+    R.string.settings_plan_bullet_supernova_attachments,
+    -> Icons.Filled.AttachFile
+    R.string.settings_plan_bullet_e2ee -> Icons.Filled.Lock
+    R.string.settings_plan_bullet_bridge_access -> Icons.Filled.Computer
+    R.string.settings_plan_bullet_priority_support,
+    R.string.settings_plan_bullet_dedicated_support,
+    -> Icons.Filled.SupportAgent
+    R.string.settings_plan_bullet_protected_folders -> Icons.Filled.Folder
+    R.string.settings_plan_bullet_unlimited_templates -> Icons.Filled.Description
+    R.string.settings_plan_bullet_receipt_tracking -> Icons.Filled.LocalShipping
+    R.string.settings_plan_bullet_early_access -> Icons.Filled.RocketLaunch
+    else -> Icons.Filled.CheckCircle
+}
+
 @Composable
 private fun signup_plan_highlights(code: String) {
     val colors = AsterMaterial.colors
     val (lead, rows) = signup_plan_highlight_rows(code)
-    settings_group(title = lead?.let { stringResource(it) }) {
+    if (lead != null) {
+        Text(
+            text = stringResource(lead),
+            color = colors.text_primary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = AsterSpacing.xs, top = AsterSpacing.sm, bottom = AsterSpacing.sm),
+        )
+    }
+    settings_group(title = null) {
         rows.forEachIndexed { index, res ->
             if (index > 0) settings_row_gap()
-            Text(
-                text = plan_feature_label(res),
-                color = colors.text_primary,
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = signup_plan_feature_icon(res),
+                    contentDescription = null,
+                    tint = colors.accent_blue,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.size(AsterSpacing.md))
+                Text(
+                    text = plan_feature_label(res),
+                    color = colors.text_primary,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                )
+            }
         }
     }
 }
@@ -585,21 +648,26 @@ internal fun open_signup_plan_link(context: android.content.Context, url: String
 }
 
 @Composable
-private fun signup_plan_legal_links() {
+private fun signup_plan_legal_links(show_guarantee: Boolean) {
     val colors = AsterMaterial.colors
     val context = LocalContext.current
+    if (show_guarantee) {
+        Text(
+            text = stringResource(R.string.checkout_money_back),
+            color = colors.text_tertiary,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = AsterSpacing.md),
+        )
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = AsterSpacing.sm),
+        modifier = Modifier.fillMaxWidth().padding(top = AsterSpacing.xs),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         signup_plan_legal_link(stringResource(R.string.terms_of_service)) { open_signup_plan_link(context, SIGNUP_TERMS_URL) }
-        Text(
-            text = "\u00B7",
-            color = colors.text_tertiary,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = AsterSpacing.sm),
-        )
+        Spacer(modifier = Modifier.width(AsterSpacing.lg))
         signup_plan_legal_link(stringResource(R.string.privacy_policy)) { open_signup_plan_link(context, SIGNUP_PRIVACY_URL) }
     }
 }
@@ -608,9 +676,8 @@ private fun signup_plan_legal_links() {
 private fun signup_plan_legal_link(label: String, on_click: () -> Unit) {
     Text(
         text = label,
-        color = AsterMaterial.colors.accent_blue,
+        color = AsterMaterial.colors.text_tertiary,
         fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clickable(role = Role.Button, onClick = on_click)
             .padding(vertical = AsterSpacing.xs),

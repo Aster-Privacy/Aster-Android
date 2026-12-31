@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">कल</string>
     <string name="security_activity_show_more">और दिखाएं</string>
     <string name="security_activity_empty_filter">इस फ़िल्टर से कोई गतिविधि मेल नहीं खाती।</string>
+    <string name="backup_codes_leave_title">क्या आपने अपने बैकअप कोड सहेज लिए?</string>
+    <string name="backup_codes_leave_message">ये आपको दोबारा नहीं दिखेंगे।</string>
+    <string name="backup_codes_leave_confirm">मैंने सहेज लिए</string>
 </resources>

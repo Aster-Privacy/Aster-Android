@@ -70,7 +70,7 @@ class FolderNestingDrawerTest {
 
     private fun sample_parent_options() = listOf(
         folder_parent_option(token = "t1", label = "Test 1", depth = 0, path_label = "Test 1"),
-        folder_parent_option(token = "boy", label = "Boy", depth = 1, path_label = "Test 1 · Boy"),
+        folder_parent_option(token = "boy", label = "Boy", depth = 1, path_label = "Test 1 / Boy"),
     )
 
     private fun set_drawer_content(
@@ -166,7 +166,7 @@ class FolderNestingDrawerTest {
             .filterToOne(hasAnyAncestor(isPopup()))
             .performClick()
 
-        compose_rule.onNodeWithText("Test 1 · Boy").assertIsDisplayed()
+        compose_rule.onNodeWithText("Test 1 / Boy").assertIsDisplayed()
 
         compose_rule.onNode(hasSetTextAction()).performTextInput("Receipts")
         compose_rule.onNodeWithText("Save").performClick()

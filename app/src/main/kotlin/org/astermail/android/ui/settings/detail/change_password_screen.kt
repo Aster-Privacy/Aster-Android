@@ -54,6 +54,7 @@ import org.astermail.android.settings.ChangePasswordViewModel
 import org.astermail.android.settings.host_activity
 import org.astermail.android.settings.is_valid_totp_or_backup_code
 import org.astermail.android.auth.request_passkey_json
+import org.astermail.android.ui.common.app_toast
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
@@ -66,9 +67,14 @@ fun ChangePasswordScreen(
     val colors = AsterMaterial.colors
     val state by view_model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val password_changed_message = stringResource(R.string.password_changed)
+    val passwords_differ = state.confirm_password.isNotEmpty() &&
+        state.confirm_password.length >= state.new_password.length &&
+        state.confirm_password != state.new_password
 
     LaunchedEffect(state.success) {
         if (state.success) {
+            app_toast.show(password_changed_message)
             on_back()
         }
     }
@@ -100,6 +106,7 @@ fun ChangePasswordScreen(
             on_toggle = view_model::toggle_show_new,
             enabled = !state.is_submitting,
             content_type = ContentType.NewPassword,
+            helper_text = stringResource(R.string.onboarding_password_subtitle).trimEnd('.', '。', '।'),
         )
         v_gap(AsterSpacing.md)
         password_field(
@@ -110,6 +117,7 @@ fun ChangePasswordScreen(
             on_toggle = view_model::toggle_show_confirm,
             enabled = !state.is_submitting,
             content_type = ContentType.NewPassword,
+            error_text = if (passwords_differ) stringResource(R.string.new_password_mismatch) else null,
         )
         if (state.totp_enabled) {
             v_gap(AsterSpacing.md)
@@ -187,12 +195,16 @@ private fun password_field(
     on_toggle: () -> Unit,
     enabled: Boolean,
     content_type: ContentType,
+    helper_text: String? = null,
+    error_text: String? = null,
 ) {
     val colors = AsterMaterial.colors
     AsterTextField(
         label = label,
         value = value,
         onValueChange = on_change,
+        helper_text = helper_text,
+        error_text = error_text,
         enabled = enabled,
         singleLine = true,
         visual_transformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),

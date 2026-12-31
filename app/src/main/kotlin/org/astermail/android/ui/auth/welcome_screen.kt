@@ -137,6 +137,8 @@ fun WelcomeScreen(
 
             Column(
                 modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = auth_form_max_width)
                     .fillMaxWidth()
                     .padding(bottom = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -144,14 +146,14 @@ fun WelcomeScreen(
             ) {
                 stagger_item(visible, reduce_motion, delay_ms = 200) {
                     AsterButton(
-                        label = stringResource(R.string.log_in),
-                        onClick = on_sign_in,
+                        label = stringResource(R.string.create_account),
+                        onClick = on_create_account,
                     )
                 }
                 stagger_item(visible, reduce_motion, delay_ms = 260) {
                     AsterSecondaryButton(
-                        label = stringResource(R.string.create_account),
-                        onClick = on_create_account,
+                        label = stringResource(R.string.log_in),
+                        onClick = on_sign_in,
                     )
                 }
             }

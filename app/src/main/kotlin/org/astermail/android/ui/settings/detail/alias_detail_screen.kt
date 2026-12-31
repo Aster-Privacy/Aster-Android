@@ -53,6 +53,7 @@ import compose.icons.tablericons.Copy
 import compose.icons.tablericons.DotsVertical
 import compose.icons.tablericons.Trash
 import org.astermail.android.R
+import org.astermail.android.api.settings.AliasInfo
 import org.astermail.android.billing.PlanLimitsViewModel
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
@@ -80,7 +81,6 @@ fun alias_detail_screen(
     val state by vm.state.collectAsStateWithLifecycle()
     val plan_vm: PlanLimitsViewModel = hiltViewModel()
     val plan_state by plan_vm.state.collectAsStateWithLifecycle()
-    val colors = AsterMaterial.colors
     val context = LocalContext.current
     val avatars_locked = plan_vm.is_feature_locked("has_alias_avatars") && !plan_state.is_loading
     val pin_locked = plan_vm.is_feature_locked("has_advanced_aliases") && !plan_state.is_loading
@@ -94,6 +94,7 @@ fun alias_detail_screen(
         vm.load_aliases()
         vm.load_labels()
         vm.load_mail_rules()
+        vm.load_alias_preferences()
     }
 
     LaunchedEffect(alias_id) {
@@ -157,12 +158,6 @@ fun alias_detail_screen(
         return
     }
 
-    val receive_subtitle = when {
-        alias.downgrade_grace_expires_at != null -> stringResource(R.string.alias_grace_upgrade_hint)
-        alias.is_enabled -> stringResource(R.string.alias_receive_mail_on)
-        else -> stringResource(R.string.alias_receive_mail_off)
-    }
-
     detail_scaffold(
         title = page_title,
         on_back = on_back,
@@ -198,16 +193,18 @@ fun alias_detail_screen(
                             if (pin_locked) on_open("billing") else vm.toggle_alias_pin(alias.id)
                         },
                     )
-                    aster_menu_item(
-                        label = stringResource(R.string.delete_alias),
-                        icon = TablerIcons.Trash,
-                        destructive = true,
-                        test_tag = "alias_detail_delete_menu",
-                        on_click = {
-                            menu_open = false
-                            request_delete()
-                        },
-                    )
+                    if (!alias.is_retained_primary) {
+                        aster_menu_item(
+                            label = stringResource(R.string.delete_alias),
+                            icon = TablerIcons.Trash,
+                            destructive = true,
+                            test_tag = "alias_detail_delete_menu",
+                            on_click = {
+                                menu_open = false
+                                request_delete()
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -222,14 +219,7 @@ fun alias_detail_screen(
         )
 
         settings_group(title = stringResource(R.string.alias_status_section)) {
-            settings_toggle_row(
-                title = stringResource(R.string.alias_receive_mail),
-                subtitle = receive_subtitle,
-                checked = alias.is_enabled,
-                enabled = alias.downgrade_grace_expires_at == null,
-                test_tag = "alias_detail_enabled_toggle",
-                on_change = { vm.toggle_alias(alias.id) },
-            )
+            alias_receive_mail_row(alias = alias, on_toggle = { vm.toggle_alias(alias.id) })
             settings_row_gap()
             settings_toggle_row(
                 title = stringResource(R.string.alias_pin),
@@ -259,15 +249,7 @@ fun alias_detail_screen(
             contacts_locked = contacts_locked,
         )
 
-        settings_group(title = stringResource(R.string.alias_danger_zone)) {
-            detail_row(
-                title = stringResource(R.string.delete_alias),
-                subtitle = stringResource(R.string.alias_delete_row_subtitle),
-                icon = TablerIcons.Trash,
-                icon_tint = colors.danger,
-                on_click = request_delete,
-            )
-        }
+        alias_danger_section(alias = alias, on_delete = request_delete)
 
         v_gap(AsterSpacing.xl)
     }
@@ -294,7 +276,7 @@ fun alias_detail_screen(
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { confirm_delete = false },
             title = stringResource(R.string.delete_alias),
-            message = address_delete_message(vm, stringResource(R.string.alias_delete_confirm_message, alias.address), alias.id),
+            message = address_delete_message(vm, stringResource(alias_delete_message(state.alias_preferences), alias.address), alias.id),
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
                     label = stringResource(R.string.cancel),
@@ -309,6 +291,38 @@ fun alias_detail_screen(
                     },
                 )
             },
+        )
+    }
+}
+
+@Composable
+internal fun alias_receive_mail_row(alias: AliasInfo, on_toggle: () -> Unit) {
+    val receive_subtitle = when {
+        alias.is_retained_primary -> stringResource(R.string.alias_original_address_note)
+        alias.downgrade_grace_expires_at != null -> stringResource(R.string.alias_grace_upgrade_hint)
+        alias.is_enabled -> stringResource(R.string.alias_receive_mail_on)
+        else -> stringResource(R.string.alias_receive_mail_off)
+    }
+    settings_toggle_row(
+        title = stringResource(R.string.alias_receive_mail),
+        subtitle = receive_subtitle,
+        checked = alias.is_enabled,
+        enabled = alias_can_toggle(alias, in_grace = alias.downgrade_grace_expires_at != null),
+        test_tag = "alias_detail_enabled_toggle",
+        on_change = { on_toggle() },
+    )
+}
+
+@Composable
+internal fun alias_danger_section(alias: AliasInfo, on_delete: () -> Unit) {
+    if (alias.is_retained_primary) return
+    settings_group(title = stringResource(R.string.alias_danger_zone)) {
+        detail_row(
+            title = stringResource(R.string.delete_alias),
+            subtitle = stringResource(R.string.alias_delete_row_subtitle),
+            icon = TablerIcons.Trash,
+            icon_tint = AsterMaterial.colors.danger,
+            on_click = on_delete,
         )
     }
 }

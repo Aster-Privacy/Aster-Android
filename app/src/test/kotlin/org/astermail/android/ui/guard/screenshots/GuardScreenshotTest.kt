@@ -461,7 +461,7 @@ class GuardScreenshotTest(private val dark: Boolean) {
             requested_at = now.toString(),
         ),
         kind = "sign_in",
-        device_name = "Windows 11 · Firefox 140",
+        device_name = "Windows 11, Firefox 140",
         created_at = now.toString(),
         number_input = input,
         notice = notice,

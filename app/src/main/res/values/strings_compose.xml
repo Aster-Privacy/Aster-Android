@@ -22,4 +22,5 @@
     <string name="schedule_pick_date_time">Pick date &amp; time</string>
     <string name="too_many_recipients_in_field" tools:ignore="PluralsCandidate">Each of the To, Cc, and Bcc fields holds at most %1$d addresses. To send this message, move some addresses to a second message.</string>
     <string name="too_many_recipients_in_message" tools:ignore="PluralsCandidate">One message can reach at most %1$d addresses across To, Cc, and Bcc. To send it, split the list into smaller messages.</string>
+    <string name="compose_forward_files_failed">Couldn\'t load the original files. Send again to send without them.</string>
 </resources>

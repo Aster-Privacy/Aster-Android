@@ -35,6 +35,16 @@
         <item quantity="many">%1$d immagini</item>
         <item quantity="other">%1$d immagini</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">%1$d immagine bloccata</item>
+        <item quantity="many">%1$d immagini bloccate</item>
+        <item quantity="other">%1$d immagini bloccate</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">Il tuo piano consente fino a %1$d account connesso. Esegui l\'upgrade per aggiungerne altri.</item>
+        <item quantity="many">Il tuo piano consente fino a %1$d account connessi. Esegui l\'upgrade per aggiungerne altri.</item>
+        <item quantity="other">Il tuo piano consente fino a %1$d account connessi. Esegui l\'upgrade per aggiungerne altri.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="one">%1$d pixel di tracciamento</item>
         <item quantity="many">%1$d pixel di tracciamento</item>

@@ -35,6 +35,16 @@
         <item quantity="many">%1$d imágenes</item>
         <item quantity="other">%1$d imágenes</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">%1$d imagen bloqueada</item>
+        <item quantity="many">%1$d imágenes bloqueadas</item>
+        <item quantity="other">%1$d imágenes bloqueadas</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">Tu plan permite hasta %1$d cuenta conectada. Actualiza para añadir más.</item>
+        <item quantity="many">Tu plan permite hasta %1$d cuentas conectadas. Actualiza para añadir más.</item>
+        <item quantity="other">Tu plan permite hasta %1$d cuentas conectadas. Actualiza para añadir más.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="one">%1$d píxel de rastreo</item>
         <item quantity="many">%1$d píxeles de rastreo</item>

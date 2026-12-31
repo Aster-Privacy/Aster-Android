@@ -101,7 +101,7 @@ internal fun launch_folder_value_label(value: String): String {
     val inbox = stringResource(R.string.folder_inbox)
     if (category != null) {
         val builtin = builtin_category(category) ?: return inbox
-        return inbox + " · " + stringResource(builtin.label_res)
+        return inbox + ", " + stringResource(builtin.label_res)
     }
     return stringResource(launch_folder_label_res(value))
 }

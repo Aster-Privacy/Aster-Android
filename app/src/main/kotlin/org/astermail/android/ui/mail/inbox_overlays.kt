@@ -24,6 +24,10 @@ package org.astermail.android.ui.mail
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -113,14 +117,34 @@ internal fun inbox_scheduled_sheet(
     item: org.astermail.android.mail.InboxItem,
     mail_vm: MailViewModel,
     on_close: () -> Unit,
+    show_message_details: Boolean = true,
+    on_leave: () -> Unit = {},
 ) {
     val picker_context = LocalContext.current
     val picker_theme = org.astermail.android.ui.common.picker_theme_res()
+    var confirm_delete by remember(item.id) { mutableStateOf(false) }
+    if (confirm_delete) {
+        inbox_delete_permanent_dialog(
+            is_scope = false,
+            selection_count = 1,
+            on_dismiss = {
+                confirm_delete = false
+                on_close()
+            },
+            on_confirm = {
+                on_close()
+                on_leave()
+                mail_vm.delete_scheduled(item.id)
+            },
+        )
+        return
+    }
     scheduled_actions_sheet(
         item = item,
         on_close = on_close,
         on_send_now = {
             on_close()
+            on_leave()
             mail_vm.send_scheduled_now(item.id)
         },
         on_reschedule = {
@@ -139,10 +163,8 @@ internal fun inbox_scheduled_sheet(
                 },
             )
         },
-        on_delete = {
-            on_close()
-            mail_vm.delete_scheduled(item.id)
-        },
+        on_delete = { confirm_delete = true },
+        show_message_details = show_message_details,
     )
 }
 
@@ -180,6 +202,20 @@ internal fun inbox_folder_picker_sheet(
         on_system_target = on_system_target,
     )
 }
+
+internal fun confirm_action_label(action: String): Int = when (action) {
+    "archive" -> R.string.swipe_archive
+    "spam" -> R.string.report_spam
+    "delete_permanent" -> R.string.swipe_delete_forever
+    else -> R.string.swipe_delete
+}
+
+internal fun confirm_action_style(action: String): org.astermail.android.design.components.DialogConfirmStyle =
+    if (action == "archive") {
+        org.astermail.android.design.components.DialogConfirmStyle.primary
+    } else {
+        org.astermail.android.design.components.DialogConfirmStyle.destructive
+    }
 
 @Composable
 internal fun inbox_delete_permanent_dialog(

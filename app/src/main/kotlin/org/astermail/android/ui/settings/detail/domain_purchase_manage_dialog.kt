@@ -64,7 +64,7 @@ import org.astermail.android.design.components.AsterDialogPrimaryButton
 import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.settings.DomainPurchaseErrorKind
 
-private const val support_address = "hello@astermail.org"
+private const val support_address = "hello@aster.me"
 private const val expiring_soon_days = 30L
 
 private fun parse_iso_day(iso: String): java.util.Date? = try {

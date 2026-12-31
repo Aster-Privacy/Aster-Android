@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Yesterday</string>
     <string name="security_activity_show_more">Show more</string>
     <string name="security_activity_empty_filter">No activity matches this filter.</string>
+    <string name="backup_codes_leave_title">Did you save your backup codes?</string>
+    <string name="backup_codes_leave_message">You won\'t see them again.</string>
+    <string name="backup_codes_leave_confirm">I saved them</string>
 </resources>

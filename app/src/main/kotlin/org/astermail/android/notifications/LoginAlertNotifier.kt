@@ -193,7 +193,7 @@ object LoginAlertNotifier {
         val id = notification_id(session_id)
         val details = listOf(device, browser, location)
             .filter { it.isNotBlank() }
-            .joinToString(" · ")
+            .joinToString(", ")
         val when_ms = runCatching {
             java.time.OffsetDateTime.parse(time).toInstant().toEpochMilli()
         }.getOrDefault(System.currentTimeMillis())

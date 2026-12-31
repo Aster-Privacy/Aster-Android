@@ -1146,19 +1146,7 @@ fun SearchScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(AsterSpacing.md))
-                    search_tip(stringResource(R.string.op_from), stringResource(R.string.op_from_desc)) { set_free_text("from:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_to), stringResource(R.string.op_to_desc)) { set_free_text("to:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_subject), stringResource(R.string.op_subject_desc)) { set_free_text("subject:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_has_attachment), stringResource(R.string.op_has_attachment_desc)) { set_free_text("has:attachment"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_is_unread), stringResource(R.string.op_is_unread_desc)) { set_free_text("is:unread"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_is_starred), stringResource(R.string.op_is_starred_desc)) { set_free_text("is:starred"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_in_inbox), stringResource(R.string.op_in_inbox_desc)) { set_free_text("in:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_before), stringResource(R.string.op_before_desc)) { set_free_text("before:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_after), stringResource(R.string.op_after_desc)) { set_free_text("after:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_date_today), stringResource(R.string.op_date_today_desc)) { set_free_text("date:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_label), stringResource(R.string.op_label_desc)) { set_free_text("label:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_filename), stringResource(R.string.op_filename_desc)) { set_free_text("filename:"); focus_requester.requestFocus() }
-                    search_tip(stringResource(R.string.op_negate), stringResource(R.string.op_negate_desc)) { set_free_text("-from:"); focus_requester.requestFocus() }
+                    search_tips_list { set_free_text(it); focus_requester.requestFocus() }
                     Spacer(Modifier.height(AsterSpacing.lg))
                     Text(
                         text = stringResource(R.string.search_privacy_note),
@@ -1295,6 +1283,7 @@ fun SearchScreen(
                                 selected_ids.addAll(ids)
                             },
                             on_scroll_busy = { results_scrolling.value = it },
+                            on_drag = { dismiss_keyboard() },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1330,9 +1319,9 @@ fun SearchScreen(
                 "spam" -> R.string.confirm_spam_message
                 else -> R.string.confirm_trash_message
             }),
-            confirm_label = stringResource(R.string.confirm),
+            confirm_label = stringResource(org.astermail.android.ui.mail.confirm_action_label(selection_confirm_action)),
             cancel_label = stringResource(R.string.cancel),
-            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            confirm_style = org.astermail.android.ui.mail.confirm_action_style(selection_confirm_action),
             on_confirm = {
                 selection_confirm_pending = null
                 if (select_mode) apply_selection_action(selection_confirm_action)
@@ -1470,6 +1459,23 @@ fun SearchScreen(
 }
 
 @Composable
+internal fun search_tips_list(on_pick: (String) -> Unit) {
+    search_tip(stringResource(R.string.op_from), stringResource(R.string.op_from_desc)) { on_pick("from:") }
+    search_tip(stringResource(R.string.op_to), stringResource(R.string.op_to_desc)) { on_pick("to:") }
+    search_tip(stringResource(R.string.op_subject), stringResource(R.string.op_subject_desc)) { on_pick("subject:") }
+    search_tip(stringResource(R.string.op_has_attachment), stringResource(R.string.op_has_attachment_desc)) { on_pick("has:attachment") }
+    search_tip(stringResource(R.string.op_is_unread), stringResource(R.string.op_is_unread_desc)) { on_pick("is:unread") }
+    search_tip(stringResource(R.string.op_is_starred), stringResource(R.string.op_is_starred_desc)) { on_pick("is:starred") }
+    search_tip(stringResource(R.string.op_in_inbox), stringResource(R.string.op_in_inbox_desc)) { on_pick("in:inbox") }
+    search_tip(stringResource(R.string.op_before), stringResource(R.string.op_before_desc)) { on_pick("before:") }
+    search_tip(stringResource(R.string.op_after), stringResource(R.string.op_after_desc)) { on_pick("after:") }
+    search_tip(stringResource(R.string.op_date_today), stringResource(R.string.op_date_today_desc)) { on_pick("date:today") }
+    search_tip(stringResource(R.string.op_label), stringResource(R.string.op_label_desc)) { on_pick("label:") }
+    search_tip(stringResource(R.string.op_filename), stringResource(R.string.op_filename_desc)) { on_pick("filename:") }
+    search_tip(stringResource(R.string.op_negate), stringResource(R.string.op_negate_desc)) { on_pick("-from:") }
+}
+
+@Composable
 private fun search_tip(syntax: String, description: String, on_click: () -> Unit = {}) {
     val colors = AsterMaterial.colors
     Row(
@@ -1585,7 +1591,7 @@ private val search_field_text_style = TextStyle(
 )
 
 @Composable
-private fun search_input_bar(
+internal fun search_input_bar(
     field_value: TextFieldValue,
     on_field_change: (TextFieldValue) -> Unit,
     show_placeholder: Boolean,
@@ -1599,6 +1605,7 @@ private fun search_input_bar(
     on_submit: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var filter_menu_open by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -1682,7 +1689,11 @@ private fun search_input_bar(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(SquircleShape(999.dp))
-                        .clickable(onClick = on_clear)
+                        .clickable {
+                            on_clear()
+                            focus_requester.requestFocus()
+                            keyboard?.show()
+                        }
                         .testTag("search_clear"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1796,6 +1807,7 @@ internal fun search_results_list(
     on_toggle_star: (String) -> Unit,
     on_set_selection: (List<String>) -> Unit = {},
     on_scroll_busy: (Boolean) -> Unit = {},
+    on_drag: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val selected_set = selected_ids.toSet()
@@ -1804,6 +1816,12 @@ internal fun search_results_list(
     LaunchedEffect(list_state) {
         androidx.compose.runtime.snapshotFlow { list_state.isScrollInProgress }
             .collect { live_scroll_busy(it) }
+    }
+    val live_on_drag by rememberUpdatedState(on_drag)
+    LaunchedEffect(list_state) {
+        list_state.interactionSource.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) live_on_drag()
+        }
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { live_scroll_busy(false) }

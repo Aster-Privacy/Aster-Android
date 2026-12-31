@@ -76,6 +76,7 @@ data class OAuthAuthorizeRequest(
     val integrity_hash: String,
     val tag_token: String? = null,
     val return_to: String? = null,
+    val await_setup: Boolean? = null,
 )
 
 @Serializable
@@ -128,6 +129,23 @@ data class CreateManualAccountRequest(
     val protocol: String = "imap",
     val is_enabled: Boolean = true,
     val tag_token: String? = null,
+    val sync_since_date: String? = null,
+)
+
+@Serializable
+data class TestConnectionRequest(
+    val host: String,
+    val port: Int,
+    val username: String,
+    val password: String,
+    val protocol: String = "imap",
+    val use_tls: Boolean = true,
+)
+
+@Serializable
+data class TestConnectionResponse(
+    val success: Boolean = false,
+    val message: String = "",
 )
 
 @Serializable
@@ -213,6 +231,24 @@ data class OAuthFoldersResponse(val folders: List<OAuthFolder> = emptyList())
 data class FolderMappingRequest(
     val account_token: String,
     val folder_mapping: Map<String, String>,
+    val selected_folders: List<String>? = null,
+)
+
+@Serializable
+data class SyncSettings(
+    val sync_frequency: String = "15m",
+    val sync_folders: List<String> = emptyList(),
+    val max_messages_per_sync: Int = 500,
+    val sync_since_date: String? = null,
+)
+
+@Serializable
+data class UpdateSyncSettingsRequest(
+    val account_token: String,
+    val sync_frequency: String,
+    val sync_folders: List<String>,
+    val max_messages_per_sync: Int,
+    val sync_since_date: String?,
 )
 
 @Serializable
@@ -248,6 +284,7 @@ interface ExternalAccountsApi {
     suspend fun start_oauth(req: OAuthAuthorizeRequest): OAuthAuthorizeResponse
     suspend fun complete_oauth(req: OAuthCompleteRequest): OAuthCompleteResponse
     suspend fun create_manual(req: CreateManualAccountRequest): ExternalAccount
+    suspend fun test_connection(req: TestConnectionRequest): TestConnectionResponse
     suspend fun delete_account(account_token: String): SuccessResponse
     suspend fun update_account(req: UpdateAccountRequest): ExternalAccount
     suspend fun toggle_account(req: ToggleAccountRequest): ExternalAccount
@@ -257,6 +294,8 @@ interface ExternalAccountsApi {
     suspend fun purge_mail(req: PurgeMailRequest): PurgeMailResponse
     suspend fun list_oauth_folders(account_token: String): OAuthFoldersResponse
     suspend fun save_folder_mapping(req: FolderMappingRequest): SuccessResponse
+    suspend fun get_sync_settings(account_token: String): SyncSettings
+    suspend fun update_sync_settings(req: UpdateSyncSettingsRequest): SuccessResponse
     suspend fun send_via_account(req: ExternalAccountSendRequest): ExternalAccountSendResponse
 }
 
@@ -295,6 +334,13 @@ class ExternalAccountsApiImpl(private val client: ApiClient) : ExternalAccountsA
 
     override suspend fun create_manual(req: CreateManualAccountRequest): ExternalAccount =
         decode(client.http.post("${client.base_url}$base") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(req)
+        })
+
+    override suspend fun test_connection(req: TestConnectionRequest): TestConnectionResponse =
+        decode(client.http.post("${client.base_url}$base/test") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(req)
@@ -355,6 +401,18 @@ class ExternalAccountsApiImpl(private val client: ApiClient) : ExternalAccountsA
 
     override suspend fun save_folder_mapping(req: FolderMappingRequest): SuccessResponse =
         decode(client.http.put("${client.base_url}$base/folder_mapping") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(req)
+        })
+
+    override suspend fun get_sync_settings(account_token: String): SyncSettings =
+        decode(client.http.get("${client.base_url}$base/sync_settings") {
+            parameter("account_token", account_token)
+        })
+
+    override suspend fun update_sync_settings(req: UpdateSyncSettingsRequest): SuccessResponse =
+        decode(client.http.put("${client.base_url}$base/sync_settings") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(req)

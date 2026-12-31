@@ -31,7 +31,10 @@ fun manual_save_failure(t: Throwable): ManualSaveFailure = when (t) {
     is ApiError.RateLimited -> ManualSaveFailure(ExternalAccountsError.MANUAL_RATE_LIMITED)
     is ApiError.ServerError -> ManualSaveFailure(ExternalAccountsError.MANUAL_SERVER, t.code.toString())
     is ApiError.ValidationError -> rejected(t.messages.joinToString("; "))
-    is ApiError.ForbiddenError -> rejected(t.detail.takeUnless { it == "forbidden" }.orEmpty())
+    is ApiError.PlanLimitExceeded -> ManualSaveFailure(ExternalAccountsError.MANUAL_LIMIT)
+    is ApiError.ForbiddenError -> if (t.code == "EXTERNAL_ACCOUNT_LIMIT") {
+        ManualSaveFailure(ExternalAccountsError.MANUAL_LIMIT)
+    } else rejected(t.detail.takeUnless { it == "forbidden" }.orEmpty())
     is ApiError.Conflict -> rejected(t.detail.takeUnless { it == "conflict" }.orEmpty())
     else -> ManualSaveFailure(ExternalAccountsError.MANUAL_FAILED)
 }

@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Hier</string>
     <string name="security_activity_show_more">Afficher plus</string>
     <string name="security_activity_empty_filter">Aucune activité ne correspond à ce filtre.</string>
+    <string name="backup_codes_leave_title">Avez-vous enregistré vos codes de secours ?</string>
+    <string name="backup_codes_leave_message">Vous ne les reverrez plus.</string>
+    <string name="backup_codes_leave_confirm">Je les ai enregistrés</string>
 </resources>

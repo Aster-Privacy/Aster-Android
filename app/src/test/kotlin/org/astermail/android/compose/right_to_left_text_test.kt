@@ -29,7 +29,7 @@ import org.astermail.android.ui.compose.assemble_body_with_signature
 import org.astermail.android.ui.compose.build_forward_editor_document
 import org.astermail.android.ui.compose.clean_forward_editor_html
 import org.astermail.android.ui.compose.draft_html_with_signature
-import org.astermail.android.ui.compose.editable_draft_text
+import org.astermail.android.ui.compose.editable_draft_body
 import org.astermail.android.ui.compose.sanitize_quoted_original
 import org.astermail.android.ui.compose.wrap_forward_block
 import org.junit.Assert.assertEquals
@@ -89,10 +89,10 @@ class right_to_left_text_test {
     @Test
     fun a_saved_draft_reopens_with_the_same_lines() {
         val stored = draft_html_with_signature(typed, false, "Sam")
-        val reopened = editable_draft_text(stored)
+        val reopened = editable_draft_body(stored, 0).toString()
 
         assertEquals(listOf(arabic, english, hebrew, mixed, "", "Sam"), reopened.split("\n"))
-        assertEquals(typed, editable_draft_text(typed))
+        assertEquals(typed, editable_draft_body(typed, 0).toString())
     }
 
     @Test

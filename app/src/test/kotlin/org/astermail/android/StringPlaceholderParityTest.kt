@@ -123,4 +123,40 @@ class StringPlaceholderParityTest {
             assertTrue("$locale DELETE", matches_delete_confirm_word("delete", word))
         }
     }
+
+    @Test
+    fun every_language_has_every_setup_text() {
+        val setup_keys = parse(File(res_dir, "values/strings.xml")).strings.keys.filter {
+            it.startsWith("setup_") || it.startsWith("password_hint_")
+        }
+        val missing = locale_files().flatMap { file ->
+            val translated = parse(file).strings.keys
+            setup_keys.filterNot { it in translated }.map { "${file.parentFile.name}: $it" }
+        }
+        assertTrue("setup_mail_title" in setup_keys)
+        assertEquals(emptyList<String>(), missing)
+    }
+
+    @Test
+    fun deleting_a_folder_says_its_mail_goes_back_to_the_inbox() {
+        val keys = listOf("delete_protected_folder_keep_note", "delete_folder_confirm_message")
+        val default = parse(File(res_dir, "values/strings.xml")).strings
+        for (key in keys) assertTrue(key, default.getValue(key).contains("inbox"))
+        for (file in locale_files() + File(res_dir, "values/strings.xml")) {
+            val texts = parse(file).strings
+            val all_mail = texts["folder_all_mail"] ?: continue
+            for (key in keys) {
+                assertTrue("${file.parentFile.name}/$key", !texts.getValue(key).contains(all_mail, ignoreCase = true))
+            }
+        }
+    }
+
+    @Test
+    fun every_language_has_the_lock_and_password_texts() {
+        val keys = listOf("lock_folder_no_recovery", "app_lock_forgot_pin", "app_lock_sign_out_message", "password_changed")
+        for (file in locale_files() + File(res_dir, "values/strings.xml")) {
+            val texts = parse(file).strings
+            for (key in keys) assertTrue("${file.parentFile.name}/$key", !texts[key].isNullOrBlank())
+        }
+    }
 }

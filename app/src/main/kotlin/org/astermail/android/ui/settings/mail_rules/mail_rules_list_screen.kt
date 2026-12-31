@@ -21,6 +21,8 @@
 
 package org.astermail.android.ui.settings.mail_rules
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.ui.draw.alpha
 import org.astermail.android.design.island_surface_color
 import org.astermail.android.ui.common.vertical_scroll_with_fade
@@ -456,7 +458,7 @@ private fun empty_state(on_new: () -> Unit, on_script: (() -> Unit)?) {
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = TablerIcons.Bolt,
+            imageVector = Icons.Filled.Bolt,
             contentDescription = null,
             tint = colors.text_tertiary,
             modifier = Modifier.size(28.dp),

@@ -300,7 +300,7 @@
     <string name="guard_status_on_body">新しいサインインには、いずれかのデバイスでの承認が必要です。</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">オンにする</string>
-    <string name="guard_status_off_summary">オフ · スマートフォンで新しいサインインを承認</string>
+    <string name="guard_status_off_summary">オフ。スマートフォンで新しいサインインを承認</string>
     <string name="guard_setup_intro_title">Guard を設定</string>
     <string name="guard_setup_failed_title">Aster Guard はまだオンになっていません</string>
     <string name="guard_join_denied_title">このスマートフォンは追加されませんでした</string>

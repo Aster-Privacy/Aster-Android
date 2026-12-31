@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">昨日</string>
     <string name="security_activity_show_more">もっと見る</string>
     <string name="security_activity_empty_filter">このフィルタに一致するアクティビティはありません。</string>
+    <string name="backup_codes_leave_title">バックアップコードを保存しましたか？</string>
+    <string name="backup_codes_leave_message">もう一度表示することはできません。</string>
+    <string name="backup_codes_leave_confirm">保存しました</string>
 </resources>

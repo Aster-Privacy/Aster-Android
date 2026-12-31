@@ -42,6 +42,18 @@
         <item quantity="many">%1$d изображений</item>
         <item quantity="other">%1$d изображения</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">Заблокировано %1$d изображение</item>
+        <item quantity="few">Заблокировано %1$d изображения</item>
+        <item quantity="many">Заблокировано %1$d изображений</item>
+        <item quantity="other">Заблокировано %1$d изображения</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">Ваш тариф позволяет использовать до %1$d активного аккаунта. Перейдите на другой тариф, чтобы добавить больше.</item>
+        <item quantity="few">Ваш тариф позволяет использовать до %1$d активных аккаунтов. Перейдите на другой тариф, чтобы добавить больше.</item>
+        <item quantity="many">Ваш тариф позволяет использовать до %1$d активных аккаунтов. Перейдите на другой тариф, чтобы добавить больше.</item>
+        <item quantity="other">Ваш тариф позволяет использовать до %1$d активных аккаунтов. Перейдите на другой тариф, чтобы добавить больше.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="one">%1$d пиксель отслеживания</item>
         <item quantity="few">%1$d пикселя отслеживания</item>

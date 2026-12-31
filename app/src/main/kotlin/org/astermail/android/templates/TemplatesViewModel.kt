@@ -74,7 +74,11 @@ data class TemplatesUiState(
     val load_error: String? = null,
     val undecryptable_count: Int = 0,
     val draft: DecryptedTemplate? = null,
-)
+    val opened_draft: DecryptedTemplate? = null,
+) {
+    val is_draft_changed: Boolean
+        get() = draft != null && draft != opened_draft
+}
 
 data class TemplateLoadOutcome(
     val items: List<DecryptedTemplate>,
@@ -219,19 +223,17 @@ class TemplatesViewModel @Inject constructor(
         runCatching { session_key_store.keys_settled() }.getOrDefault(true)
 
     fun start_new() {
-        _state.value = _state.value.copy(
-            draft = DecryptedTemplate(id = "", name = "", category = "", content = "", sort_order = next_order()),
-            error = null,
-        )
+        val blank = DecryptedTemplate(id = "", name = "", category = "", content = "", sort_order = next_order())
+        _state.value = _state.value.copy(draft = blank, opened_draft = blank, error = null)
     }
 
     fun start_edit(id: String) {
         val item = _state.value.items.firstOrNull { it.id == id } ?: return
-        _state.value = _state.value.copy(draft = item, error = null)
+        _state.value = _state.value.copy(draft = item, opened_draft = item, error = null)
     }
 
     fun cancel_edit() {
-        _state.value = _state.value.copy(draft = null, error = null)
+        _state.value = _state.value.copy(draft = null, opened_draft = null, error = null)
     }
 
     fun update_draft(name: String? = null, category: String? = null, content: String? = null) {
@@ -276,7 +278,7 @@ class TemplatesViewModel @Inject constructor(
             }
             outcome.fold(
                 onSuccess = {
-                    _state.value = _state.value.copy(is_saving = false, draft = null)
+                    _state.value = _state.value.copy(is_saving = false, draft = null, opened_draft = null)
                     load()
                 },
                 onFailure = {

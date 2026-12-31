@@ -388,9 +388,11 @@ private fun progress_step(
             val fraction = (processed.toFloat() / total).coerceIn(0f, 1f)
             LinearProgressIndicator(
                 progress = { fraction },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(SquircleShape(3.dp)),
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(androidx.compose.foundation.shape.CircleShape),
                 color = colors.accent_blue,
-                trackColor = colors.text_primary.copy(alpha = 0.14f),
+                trackColor = colors.text_primary.copy(alpha = 0.10f),
+                gapSize = 0.dp,
+                drawStopIndicator = {},
             )
             v_gap(AsterSpacing.sm)
             Text(

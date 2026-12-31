@@ -15,6 +15,7 @@
     <string name="itip_invite_card_add">Add to calendar</string>
     <string name="itip_invite_card_cancel">Canceled event</string>
     <string name="itip_invite_card_canceled_chip">Canceled</string>
+    <string name="itip_invite_card_mark_canceled">Mark as canceled</string>
     <string name="itip_invite_card_guests">Guests</string>
     <string name="itip_invite_card_in_calendar">In your calendar</string>
     <string name="itip_invite_card_loading">Reading the invitation...</string>

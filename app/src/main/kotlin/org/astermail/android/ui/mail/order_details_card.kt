@@ -231,7 +231,7 @@ private fun order_details_card(
             stringResource(if (is_receipt) R.string.receipt_card_receipt_number else R.string.order_card_order_number_short, it)
         },
         purchase?.order_date,
-    ).joinToString(" · ").ifEmpty { null }
+    ).joinToString(", ").ifEmpty { null }
     val subtitle = when {
         purchase_subtitle != null -> purchase_subtitle
         status == ShippingStatus.delivered -> shipping_status_text(status)

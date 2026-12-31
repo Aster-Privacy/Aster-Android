@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,12 +44,15 @@ import org.astermail.android.api.external_accounts.ExternalAccount
 import org.astermail.android.api.external_accounts.ExternalAccountSendAttachment
 import org.astermail.android.api.external_accounts.ExternalAccountSendRequest
 import org.astermail.android.api.external_accounts.ExternalAccountsApi
+import org.astermail.android.api.external_accounts.FolderMappingRequest
 import org.astermail.android.api.external_accounts.ManualImapCredentials
 import org.astermail.android.api.external_accounts.OAuthAuthorizeRequest
 import org.astermail.android.api.external_accounts.OAuthCompleteRequest
+import org.astermail.android.api.external_accounts.TestConnectionRequest
 import org.astermail.android.api.external_accounts.ToggleAccountRequest
 import org.astermail.android.api.external_accounts.TriggerSyncRequest
 import org.astermail.android.api.external_accounts.UpdateAccountRequest
+import org.astermail.android.api.external_accounts.UpdateSyncSettingsRequest
 import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.storage.SessionKeyStore
 
@@ -61,11 +65,13 @@ enum class ExternalAccountsError {
     OAUTH_LIMIT,
     OAUTH_WRONG_ACCOUNT,
     MANUAL_FAILED,
+    MANUAL_LIMIT,
     MANUAL_DUPLICATE,
     MANUAL_NETWORK,
     MANUAL_RATE_LIMITED,
     MANUAL_REJECTED,
     MANUAL_SERVER,
+    MANUAL_SIGN_IN_FAILED,
     NO_SESSION_KEY,
     DELETE_FAILED,
     SYNC_FAILED,
@@ -100,6 +106,8 @@ private const val OAUTH_WRONG_ACCOUNT_CODE = "OAUTH_WRONG_ACCOUNT"
 private const val sync_watch_timeout_ms = 120_000L
 
 private const val sync_poll_interval_ms = 3_000L
+
+private const val long_sync_poll_interval_ms = 15_000L
 
 @HiltViewModel
 class ExternalAccountsViewModel @Inject constructor(
@@ -143,7 +151,10 @@ class ExternalAccountsViewModel @Inject constructor(
         }
     }
 
-    fun load() {
+    private var follow_running = false
+
+    fun load(watch_running: Boolean = false) {
+        if (watch_running) follow_running = true
         val generation = ExternalAccountHealthStore.generation()
         viewModelScope.launch {
             _state.value = _state.value.copy(loading = true, error = null)
@@ -166,6 +177,11 @@ class ExternalAccountsViewModel @Inject constructor(
                     }
                     _state.value = _state.value.copy(accounts = res.accounts, decrypted = decrypted, loading = false, accounts_loaded = true)
                     track_health(res.accounts, generation)
+                    if (follow_running) {
+                        res.accounts
+                            .filter { is_sync_in_progress(it) && it.account_token !in sync_watchers }
+                            .forEach { watch_sync(it.account_token, it) }
+                    }
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
@@ -174,9 +190,60 @@ class ExternalAccountsViewModel @Inject constructor(
         }
     }
 
-    fun start_oauth(provider: String) {
-        if (_state.value.connecting_provider != null) return
+    private suspend fun save_import_start(account_token: String, only_new: Boolean) {
+        withContext(Dispatchers.IO) {
+            val current = api.get_sync_settings(account_token)
+            val saved = api.update_sync_settings(
+                UpdateSyncSettingsRequest(
+                    account_token = account_token,
+                    sync_frequency = current.sync_frequency,
+                    sync_folders = current.sync_folders,
+                    max_messages_per_sync = current.max_messages_per_sync,
+                    sync_since_date = if (only_new) java.time.Instant.now().toString() else null,
+                ),
+            )
+            check(saved.success)
+        }
+    }
+
+    private suspend fun release_new_only_account(account_token: String) {
+        save_import_start(account_token, only_new = true)
+        withContext(Dispatchers.IO) {
+            val folders = api.list_oauth_folders(account_token).folders.filter { !it.excluded }.map { it.name }
+            check(folders.isNotEmpty())
+            val saved = api.save_folder_mapping(
+                FolderMappingRequest(account_token, folder_mapping = emptyMap(), selected_folders = folders),
+            )
+            check(saved.success)
+        }
+    }
+
+    fun start_import(account: ExternalAccount, only_new: Boolean, on_started: () -> Unit) {
+        if (_state.value.manual_submitting) return
         viewModelScope.launch {
+            _state.value = _state.value.copy(manual_submitting = true, error = null)
+            try {
+                if (only_new && account.protocol == "oauth_imap") {
+                    release_new_only_account(account.account_token)
+                } else {
+                    save_import_start(account.account_token, only_new)
+                }
+                _state.value = _state.value.copy(manual_submitting = false)
+                trigger_sync(account.account_token) { ok -> if (ok) on_started() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                _state.value = _state.value.copy(
+                    manual_submitting = false,
+                    error = ExternalAccountsError.UPDATE_FAILED,
+                )
+            }
+        }
+    }
+
+    fun start_oauth(provider: String, only_new: Boolean = false) {
+        if (_state.value.connecting_provider != null) return
+        start_job = viewModelScope.launch {
             _state.value = _state.value.copy(connecting_provider = provider, authorize_url = null, error = null)
             val master = withContext(Dispatchers.Default) { write_storage_key() }
             if (master == null) {
@@ -201,6 +268,7 @@ class ExternalAccountsViewModel @Inject constructor(
                         integrity_hash = encrypted.integrity_hash,
                         tag_token = labels.new_token(),
                         return_to = OAUTH_RETURN_TO,
+                        await_setup = true.takeIf { only_new },
                     ))
                 }
                 val link_state = oauth_state_of(response.authorize_url)
@@ -214,6 +282,7 @@ class ExternalAccountsViewModel @Inject constructor(
                         provider = provider,
                         account_token = token,
                         expires_at = System.currentTimeMillis() + OAUTH_LINK_TTL_MS,
+                        only_new = only_new,
                     ),
                 )
                 _state.value = _state.value.copy(authorize_url = response.authorize_url)
@@ -222,6 +291,7 @@ class ExternalAccountsViewModel @Inject constructor(
             } catch (limit: org.astermail.android.api.ApiError.PlanLimitExceeded) {
                 _state.value = _state.value.copy(connecting_provider = null)
             } catch (t: Throwable) {
+                ensureActive()
                 _state.value = _state.value.copy(connecting_provider = null, error = ExternalAccountsError.OAUTH_FAILED)
             } finally {
                 master.fill(0)
@@ -250,11 +320,18 @@ class ExternalAccountsViewModel @Inject constructor(
     }
 
     fun cancel_oauth() {
+        start_job?.cancel()
         oauth_wait_job?.cancel()
         pending_links.clear()
-        _state.value = _state.value.copy(connecting_provider = null, authorize_url = null)
+        _state.value = _state.value.copy(
+            connecting_provider = null,
+            authorize_url = null,
+            error = null,
+            error_detail = null,
+        )
     }
 
+    private var start_job: Job? = null
     private var oauth_wait_job: Job? = null
 
     fun finish_oauth(callback: oauth_return) {
@@ -297,13 +374,17 @@ class ExternalAccountsViewModel @Inject constructor(
         _state.value = _state.value.copy(oauth_connected = _state.value.oauth_connected + 1)
         if (accounts == null) {
             load()
-            return null
+            return ExternalAccountsError.UPDATE_FAILED.takeIf { link.only_new }
         }
         _state.value = _state.value.copy(accounts = accounts)
         val linked = linked_account(accounts, link) ?: return null
         val address = linked.oauth_email?.trim().orEmpty()
         if (linked.account_token == link.account_token && address.isNotEmpty()) {
             runCatching { withContext(Dispatchers.IO) { labels.ensure(linked, address) } }
+        }
+        if (link.only_new && linked.account_token == link.account_token) {
+            val released = runCatching { release_new_only_account(linked.account_token) }
+            if (released.isFailure) return ExternalAccountsError.UPDATE_FAILED
         }
         load()
         load_missing_labels()
@@ -376,6 +457,8 @@ class ExternalAccountsViewModel @Inject constructor(
         smtp_port: Int,
         smtp_username: String,
         smtp_password: String,
+        only_new: Boolean = false,
+        check_first: Boolean = false,
     ) {
         viewModelScope.launch {
             _state.value = _state.value.copy(manual_submitting = true, error = null, manual_success = false)
@@ -392,6 +475,18 @@ class ExternalAccountsViewModel @Inject constructor(
                 if (already_added) {
                     _state.value = _state.value.copy(manual_submitting = false, error = ExternalAccountsError.MANUAL_DUPLICATE)
                     return@launch
+                }
+                if (check_first) {
+                    val checked = withContext(Dispatchers.IO) {
+                        api.test_connection(TestConnectionRequest(host, port, username, password, use_tls = use_tls))
+                    }
+                    if (!checked.success) {
+                        _state.value = _state.value.copy(
+                            manual_submitting = false,
+                            error = ExternalAccountsError.MANUAL_SIGN_IN_FAILED,
+                        )
+                        return@launch
+                    }
                 }
                 val token = generate_account_token(email, master)
                 val data = ExternalAccountData(
@@ -421,6 +516,7 @@ class ExternalAccountsViewModel @Inject constructor(
                             smtp_password = smtp_password,
                         ),
                         tag_token = label.tag_token,
+                        sync_since_date = if (only_new) java.time.Instant.now().toString() else null,
                     ))
                 }
                 define_quietly(label, email)
@@ -430,7 +526,7 @@ class ExternalAccountsViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (limit: org.astermail.android.api.ApiError.PlanLimitExceeded) {
-                _state.value = _state.value.copy(manual_submitting = false)
+                _state.value = _state.value.copy(manual_submitting = false, error = ExternalAccountsError.MANUAL_LIMIT)
             } catch (t: Throwable) {
                 val failure = manual_save_failure(t)
                 _state.value = _state.value.copy(
@@ -503,16 +599,20 @@ class ExternalAccountsViewModel @Inject constructor(
     private fun watch_sync(account_token: String, previous: ExternalAccount?) {
         sync_watchers.remove(account_token)?.cancel()
         sync_watchers[account_token] = viewModelScope.launch {
-            val deadline = System.currentTimeMillis() + sync_watch_timeout_ms
+            var waited_ms = 0L
+            var in_progress = previous != null && is_sync_in_progress(previous)
             var settled = false
-            while (!settled && System.currentTimeMillis() < deadline) {
-                delay(sync_poll_interval_ms)
+            while (!settled && (in_progress || waited_ms < sync_watch_timeout_ms)) {
+                val wait_ms = if (waited_ms < sync_watch_timeout_ms) sync_poll_interval_ms else long_sync_poll_interval_ms
+                delay(wait_ms)
+                waited_ms += wait_ms
                 val listed = runCatching {
                     withContext(Dispatchers.IO) { api.list_accounts() }
                 }.getOrNull() ?: continue
                 _state.value = _state.value.copy(accounts = listed.accounts)
                 track_health(listed.accounts, ExternalAccountHealthStore.generation())
                 val current = listed.accounts.firstOrNull { it.account_token == account_token }
+                in_progress = current != null && is_sync_in_progress(current)
                 settled = current == null || sync_has_settled(previous, current)
             }
             sync_watchers.remove(account_token)
@@ -523,11 +623,11 @@ class ExternalAccountsViewModel @Inject constructor(
         }
     }
 
+    private fun is_sync_in_progress(account: ExternalAccount): Boolean =
+        external_account_state(account) == ExternalAccountHealthState.SYNCING
+
     private fun sync_has_settled(previous: ExternalAccount?, current: ExternalAccount): Boolean {
-        val in_progress = current.last_sync_status.equals("syncing", ignoreCase = true) ||
-            current.last_sync_status.equals("pending", ignoreCase = true) ||
-            current.last_sync_status.equals("running", ignoreCase = true)
-        if (in_progress) return false
+        if (is_sync_in_progress(current)) return false
         return current.needs_reauth ||
             current.last_sync_status.equals("error", ignoreCase = true) ||
             current.last_sync_at != previous?.last_sync_at ||
@@ -571,12 +671,16 @@ class ExternalAccountsViewModel @Inject constructor(
         }
     }
 
-    fun load_connection_settings(account_token: String) {
+    fun load_connection_settings(account_token: String, on_failure: (() -> Unit)? = null) {
         if (_state.value.connection_settings.containsKey(account_token)) return
         viewModelScope.launch {
             val settings = runCatching {
                 withContext(Dispatchers.IO) { api.get_connection_settings(account_token) }
-            }.getOrNull() ?: return@launch
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+            if (settings == null) {
+                on_failure?.invoke()
+                return@launch
+            }
             _state.value = _state.value.copy(
                 connection_settings = _state.value.connection_settings + (account_token to settings),
             )
@@ -746,6 +850,12 @@ fun oauth_failure_for(reason: String?): ExternalAccountsError = when (reason) {
     "external_account_limit" -> ExternalAccountsError.OAUTH_LIMIT
     "wrong_account" -> ExternalAccountsError.OAUTH_WRONG_ACCOUNT
     else -> ExternalAccountsError.OAUTH_NOT_CONNECTED
+}
+
+fun gmail_reconnect_token(token: String?, typed_email: String, state: ExternalAccountsUiState): String? {
+    val account = state.accounts.firstOrNull { it.account_token == token } ?: return null
+    val email = account.oauth_email ?: state.decrypted[account.account_token]?.email ?: return null
+    return account.account_token.takeIf { email.trim().equals(typed_email.trim(), ignoreCase = true) }
 }
 
 fun external_sender_map(state: ExternalAccountsUiState): Map<String, String> {

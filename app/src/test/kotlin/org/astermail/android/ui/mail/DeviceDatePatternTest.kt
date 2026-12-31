@@ -57,6 +57,14 @@ class DeviceDatePatternTest {
     }
 
     @Test
+    fun `the marked date format follows the device order`() {
+        assertEquals(DATE_FORMAT_DAY_FIRST, device_date_format(Locale.GERMANY))
+        assertEquals(DATE_FORMAT_DAY_FIRST, device_date_format(Locale.forLanguageTag("es-ES")))
+        assertEquals(DATE_FORMAT_MONTH_FIRST, device_date_format(Locale.US))
+        assertEquals(DATE_FORMAT_YEAR_FIRST, device_date_format(Locale.JAPAN))
+    }
+
+    @Test
     fun `account preference wins over the device locale`() {
         assertEquals("MMM d", display_date_pattern(Locale.UK, "MMMd", DATE_FORMAT_MONTH_FIRST))
         assertEquals("d MMM", display_date_pattern(Locale.US, "MMMd", DATE_FORMAT_DAY_FIRST))

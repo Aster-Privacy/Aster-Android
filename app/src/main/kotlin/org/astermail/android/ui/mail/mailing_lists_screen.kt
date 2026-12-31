@@ -21,6 +21,8 @@
 
 package org.astermail.android.ui.mail
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Drafts
 import androidx.compose.ui.text.style.TextAlign
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
@@ -75,6 +77,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -107,6 +110,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -141,10 +146,56 @@ import org.astermail.android.design.components.DialogConfirmStyle
 import org.astermail.android.security.safe_sender_name
 import org.astermail.android.settings.shared_settings_view_model
 import org.astermail.android.subscriptions.MailingListsViewModel
+import org.astermail.android.subscriptions.ManualUnsubscribePrompt
 import org.astermail.android.subscriptions.build_blocked_sender_index
 import org.astermail.android.subscriptions.without_blocked_senders
 import org.astermail.android.ui.common.chrome_surface
 import org.astermail.android.ui.common.page_surface
+
+internal val manual_unsubscribe_prompt_saver = listSaver<ManualUnsubscribePrompt?, String?>(
+    save = { prompt ->
+        if (prompt == null) {
+            emptyList()
+        } else {
+            listOf(
+                prompt.subscription_id,
+                prompt.sender_email,
+                prompt.sender_name,
+                prompt.url,
+                prompt.list_unsubscribe_header,
+            )
+        }
+    },
+    restore = { saved ->
+        ManualUnsubscribePrompt(
+            subscription_id = saved[0].orEmpty(),
+            sender_email = saved[1].orEmpty(),
+            sender_name = saved[2].orEmpty(),
+            url = saved[3].orEmpty(),
+            list_unsubscribe_header = saved[4],
+        )
+    },
+)
+
+@Composable
+internal fun manual_unsubscribe_check(
+    prompt: ManualUnsubscribePrompt?,
+    on_done: (ManualUnsubscribePrompt) -> Unit,
+    on_not_yet: () -> Unit,
+) {
+    var is_back by remember(prompt) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (prompt != null) is_back = true
+    }
+    if (prompt == null || !is_back) return
+    AsterAlertDialog(
+        on_dismiss = on_not_yet,
+        title = stringResource(R.string.unsubscribe_finished_title),
+        confirm_label = stringResource(R.string.unsubscribe_finished_confirm),
+        cancel_label = stringResource(R.string.unsubscribe_finished_not_yet),
+        on_confirm = { on_done(prompt) },
+    )
+}
 
 @Composable
 fun MailingListsScreen(
@@ -185,6 +236,18 @@ fun MailingListsScreen(
         }
     }
 
+    var awaiting_manual by rememberSaveable(stateSaver = manual_unsubscribe_prompt_saver) {
+        mutableStateOf<ManualUnsubscribePrompt?>(null)
+    }
+    manual_unsubscribe_check(
+        prompt = awaiting_manual,
+        on_done = { prompt ->
+            awaiting_manual = null
+            vm.confirm_manual_unsubscribe(prompt)
+        },
+        on_not_yet = { awaiting_manual = null },
+    )
+
     LaunchedEffect(state.manual_prompt) {
         val prompt = state.manual_prompt ?: return@LaunchedEffect
         vm.dismiss_manual_prompt()
@@ -192,7 +255,7 @@ fun MailingListsScreen(
             open_mail_link(prompt.url) { result ->
                 when (result) {
                     MailLinkResult.opened -> {
-                        vm.confirm_manual_unsubscribe(prompt)
+                        awaiting_manual = prompt
                         opened_toast?.let { org.astermail.android.ui.common.app_toast.show(it) }
                     }
                     MailLinkResult.failed -> org.astermail.android.ui.common.app_toast.show(
@@ -1138,7 +1201,7 @@ private fun subscription_empty_state(title: String, hint: String?, modifier: Mod
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
-                imageVector = TablerIcons.MailOpened,
+                imageVector = Icons.Filled.Drafts,
                 contentDescription = null,
                 tint = colors.text_tertiary,
                 modifier = Modifier.size(40.dp),
@@ -1330,7 +1393,7 @@ private fun subscription_row(
                 text = buildString {
                     append(pluralStringResource(R.plurals.rules_emails_count, item.email_count, item.email_count))
                     if (item.category.isNotBlank() && item.category != "unknown") {
-                        append(" · ")
+                        append(", ")
                         append(item.category.replaceFirstChar { it.uppercase() })
                     }
                 },

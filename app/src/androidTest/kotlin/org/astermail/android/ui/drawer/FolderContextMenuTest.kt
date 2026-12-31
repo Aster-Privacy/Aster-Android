@@ -235,7 +235,7 @@ class FolderContextMenuTest {
         var removed_with: Pair<String, String>? = null
         render(
             listOf(locked),
-            folder_menu_actions(on_remove_lock = { item, password -> removed_with = item.label_id to password }),
+            folder_menu_actions(on_remove_lock = { item, password, _ -> removed_with = item.label_id to password }),
         )
         open_menu("Private")
 

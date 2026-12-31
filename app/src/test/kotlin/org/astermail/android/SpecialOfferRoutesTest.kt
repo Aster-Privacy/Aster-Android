@@ -34,6 +34,7 @@ class SpecialOfferRoutesTest {
             "sign_in",
             "sign_in?email={email}",
             "forgot_password",
+            "forgot_password?email={email}",
             "guard_approve/{id}",
             "welcome",
             "onboarding",

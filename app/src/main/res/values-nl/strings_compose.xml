@@ -23,4 +23,5 @@
     <string name="schedule_pick_date_time">Datum &amp; tijd kiezen</string>
     <string name="too_many_recipients_in_field">Elk veld Aan, Cc en Bcc bevat maximaal %1$d adressen. Verplaats een deel naar een tweede bericht om dit bericht te versturen.</string>
     <string name="too_many_recipients_in_message">Eén bericht kan maximaal %1$d adressen bereiken in Aan, Cc en Bcc samen. Splits de lijst op in kleinere berichten om het te versturen.</string>
+    <string name="compose_forward_files_failed">De originele bestanden konden niet worden geladen. Verstuur opnieuw om zonder bestanden te versturen.</string>
 </resources>

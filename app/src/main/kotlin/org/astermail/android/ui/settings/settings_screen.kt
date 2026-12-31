@@ -89,7 +89,7 @@ import org.astermail.android.ui.settings.detail.settings_row_gap
 import org.astermail.android.ui.common.page_surface
 import org.astermail.android.ui.icons.alias_at_icon
 
-private const val support_address = "hello@astermail.org"
+private const val support_address = "hello@aster.me"
 
 data class settings_row_item(
     val id: String,
@@ -408,12 +408,12 @@ private fun profile_header(
 private fun section_header(title: String) {
     val colors = AsterMaterial.colors
     Text(
-        text = title.uppercase(),
+        text = title,
         style = MaterialTheme.typography.labelSmall,
         color = colors.text_tertiary,
-        fontSize = 11.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
+        letterSpacing = 0.sp,
         modifier = Modifier.padding(
             start = AsterSpacing.xl,
             end = AsterSpacing.xl,

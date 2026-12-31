@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sessions_other_devices_section">दूसरे डिवाइस</string>
-    <string name="session_meta_line">%1$s · %2$s</string>
+    <string name="session_meta_line">%1$s, %2$s</string>
     <string name="session_client_browser">वेब ब्राउज़र</string>
     <string name="session_client_phone">फ़ोन</string>
     <string name="session_client_tablet">टैबलेट</string>
@@ -14,6 +14,6 @@
     <string name="link_device_hero_title">डिवाइस का कोड डालें</string>
     <string name="link_device_confirm_title">इस डिवाइस की पुष्टि करें</string>
     <string name="link_device_pending_badge">बाकी</string>
-    <string name="link_device_step_progress">चरण %2$d में से %1$d · %3$s</string>
+    <string name="link_device_step_progress">चरण %2$d में से %1$d: %3$s</string>
     <string name="link_device_error_title">डिवाइस को जोड़ा नहीं जा सका</string>
 </resources>

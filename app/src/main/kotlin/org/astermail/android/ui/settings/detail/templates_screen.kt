@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,16 +80,23 @@ import org.astermail.android.ui.settings.join_launched
 fun TemplatesScreen(
     on_back: () -> Unit,
     on_open: (id: String) -> Unit = {},
+    vm: TemplatesViewModel = hiltViewModel(),
 ) {
     val colors = AsterMaterial.colors
-    val vm: TemplatesViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { vm.load() }
 
     var pending_delete by remember { mutableStateOf<DecryptedTemplate?>(null) }
+    var show_discard by rememberSaveable { mutableStateOf(false) }
+    val request_close: () -> Unit = {
+        if (state.is_draft_changed) show_discard = true else vm.cancel_edit()
+    }
 
     val live_draft = state.draft
+    LaunchedEffect(live_draft == null) {
+        if (live_draft == null) show_discard = false
+    }
     val reduce_motion = aster_reduce_motion()
     val slide_px = aster_shared_axis_slide_px()
     AnimatedContent(
@@ -100,7 +108,7 @@ fun TemplatesScreen(
         val held_draft = remember { arrayOfNulls<DecryptedTemplate>(1) }
         if (live_draft != null) held_draft[0] = live_draft
         val draft = held_draft[0] ?: return@AnimatedContent
-        if (live_draft != null) BackHandler { vm.cancel_edit() }
+        if (live_draft != null) BackHandler { request_close() }
         template_editor(
             title = if (draft.id.isBlank()) stringResource(R.string.new_template) else stringResource(R.string.edit_template),
             name = draft.name,
@@ -108,7 +116,7 @@ fun TemplatesScreen(
             content = draft.content,
             is_saving = state.is_saving,
             error = state.error,
-            on_back = { vm.cancel_edit() },
+            on_back = request_close,
             on_name_change = { vm.update_draft(name = it) },
             on_category_change = { vm.update_draft(category = it) },
             on_content_change = { vm.update_draft(content = it) },
@@ -193,6 +201,16 @@ fun TemplatesScreen(
         v_gap(AsterSpacing.xxl)
     }
     }
+    }
+
+    if (show_discard && live_draft != null) {
+        discard_changes_dialog(
+            on_keep = { show_discard = false },
+            on_discard = {
+                show_discard = false
+                vm.cancel_edit()
+            },
+        )
     }
 
     val doomed = pending_delete

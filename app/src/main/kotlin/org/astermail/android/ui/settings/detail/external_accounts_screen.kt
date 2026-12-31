@@ -109,6 +109,7 @@ import org.astermail.android.imports.ExternalAccountHealthState
 import org.astermail.android.imports.ExternalAccountsError
 import org.astermail.android.imports.external_account_state
 import org.astermail.android.imports.ExternalAccountsViewModel
+import org.astermail.android.imports.gmail_reconnect_token
 import org.astermail.android.imports.is_expected_authorize_url
 import org.astermail.android.imports.oauth_return_store
 import org.astermail.android.ui.common.app_toast
@@ -142,7 +143,7 @@ fun ExternalAccountsScreen(
     val oauth_callback by oauth_return_store.pending.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
-        vm.load()
+        vm.load(watch_running = true)
         vm.load_missing_labels()
         vm.drop_finished_oauth()
     }
@@ -194,6 +195,8 @@ fun ExternalAccountsScreen(
     var smtp_same_as_incoming by rememberSaveable { mutableStateOf(true) }
     var server_settings_open by rememberSaveable { mutableStateOf(false) }
     var gmail_wizard_open by rememberSaveable { mutableStateOf(start_gmail_wizard) }
+    var gmail_wizard_token by rememberSaveable { mutableStateOf<String?>(null) }
+    var gmail_wizard_submitted by remember { mutableStateOf(false) }
     var expanded_error_token by remember { mutableStateOf<String?>(null) }
     var editing_token by remember { mutableStateOf<String?>(null) }
     var edit_host by remember { mutableStateOf("") }
@@ -204,14 +207,30 @@ fun ExternalAccountsScreen(
     var edit_smtp_port by remember { mutableStateOf("587") }
     var edit_smtp_user by remember { mutableStateOf("") }
     var edit_pass_visible by remember { mutableStateOf(false) }
+    val settings_load_failed_message = stringResource(R.string.failed_to_load)
+    val account_added_message = stringResource(R.string.ext_manual_saved)
     val account_updated_message = stringResource(R.string.ext_account_updated)
     val account_update_failed_message = stringResource(R.string.ext_error_update_failed)
 
     LaunchedEffect(state.manual_success) {
-        if (state.manual_success && gmail_wizard_open) {
+        if (state.manual_success) {
             gmail_wizard_open = false
+            manual_open = false
             imap_email = ""
+            imap_host = ""
+            imap_port = "993"
+            imap_user = ""
             imap_pass = ""
+            smtp_host = ""
+            smtp_port = "587"
+            smtp_user = ""
+            smtp_pass = ""
+            imap_pass_visible = false
+            smtp_pass_visible = false
+            smtp_same_as_incoming = true
+            server_settings_open = false
+            app_toast.show(account_added_message)
+            vm.clear_manual_success()
         }
     }
 
@@ -300,7 +319,11 @@ fun ExternalAccountsScreen(
                         label = stringResource(R.string.ext_gmail_wizard_title),
                         enabled = true,
                         is_loading = false,
-                        on_click = { gmail_wizard_open = true },
+                        on_click = {
+                            gmail_wizard_token = null
+                            gmail_wizard_submitted = false
+                            gmail_wizard_open = true
+                        },
                     )
                     Spacer(Modifier.size(AsterSpacing.md))
                     AsterButton(
@@ -522,6 +545,7 @@ fun ExternalAccountsScreen(
                                 } else {
                                     normalize_app_password(outgoing_host, smtp_pass)
                                 },
+                                check_first = true,
                             )
                         },
                         enabled = imap_email.contains("@") &&
@@ -532,14 +556,6 @@ fun ExternalAccountsScreen(
                             !state.manual_submitting,
                         is_loading = state.manual_submitting,
                     )
-                    if (state.manual_success) {
-                        v_gap(AsterSpacing.sm)
-                        Text(
-                            text = stringResource(R.string.ext_manual_saved),
-                            color = colors.success,
-                            fontSize = 13.sp,
-                        )
-                    }
                 }
             }
         }
@@ -557,7 +573,7 @@ fun ExternalAccountsScreen(
                     Spacer(Modifier.size(AsterSpacing.md))
                     AsterButton(
                         label = stringResource(R.string.retry),
-                        onClick = { vm.load() },
+                        onClick = { vm.load(watch_running = true) },
                     )
                 } else if (state.accounts.isEmpty() && (state.loading || !state.accounts_loaded)) {
                     settings_load_spinner(size = 20.dp)
@@ -585,7 +601,8 @@ fun ExternalAccountsScreen(
                             "oauth_imap", "imap" -> stringResource(R.string.ext_label_imap_account)
                             else -> acct.protocol.ifBlank { stringResource(R.string.ext_label_linked_account) }
                         }
-                        val is_syncing = acct.account_token in state.syncing_tokens
+                        val is_syncing = acct.account_token in state.syncing_tokens ||
+                            external_account_state(acct) == ExternalAccountHealthState.SYNCING
                         val is_toggling = acct.account_token in state.toggling_tokens
                         val has_error = acct.last_sync_status.equals("error", ignoreCase = true)
 
@@ -656,7 +673,13 @@ fun ExternalAccountsScreen(
                             v_gap(AsterSpacing.xs)
                             val sync_summary = when {
                                 is_syncing -> stringResource(R.string.syncing)
-                                acct.needs_reauth -> stringResource(R.string.ext_password_reauth)
+                                acct.needs_reauth -> stringResource(
+                                    if (signs_in_with_provider(acct.oauth_provider)) {
+                                        R.string.ext_health_reauth
+                                    } else {
+                                        R.string.ext_password_reauth
+                                    },
+                                )
                                 has_error -> stringResource(R.string.ext_sync_error_short)
                                 acct.last_sync_at.isNullOrBlank() -> stringResource(R.string.ext_never_synced)
                                 else -> {
@@ -821,7 +844,8 @@ fun ExternalAccountsScreen(
                                         tint = colors.text_secondary,
                                     )
                                 }
-                                AsterIconButton(
+                                val sign_in_provider = acct.oauth_provider?.takeIf { signs_in_with_provider(it) }?.lowercase()
+                                if (sign_in_provider == null) AsterIconButton(
                                     icon = TablerIcons.Pencil,
                                     content_description = stringResource(R.string.ext_edit_account),
                                     onClick = {
@@ -829,6 +853,8 @@ fun ExternalAccountsScreen(
                                             editing_token = null
                                             imap_email = account_email.orEmpty()
                                             imap_pass = ""
+                                            gmail_wizard_token = acct.account_token.takeIf { acct.oauth_provider == null }
+                                            gmail_wizard_submitted = false
                                             gmail_wizard_open = true
                                         } else if (editing_token == acct.account_token) {
                                             editing_token = null
@@ -836,9 +862,24 @@ fun ExternalAccountsScreen(
                                             editing_token = acct.account_token
                                             edit_pass = ""
                                             edit_pass_visible = false
-                                            vm.load_connection_settings(acct.account_token)
+                                            vm.load_connection_settings(acct.account_token) {
+                                                if (editing_token == acct.account_token) editing_token = null
+                                                app_toast.show(settings_load_failed_message)
+                                            }
                                         }
                                     },
+                                    tint = colors.text_secondary,
+                                ) else if (acct.needs_reauth) AsterIconButton(
+                                    icon = TablerIcons.Pencil,
+                                    content_description = stringResource(
+                                        if (sign_in_provider == "yahoo") {
+                                            R.string.ext_oauth_connect_yahoo
+                                        } else {
+                                            R.string.ext_oauth_connect_microsoft
+                                        },
+                                    ),
+                                    onClick = { vm.start_oauth(sign_in_provider) },
+                                    enabled = state.connecting_provider == null,
                                     tint = colors.text_secondary,
                                 )
                                 AsterIconButton(
@@ -1029,27 +1070,7 @@ fun ExternalAccountsScreen(
 
         state.error?.takeIf { it != ExternalAccountsError.LOAD_FAILED || state.accounts.isNotEmpty() }?.let { err ->
             v_gap(AsterSpacing.md)
-            val msg = when (err) {
-                ExternalAccountsError.LOAD_FAILED -> stringResource(R.string.ext_error_load_failed)
-                ExternalAccountsError.OAUTH_FAILED -> stringResource(R.string.ext_error_oauth_failed)
-                ExternalAccountsError.OAUTH_NOT_CONNECTED -> stringResource(R.string.ext_error_oauth_not_connected)
-                ExternalAccountsError.OAUTH_DENIED -> stringResource(R.string.ext_error_oauth_denied)
-                ExternalAccountsError.OAUTH_EXPIRED -> stringResource(R.string.ext_error_oauth_expired)
-                ExternalAccountsError.OAUTH_LIMIT -> stringResource(R.string.ext_error_oauth_limit)
-                ExternalAccountsError.OAUTH_WRONG_ACCOUNT -> stringResource(R.string.ext_error_oauth_wrong_account)
-                ExternalAccountsError.MANUAL_FAILED -> stringResource(R.string.ext_error_manual_failed)
-                ExternalAccountsError.MANUAL_DUPLICATE -> stringResource(R.string.ext_error_manual_duplicate)
-                ExternalAccountsError.MANUAL_NETWORK -> stringResource(R.string.ext_error_manual_network)
-                ExternalAccountsError.MANUAL_RATE_LIMITED -> stringResource(R.string.ext_error_manual_rate_limited)
-                ExternalAccountsError.MANUAL_REJECTED -> stringResource(R.string.ext_error_manual_rejected, state.error_detail.orEmpty())
-                ExternalAccountsError.MANUAL_SERVER -> stringResource(R.string.ext_error_manual_server, state.error_detail.orEmpty())
-                ExternalAccountsError.NO_SESSION_KEY -> stringResource(R.string.ext_error_no_session)
-                ExternalAccountsError.DELETE_FAILED -> stringResource(R.string.ext_error_delete_failed)
-                ExternalAccountsError.SYNC_FAILED -> stringResource(R.string.ext_error_sync_failed)
-                ExternalAccountsError.TOGGLE_FAILED -> stringResource(R.string.ext_error_toggle_failed)
-                ExternalAccountsError.UPDATE_FAILED -> stringResource(R.string.ext_error_update_failed)
-            }
-            error_banner(msg)
+            error_banner(external_accounts_error_text(err, state.error_detail))
         }
 
         v_gap(AsterSpacing.xxl)
@@ -1061,15 +1082,45 @@ fun ExternalAccountsScreen(
             password = imap_pass,
             on_email_change = { imap_email = it },
             on_password_change = { imap_pass = it },
-            on_dismiss = { gmail_wizard_open = false },
+            on_dismiss = {
+                gmail_wizard_open = false
+                gmail_wizard_token = null
+            },
             on_connect = {
                 val email = imap_email.trim()
                 val preset = external_provider_preset(email)
                 val incoming_host = preset?.host ?: "imap.gmail.com"
                 val outgoing_host = preset?.smtp_host ?: "smtp.gmail.com"
                 val incoming_password = normalize_app_password(incoming_host, imap_pass)
+                val reconnect_token = gmail_reconnect_token(gmail_wizard_token, email, state)
 
-                vm.submit_manual_imap(
+                gmail_wizard_submitted = true
+                if (reconnect_token != null) {
+                    vm.submit_update(
+                        account_token = reconnect_token,
+                        email = email,
+                        host = incoming_host,
+                        port = preset?.port ?: 993,
+                        username = email,
+                        password = incoming_password,
+                        use_tls = preset?.use_tls ?: true,
+                        smtp_host = outgoing_host,
+                        smtp_port = preset?.smtp_port ?: 587,
+                        smtp_username = email,
+                        smtp_password = incoming_password,
+                    ) { ok ->
+                        if (ok) {
+                            if (gmail_wizard_token == reconnect_token) {
+                                gmail_wizard_open = false
+                                gmail_wizard_token = null
+                                imap_email = ""
+                                imap_pass = ""
+                            }
+                            app_toast.show(account_updated_message)
+                            vm.trigger_sync(reconnect_token)
+                        }
+                    }
+                } else vm.submit_manual_imap(
                     email = email,
                     host = incoming_host,
                     port = preset?.port ?: 993,
@@ -1080,9 +1131,12 @@ fun ExternalAccountsScreen(
                     smtp_port = preset?.smtp_port ?: 587,
                     smtp_username = email,
                     smtp_password = incoming_password,
+                    check_first = true,
                 )
             },
-            is_submitting = state.manual_submitting,
+            is_submitting = state.manual_submitting ||
+                (gmail_wizard_token != null && state.updating_token == gmail_wizard_token),
+            error = state.error?.takeIf { gmail_wizard_submitted }?.let { external_accounts_error_text(it, state.error_detail) },
         )
     }
 
@@ -1142,6 +1196,30 @@ fun ExternalAccountsScreen(
             },
         )
     }
+}
+
+@Composable
+private fun external_accounts_error_text(error: ExternalAccountsError, detail: String?): String = when (error) {
+    ExternalAccountsError.LOAD_FAILED -> stringResource(R.string.ext_error_load_failed)
+    ExternalAccountsError.OAUTH_FAILED -> stringResource(R.string.ext_error_oauth_failed)
+    ExternalAccountsError.OAUTH_NOT_CONNECTED -> stringResource(R.string.ext_error_oauth_not_connected)
+    ExternalAccountsError.OAUTH_DENIED -> stringResource(R.string.ext_error_oauth_denied)
+    ExternalAccountsError.OAUTH_EXPIRED -> stringResource(R.string.ext_error_oauth_expired)
+    ExternalAccountsError.OAUTH_LIMIT -> stringResource(R.string.ext_error_oauth_limit)
+    ExternalAccountsError.OAUTH_WRONG_ACCOUNT -> stringResource(R.string.ext_error_oauth_wrong_account)
+    ExternalAccountsError.MANUAL_FAILED -> stringResource(R.string.ext_error_manual_failed)
+    ExternalAccountsError.MANUAL_LIMIT -> stringResource(R.string.error_plan_limit_reached)
+    ExternalAccountsError.MANUAL_DUPLICATE -> stringResource(R.string.ext_error_manual_duplicate)
+    ExternalAccountsError.MANUAL_NETWORK -> stringResource(R.string.ext_error_manual_network)
+    ExternalAccountsError.MANUAL_RATE_LIMITED -> stringResource(R.string.ext_error_manual_rate_limited)
+    ExternalAccountsError.MANUAL_REJECTED -> stringResource(R.string.ext_error_manual_rejected, detail.orEmpty())
+    ExternalAccountsError.MANUAL_SERVER -> stringResource(R.string.ext_error_manual_server, detail.orEmpty())
+    ExternalAccountsError.MANUAL_SIGN_IN_FAILED -> stringResource(R.string.setup_bring_failed)
+    ExternalAccountsError.NO_SESSION_KEY -> stringResource(R.string.ext_error_no_session)
+    ExternalAccountsError.DELETE_FAILED -> stringResource(R.string.ext_error_delete_failed)
+    ExternalAccountsError.SYNC_FAILED -> stringResource(R.string.ext_error_sync_failed)
+    ExternalAccountsError.TOGGLE_FAILED -> stringResource(R.string.ext_error_toggle_failed)
+    ExternalAccountsError.UPDATE_FAILED -> stringResource(R.string.ext_error_update_failed)
 }
 
 private enum class HealthBucket { REAUTH, FAILING, NEVER_SYNCED, PAUSED, HEALTHY }
@@ -1359,6 +1437,9 @@ private fun oauth_provider_row(
         }
     }
 }
+
+internal fun signs_in_with_provider(oauth_provider: String?): Boolean =
+    oauth_provider.equals("microsoft", ignoreCase = true) || oauth_provider.equals("yahoo", ignoreCase = true)
 
 internal fun opens_gmail_wizard(oauth_provider: String?, needs_reauth: Boolean, email: String?): Boolean {
     if (oauth_provider.equals("google", ignoreCase = true)) return true

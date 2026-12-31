@@ -41,10 +41,12 @@ import org.astermail.android.api.contacts.SuccessResponse
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.ui.contacts.Contact
 import org.astermail.android.ui.contacts.GroupViewBody
+import org.astermail.android.ui.contacts.contacts_load_failed
 import org.astermail.android.ui.contacts.group_add_candidates
 import org.astermail.android.ui.contacts.group_avatar_colors
 import org.astermail.android.ui.contacts.group_view_body
 import org.astermail.android.ui.contacts.group_view_is_gone
+import org.astermail.android.ui.contacts.shows_contacts_load_failure
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -273,6 +275,25 @@ class ContactGroupMembersTest {
         val state = vm.state.value
         assertFalse(group_view_is_gone(state, "g_alpha"))
         assertEquals(GroupViewBody.failed, group_view_body(state, "g_alpha"))
+    }
+
+    @Test
+    fun `contacts that are shown are never replaced by the failed page`() {
+        val failed = ContactsUiState(contacts_settled = true)
+        assertTrue(contacts_load_failed(failed))
+        assertFalse(contacts_load_failed(failed.copy(is_loading = true)))
+        assertFalse(contacts_load_failed(failed.copy(contacts_settled = false)))
+        assertFalse(contacts_load_failed(failed.copy(contacts_loaded = true)))
+        assertFalse(contacts_load_failed(failed.copy(contacts = active_contacts)))
+    }
+
+    @Test
+    fun `the failed page covers contacts and an empty trash but not groups`() {
+        val failed = ContactsUiState(contacts_settled = true)
+        assertTrue(shows_contacts_load_failure(failed))
+        assertTrue(shows_contacts_load_failure(failed.copy(tab = ContactsTab.TRASH)))
+        assertFalse(shows_contacts_load_failure(failed.copy(tab = ContactsTab.TRASH, trashed_contacts = active_contacts)))
+        assertFalse(shows_contacts_load_failure(failed.copy(tab = ContactsTab.GROUPS)))
     }
 
     @Test

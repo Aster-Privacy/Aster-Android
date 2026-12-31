@@ -100,7 +100,7 @@ class TrackerBannerTest {
             }
         }
         compose_rule.waitForIdle()
-        compose_rule.onNodeWithText("4 images", useUnmergedTree = true).assertIsDisplayed()
+        compose_rule.onNodeWithText("4 images blocked", useUnmergedTree = true).assertIsDisplayed()
         compose_rule.onNodeWithText("1 tracking pixel", useUnmergedTree = true).assertIsDisplayed()
         save("tracking_banner", runCatching { compose_rule.onRoot().captureToImage().asAndroidBitmap() }.getOrNull())
 
@@ -143,7 +143,7 @@ class TrackerBannerTest {
         compose_rule.onNodeWithText("View encryption details", useUnmergedTree = true).performClick()
         compose_rule.waitForIdle()
 
-        compose_rule.onNodeWithText("5 trackers blocked\n3 tracking pixels · 2 tracking links", useUnmergedTree = true)
+        compose_rule.onNodeWithText("5 trackers blocked\n3 tracking pixels, 2 tracking links", useUnmergedTree = true)
             .assertIsDisplayed()
         Thread.sleep(500)
         device_screenshot("tracking_details_sheet")

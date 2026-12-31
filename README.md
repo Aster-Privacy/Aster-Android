@@ -43,6 +43,10 @@ Join our [Discord](https://discord.gg/R4XqRUfgWZ) to share feedback, ask questio
 
 If you have any questions or security disclosures, email us at [hello@astermail.org](mailto:hello@astermail.org) or [security@astermail.org](mailto:security@astermail.org). **Do not open a public issue for security vulnerabilities.** Read [SECURITY.md](SECURITY.md) for the full security vulnerability disclosure process.
 
+## License and trademarks
+
+The source code is licensed under the [AGPL v3](LICENSE). The Aster names and logos are trademarks of Aster Communications Inc., and the license doesn't include the right to use them. If you share a modified version, give it its own name, logo, and app icon. For details, see [TRADEMARKS.md](TRADEMARKS.md).
+
 ## Contributing
 
 We welcome contributions of all kinds. Read [CONTRIBUTING.md](https://github.com/Aster-Privacy/.github/blob/main/CONTRIBUTING.md) before opening a pull request.

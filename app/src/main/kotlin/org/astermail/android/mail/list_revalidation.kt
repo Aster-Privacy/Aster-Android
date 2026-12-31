@@ -40,6 +40,13 @@ internal fun list_timestamp_ms(value: String): Long = runCatching {
     runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrDefault(0L)
 }
 
+internal fun snooze_keeps_row(folder: String): Boolean = folder == "snoozed"
+
+internal fun is_still_snoozed(item: InboxItem?, now_ms: Long): Boolean {
+    val until = item?.raw_item?.snoozed_until ?: item?.raw_item?.metadata?.snoozed_until ?: return false
+    return list_timestamp_ms(until) > now_ms
+}
+
 internal fun revalidation_boundary_ms(items: List<InboxItem>, ascending: Boolean): Long? {
     val stamps = items
         .filter { it.raw_item.metadata?.is_pinned != true }

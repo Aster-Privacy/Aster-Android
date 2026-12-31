@@ -152,7 +152,7 @@
     <string name="settings_crash_reports_subtitle">Off unless you turn it on. Reports never include your account, messages, or contacts.</string>
     <string name="settings_crash_reports_info">When this setting is on, Aster Mail sends Aster an anonymous report if the app crashes, stops responding, or can\'t reach a feature. A report contains the type of error, the app version, and the place in the app\'s code where the error happened. It never contains your address, your messages, your contacts, or anything that identifies your account. When this setting is off, Aster Mail sends no reports.</string>
 
-    <string name="revoke_session_confirm_message">Sign this device out of your account?</string>
+    <string name="revoke_session_confirm_message">Sign out %1$s? It needs your password to get back in.</string>
     <string name="sign_out_all_other_confirm_message">Sign out every device except this one?</string>
     <string name="alias_forward_limit_reached">You have reached the maximum number of active aliases for your plan</string>
     <string name="launch_folder">Open on launch</string>

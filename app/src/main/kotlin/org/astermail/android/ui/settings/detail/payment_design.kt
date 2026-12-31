@@ -119,26 +119,21 @@ internal fun galaxy_surface(
 internal fun galaxy_badge(
     text: String,
     modifier: Modifier = Modifier,
-    font_size: androidx.compose.ui.unit.TextUnit = 10.sp,
+    font_size: androidx.compose.ui.unit.TextUnit = 11.sp,
 ) {
     val accent = AsterMaterial.colors.accent_blue
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    0.00f to blend(accent, Color.White, 0.16f),
-                    1.00f to blend(accent, Color.Black, 0.06f),
-                ),
-            )
+            .background(accent)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
-            text = text.uppercase(),
+            text = text,
             color = AsterMaterial.colors.on_accent,
             fontSize = font_size,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
         )
     }
 }

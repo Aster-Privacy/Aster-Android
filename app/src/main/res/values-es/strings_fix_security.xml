@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Ayer</string>
     <string name="security_activity_show_more">Mostrar más</string>
     <string name="security_activity_empty_filter">Ninguna actividad coincide con este filtro.</string>
+    <string name="backup_codes_leave_title">¿Guardaste tus códigos de respaldo?</string>
+    <string name="backup_codes_leave_message">No volverás a verlos.</string>
+    <string name="backup_codes_leave_confirm">Los guardé</string>
 </resources>

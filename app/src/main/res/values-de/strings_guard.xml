@@ -308,7 +308,7 @@
     <string name="guard_status_on_body">Neue Anmeldungen müssen auf einem Ihrer Geräte bestätigt werden.</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">Aktivieren</string>
-    <string name="guard_status_off_summary">Aus · Neue Anmeldungen auf Ihrem Telefon bestätigen</string>
+    <string name="guard_status_off_summary">Aus. Neue Anmeldungen auf Ihrem Telefon bestätigen</string>
     <string name="guard_setup_intro_title">Guard einrichten</string>
     <string name="guard_setup_failed_title">Aster Guard ist noch nicht aktiviert</string>
     <string name="guard_join_denied_title">Dieses Telefon wurde nicht hinzugefügt</string>

@@ -23,4 +23,5 @@
     <string name="schedule_pick_date_time">اختر التاريخ والوقت</string>
     <string name="too_many_recipients_in_field">يتسع كل حقل من حقول إلى ونسخة ونسخة مخفية لـ %1$d عنوانًا كحد أقصى. لإرسال هذه الرسالة، انقل بعض العناوين إلى رسالة ثانية.</string>
     <string name="too_many_recipients_in_message">يمكن للرسالة الواحدة أن تصل إلى %1$d عنوانًا كحد أقصى عبر إلى ونسخة ونسخة مخفية. لإرسالها، قسّم القائمة إلى رسائل أصغر.</string>
+    <string name="compose_forward_files_failed">تعذّر تحميل الملفات الأصلية. اضغط إرسال مرة أخرى للإرسال بدونها.</string>
 </resources>

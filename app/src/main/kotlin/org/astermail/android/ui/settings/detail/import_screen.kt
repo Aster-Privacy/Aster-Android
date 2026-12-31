@@ -34,8 +34,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.painterResource
@@ -71,7 +75,6 @@ import org.astermail.android.R
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import org.astermail.android.MAIL_WEB_URL
 import org.astermail.android.api.imports.ImportApi
 import org.astermail.android.api.imports.JobDetails
 import org.astermail.android.api.imports.JobSummary
@@ -362,6 +365,40 @@ internal suspend fun import_file_details(
     file_name to size
 }
 
+internal suspend fun start_uri_import(
+    vm: ImportViewModel,
+    resolver: android.content.ContentResolver,
+    uri: Uri,
+) {
+    val (final_name, final_size) = import_file_details(resolver, uri)
+    vm.start_import(final_name, final_size, { offset, len ->
+        val bytes = ByteArray(len)
+        val stream = resolver.openInputStream(uri)
+            ?: throw java.io.IOException("cannot open import stream")
+        var read = 0
+        stream.use { s ->
+            var remaining = offset
+            while (remaining > 0) {
+                val skipped = s.skip(remaining)
+                if (skipped > 0) {
+                    remaining -= skipped
+                } else if (s.read() >= 0) {
+                    remaining -= 1
+                } else {
+                    break
+                }
+            }
+            while (read < len) {
+                val n = s.read(bytes, read, len - read)
+                if (n <= 0) break
+                read += n
+            }
+        }
+        if (read < len) throw java.io.IOException("short read: expected $len, got $read")
+        bytes
+    }, { resolver.openInputStream(uri) })
+}
+
 @Composable
 fun ImportScreen(
     on_back: () -> Unit,
@@ -384,33 +421,7 @@ fun ImportScreen(
         if (uri == null) return@rememberLauncherForActivityResult
         val resolver = context.contentResolver
         scope.launch {
-            val (final_name, final_size) = import_file_details(resolver, uri)
-            vm.start_import(final_name, final_size, { offset, len ->
-                val bytes = ByteArray(len)
-                val stream = resolver.openInputStream(uri)
-                    ?: throw java.io.IOException("cannot open import stream")
-                var read = 0
-                stream.use { s ->
-                    var remaining = offset
-                    while (remaining > 0) {
-                        val skipped = s.skip(remaining)
-                        if (skipped > 0) {
-                            remaining -= skipped
-                        } else if (s.read() >= 0) {
-                            remaining -= 1
-                        } else {
-                            break
-                        }
-                    }
-                    while (read < len) {
-                        val n = s.read(bytes, read, len - read)
-                        if (n <= 0) break
-                        read += n
-                    }
-                }
-                if (read < len) throw java.io.IOException("short read: expected $len, got $read")
-                bytes
-            }, { resolver.openInputStream(uri) })
+            start_uri_import(vm, resolver, uri)
         }
     }
 
@@ -437,14 +448,6 @@ fun ImportScreen(
                     fontSize = 13.sp,
                 )
                 Spacer(Modifier.size(AsterSpacing.md))
-                val open_url: (String) -> Unit = { url ->
-                    val intent = android.content.Intent(
-                        android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse(url),
-                    )
-                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    org.astermail.android.ui.common.start_external_intent(context, intent)
-                }
                 provider_row(
                     icon_res = R.drawable.ic_brand_gmail,
                     label = stringResource(R.string.import_provider_gmail),
@@ -456,7 +459,7 @@ fun ImportScreen(
                     icon_res = R.drawable.ic_brand_outlook,
                     label = stringResource(R.string.import_provider_outlook),
                     trailing_label = null,
-                    on_click = { open_url("$MAIL_WEB_URL/settings?section=import&provider=microsoft") },
+                    on_click = { on_open("external_accounts") },
                 )
                 Spacer(Modifier.size(AsterSpacing.sm))
                 provider_row(
@@ -470,85 +473,68 @@ fun ImportScreen(
 
         v_gap(AsterSpacing.lg)
         section_label(stringResource(R.string.import_section_file))
-        AsterCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(AsterSpacing.lg)) {
-                Text(
-                    text = stringResource(R.string.mail_import),
-                    color = colors.text_primary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+        if (!upload.is_uploading) {
+            settings_group {
+                detail_row(
+                    title = stringResource(R.string.import_pick_file),
+                    subtitle = "MBOX, EML",
+                    icon = Icons.Filled.UploadFile,
+                    on_click = {
+                        vm.clear_upload_message()
+                        launcher.launch("*/*")
+                    },
                 )
-                Spacer(Modifier.size(AsterSpacing.xs))
-                Text(
-                    text = stringResource(R.string.import_description),
-                    color = colors.text_tertiary,
-                    fontSize = 13.sp,
-                )
-                Spacer(Modifier.size(AsterSpacing.lg))
-
-                if (upload.is_uploading) {
-                    val progress = if (upload.total_chunks > 0) upload.current_chunk.toFloat() / upload.total_chunks else 0f
-                    Text(
-                        text = stringResource(R.string.import_chunk_progress, upload.current_chunk, upload.total_chunks),
-                        color = colors.text_secondary,
-                        fontSize = 13.sp,
-                    )
-                    Spacer(Modifier.size(AsterSpacing.sm))
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.accent_blue,
-                        trackColor = colors.text_primary.copy(alpha = 0.14f),
-                    )
-                    Spacer(Modifier.size(AsterSpacing.xs))
-                    Text(
-                        text = stringResource(R.string.import_upload_continues),
-                        color = colors.text_tertiary,
-                        fontSize = 12.sp,
-                    )
-                    Spacer(Modifier.size(AsterSpacing.sm))
-                    org.astermail.android.design.components.AsterButton(
-                        label = stringResource(R.string.import_cancel_upload),
-                        onClick = { vm.cancel_upload() },
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(AsterShapes.control)
-                            .background(colors.accent_blue)
-                            .clickable {
-                                vm.clear_upload_message()
-                                launcher.launch("*/*")
-                            }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+            }
+        }
+        if (upload.is_uploading || upload.job_created || upload.error != null) {
+            AsterCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(AsterSpacing.lg)) {
+                    if (upload.is_uploading) {
+                        val progress = if (upload.total_chunks > 0) upload.current_chunk.toFloat() / upload.total_chunks else 0f
                         Text(
-                            text = stringResource(R.string.import_pick_file),
-                            color = colors.on_accent,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = stringResource(R.string.import_chunk_progress, upload.current_chunk, upload.total_chunks),
+                            color = colors.text_secondary,
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.size(AsterSpacing.sm))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                            color = colors.accent_blue,
+                            trackColor = colors.text_primary.copy(alpha = 0.10f),
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                        Spacer(Modifier.size(AsterSpacing.xs))
+                        Text(
+                            text = stringResource(R.string.import_upload_continues),
+                            color = colors.text_tertiary,
+                            fontSize = 12.sp,
+                        )
+                        Spacer(Modifier.size(AsterSpacing.sm))
+                        org.astermail.android.design.components.AsterButton(
+                            label = stringResource(R.string.import_cancel_upload),
+                            onClick = { vm.cancel_upload() },
                         )
                     }
-                }
 
-                if (upload.job_created) {
-                    Spacer(Modifier.size(AsterSpacing.sm))
-                    Text(
-                        text = stringResource(R.string.import_job_created),
-                        color = colors.text_secondary,
-                        fontSize = 13.sp,
-                    )
-                }
-                upload.error?.let { err ->
-                    Spacer(Modifier.size(AsterSpacing.sm))
-                    val upload_failed_text = stringResource(R.string.import_upload_failed)
-                    val text = when (err) {
-                        IMPORT_FILE_TOO_LARGE -> stringResource(R.string.import_file_too_large)
-                        else -> err.ifBlank { upload_failed_text }
+                    if (upload.job_created) {
+                        Spacer(Modifier.size(AsterSpacing.sm))
+                        Text(
+                            text = stringResource(R.string.import_job_created),
+                            color = colors.text_secondary,
+                            fontSize = 13.sp,
+                        )
                     }
-                    Text(text = text, color = colors.danger, fontSize = 13.sp)
+                    upload.error?.let { err ->
+                        Spacer(Modifier.size(AsterSpacing.sm))
+                        val upload_failed_text = stringResource(R.string.import_upload_failed)
+                        val text = when (err) {
+                            IMPORT_FILE_TOO_LARGE -> stringResource(R.string.import_file_too_large)
+                            else -> err.ifBlank { upload_failed_text }
+                        }
+                        Text(text = text, color = colors.danger, fontSize = 13.sp)
+                    }
                 }
             }
         }
@@ -629,9 +615,11 @@ fun ImportScreen(
                                     val progress = if (total > 0) (tc.done + tc.failed + tc.dead_letter).toFloat() / total else 0f
                                     LinearProgressIndicator(
                                         progress = { progress },
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                                         color = colors.accent_blue,
-                                        trackColor = colors.text_primary.copy(alpha = 0.14f),
+                                        trackColor = colors.text_primary.copy(alpha = 0.10f),
+                                        gapSize = 0.dp,
+                                        drawStopIndicator = {},
                                     )
                                     Spacer(Modifier.size(AsterSpacing.xs))
                                     Text(text = stringResource(R.string.import_job_state, friendly_state_label(details.job.state, context)), color = colors.text_secondary, fontSize = 12.sp)

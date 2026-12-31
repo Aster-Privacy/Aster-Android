@@ -1407,7 +1407,7 @@ fun SubscriptionsScreen(
                 subtitle = stringResource(R.string.billing_credits_subtitle),
                 icon = TablerIcons.Coin,
                 value = billing_state.credits?.let { format_price(it.balance_cents.toInt(), detected_currency) }
-                    ?: stringResource(R.string.credits_unavailable),
+                    ?: unloaded_billing_value(billing_state.credits_load_failed),
                 on_click = { show_credits = true },
             )
             settings_row_gap()
@@ -1418,7 +1418,7 @@ fun SubscriptionsScreen(
                 value = when (billing_state.academic?.status) {
                     "verified" -> stringResource(R.string.academic_status_verified)
                     "pending" -> stringResource(R.string.academic_status_pending)
-                    null -> stringResource(R.string.credits_unavailable)
+                    null -> unloaded_billing_value(billing_state.academic_load_failed)
                     else -> stringResource(R.string.academic_status_none)
                 },
                 on_click = { show_academic = true },
@@ -1438,6 +1438,7 @@ fun SubscriptionsScreen(
     if (show_credits) {
         billing_credits_sheet(
             balance_cents = billing_state.credits?.balance_cents,
+            balance_failed = billing_state.credits_load_failed,
             currency = detected_currency,
             use_for_renewals = billing_state.credits?.use_credits_for_renewals == true,
             settings_saving = billing_state.credit_settings_saving,
@@ -2136,7 +2137,7 @@ private fun crypto_resume_card(
     AsterCard(modifier = Modifier.fillMaxWidth()) {
         detail_row(
             title = stringResource(R.string.billing_crypto_resume_title),
-            subtitle = if (expires == null) pay_with else pay_with + "  ·  " + stringResource(R.string.billing_crypto_resume_expires, expires),
+            subtitle = if (expires == null) pay_with else pay_with + ", " + stringResource(R.string.billing_crypto_resume_expires, expires),
             icon = TablerIcons.Clock,
             on_click = on_resume,
             trailing = {

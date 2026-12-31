@@ -300,7 +300,7 @@
     <string name="guard_status_on_body">새 로그인은 내 기기 중 하나에서 승인해야 합니다.</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">켜기</string>
-    <string name="guard_status_off_summary">꺼짐 · 휴대폰에서 새 로그인 승인</string>
+    <string name="guard_status_off_summary">꺼짐. 휴대폰에서 새 로그인 승인</string>
     <string name="guard_setup_intro_title">Guard 설정</string>
     <string name="guard_setup_failed_title">Aster Guard가 아직 켜지지 않았습니다</string>
     <string name="guard_join_denied_title">이 휴대폰이 추가되지 않았습니다</string>

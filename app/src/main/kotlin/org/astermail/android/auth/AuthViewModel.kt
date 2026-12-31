@@ -71,7 +71,7 @@ class AuthViewModel @Inject constructor(
     val is_checking_username: StateFlow<Boolean> = _is_checking_username.asStateFlow()
 
     private val signup_probe_length = 16
-    private val _signup_domains = MutableStateFlow(CURRENT_SIGNUP_DOMAINS)
+    private val _signup_domains = MutableStateFlow(signup_domains_for(true))
     val signup_domains: StateFlow<List<String>> = _signup_domains.asStateFlow()
 
     private val _login_captcha_required = MutableStateFlow(false)
@@ -84,6 +84,9 @@ class AuthViewModel @Inject constructor(
     private val _recovery_codes = MutableStateFlow<List<String>?>(null)
     val recovery_codes: StateFlow<List<String>?> = _recovery_codes.asStateFlow()
 
+    private val _recovery_codes_load_failed = MutableStateFlow(false)
+    val recovery_codes_load_failed: StateFlow<Boolean> = _recovery_codes_load_failed.asStateFlow()
+
     private val _recovery_backup_failed = MutableStateFlow(false)
     val recovery_backup_failed: StateFlow<Boolean> = _recovery_backup_failed.asStateFlow()
 
@@ -92,6 +95,9 @@ class AuthViewModel @Inject constructor(
 
     private val _recovery_email_error = MutableStateFlow<String?>(null)
     val recovery_email_error: StateFlow<String?> = _recovery_email_error.asStateFlow()
+
+    private val _recovery_email_required = MutableStateFlow(false)
+    val recovery_email_required: StateFlow<Boolean> = _recovery_email_required.asStateFlow()
 
     private val _is_saving_recovery_email = MutableStateFlow(false)
     val is_saving_recovery_email: StateFlow<Boolean> = _is_saving_recovery_email.asStateFlow()
@@ -403,6 +409,7 @@ class AuthViewModel @Inject constructor(
             val result = repository.register(trimmed, password, captcha_token, remember_me, display_name)
             result.fold(
                 onSuccess = { success ->
+                    _recovery_email_required.value = success.recovery_email_required
                     _recovery_codes.value = success.recovery_codes
                     _recovery_backup_failed.value = !success.recovery_backup_saved
                     _ui_state.value = AuthUiState.Success
@@ -416,6 +423,31 @@ class AuthViewModel @Inject constructor(
                 },
             )
         }
+    }
+
+    fun signed_in_user_id(): String? = repository.signed_in_user_id()
+
+    fun signed_in_email(): String? = repository.signed_in_email()
+
+    suspend fun restore_recovery_codes(): Boolean {
+        if (!_recovery_codes.value.isNullOrEmpty()) return true
+        _recovery_codes_load_failed.value = false
+        val codes = try {
+            repository.sync_recovery_codes()
+        } catch (failure: Throwable) {
+            if (failure is kotlinx.coroutines.CancellationException &&
+                failure !is kotlinx.coroutines.TimeoutCancellationException
+            ) {
+                throw failure
+            }
+            null
+        }
+        if (codes.isNullOrEmpty()) {
+            _recovery_codes_load_failed.value = true
+            return false
+        }
+        _recovery_codes.value = codes
+        return true
     }
 
     fun consume_recovery_codes() {
@@ -436,6 +468,10 @@ class AuthViewModel @Inject constructor(
 
     fun save_recovery_email(email: String, on_saved: () -> Unit) {
         if (_is_saving_recovery_email.value) return
+        if (!is_valid_email(email)) {
+            _recovery_email_error.value = ctx.getString(R.string.error_invalid_email)
+            return
+        }
         _recovery_email_error.value = null
         _is_saving_recovery_email.value = true
         viewModelScope.launch {
@@ -445,16 +481,22 @@ class AuthViewModel @Inject constructor(
             _is_saving_recovery_email.value = false
             result.fold(
                 onSuccess = { on_saved() },
-                onFailure = { t -> _recovery_email_error.value = recovery_email_error_message(t) },
+                onFailure = { t -> _recovery_email_error.value = recovery_email_error_message(t, email) },
             )
         }
     }
+
+    suspend fun is_recovery_email_verified(): Boolean =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { repository.is_recovery_email_verified() }
+
+    suspend fun resend_recovery_email(email: String): Boolean =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { repository.resend_recovery_email(email).isSuccess }
 
     fun clear_recovery_email_error() {
         _recovery_email_error.value = null
     }
 
-    private fun recovery_email_error_message(t: Throwable): String {
+    private fun recovery_email_error_message(t: Throwable, email: String): String {
         (t as? RecoveryEmailError)?.let { error ->
             return when (error.code) {
                 RecoveryEmailApiImpl.STEP_UP_REQUIRED ->
@@ -462,7 +504,11 @@ class AuthViewModel @Inject constructor(
                 RecoveryEmailApiImpl.TOTP_REQUIRED ->
                     ctx.getString(R.string.totp_code_required_error)
                 RecoveryEmailApiImpl.INVALID_INPUT ->
-                    ctx.getString(R.string.error_invalid_email)
+                    if (is_aster_address(email)) {
+                        ctx.getString(R.string.recovery_email_outside_aster)
+                    } else {
+                        ctx.getString(R.string.error_invalid_email)
+                    }
                 RecoveryEmailApiImpl.EMAIL_SEND_FAILED ->
                     ctx.getString(R.string.error_send_recovery)
                 else -> map_error(t)
@@ -503,6 +549,10 @@ class AuthViewModel @Inject constructor(
         _ui_state.value = AuthUiState.Idle
         return true
     }
+
+    private fun is_aster_address(email: String): Boolean =
+        email.trim().substringAfterLast('@').lowercase(java.util.Locale.ROOT) in
+            listOf("astermail.org", "aster.me", "aster.cx")
 
     private fun is_supported_sign_in_domain(email: String): Boolean {
         val at_index = email.indexOf('@')

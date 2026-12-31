@@ -224,6 +224,7 @@ class VacationReplyViewModel @Inject constructor(
                         end_date = null,
                         reply_count = 0,
                         saved_message = context.getString(R.string.removed),
+                        dirty = false,
                     )
                 },
                 onFailure = { _state.value.copy(is_busy = false, error = readable(it)) },

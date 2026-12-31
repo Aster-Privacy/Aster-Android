@@ -53,6 +53,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -166,10 +167,22 @@ fun UpgradeHost(on_navigate_to_billing: () -> Unit) {
         UpgradeStore.close()
     }
 
-    LaunchedEffect(Unit) { billing_vm.load_play_offers() }
+    LaunchedEffect(Unit) {
+        billing_vm.clear_messages()
+        billing_vm.load_play_offers()
+    }
 
+    var purchase_started by remember { mutableStateOf(false) }
     LaunchedEffect(billing_state.play_purchase_request) {
-        if (billing_state.play_purchase_request != null) UpgradeStore.close()
+        if (billing_state.play_purchase_request != null) {
+            purchase_started = true
+            UpgradeStore.close()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!purchase_started && billing_vm.state.value.error != null) billing_vm.clear_messages()
+        }
     }
 
     val colors = AsterMaterial.colors
@@ -468,6 +481,7 @@ fun UpgradeHost(on_navigate_to_billing: () -> Unit) {
             }
 
             if (active_plan != null) {
+                upgrade_checkout_error(billing_state.error)
                 AsterButton(
                     label = stringResource(
                         R.string.upgrade_get_plan,
@@ -503,6 +517,17 @@ fun UpgradeHost(on_navigate_to_billing: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+internal fun upgrade_checkout_error(error: String?) {
+    val message = error?.takeIf { it.isNotBlank() } ?: return
+    Text(
+        text = message,
+        color = AsterMaterial.colors.danger,
+        fontSize = 13.sp,
+    )
+    Spacer(Modifier.height(AsterSpacing.sm))
 }
 
 @Composable

@@ -886,7 +886,7 @@ fun AppearanceScreen(
             val sample_locale = java.util.Locale.getDefault()
             val sample_millis = remember { System.currentTimeMillis() }
             val selected_date_format = prefs?.date_format
-                ?: org.astermail.android.ui.mail.DATE_FORMAT_MONTH_FIRST
+                ?: org.astermail.android.ui.mail.device_date_format(sample_locale)
             listOf(
                 org.astermail.android.ui.mail.DATE_FORMAT_MONTH_FIRST,
                 org.astermail.android.ui.mail.DATE_FORMAT_DAY_FIRST,

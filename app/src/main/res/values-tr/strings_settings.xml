@@ -91,7 +91,7 @@
     <string name="settings_crash_reports_title">Çökme raporları gönder</string>
     <string name="settings_crash_reports_subtitle">Siz açmadıkça kapalıdır. Raporlar hiçbir zaman hesabınızı, iletilerinizi veya kişilerinizi içermez.</string>
     <string name="settings_crash_reports_info">Bu ayar açık olduğunda, uygulama çökerse, yanıt vermeyi durdurursa veya bir özelliğe ulaşamazsa Aster Mail, Aster\'a anonim bir rapor gönderir. Rapor; hata türünü, uygulama sürümünü ve uygulama kodunda hatanın oluştuğu yeri içerir. Hiçbir zaman adresinizi, iletilerinizi, kişilerinizi veya hesabınızı tanımlayan herhangi bir bilgiyi içermez. Bu ayar kapalı olduğunda Aster Mail hiçbir rapor göndermez.</string>
-    <string name="revoke_session_confirm_message">Bu cihazın hesabınızdaki oturumu kapatılsın mı?</string>
+    <string name="revoke_session_confirm_message">%1$s oturumu kapatılsın mı? Yeniden girmek için parolanız gerekir.</string>
     <string name="sign_out_all_other_confirm_message">Bu cihaz dışındaki tüm cihazlardan çıkılsın mı?</string>
     <string name="alias_forward_limit_reached">Planınızdaki etkin takma ad sayısının üst sınırına ulaştınız</string>
     <string name="settings_plan_bullet_daily_emails">Günde 1.000 e-posta</string>

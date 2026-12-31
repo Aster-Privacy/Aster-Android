@@ -62,7 +62,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
@@ -224,6 +227,7 @@ fun AsterTextField(
                                 Modifier
                             }
                         )
+                        .semantics { if (error_text != null) error(error_text) }
                     if (editor != null) {
                         BasicTextField(
                             state = editor,
@@ -291,6 +295,7 @@ fun AsterTextField(
                     text = error_text ?: last_below.error.orEmpty(),
                     fontSize = 12.sp,
                     color = colors.danger,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }

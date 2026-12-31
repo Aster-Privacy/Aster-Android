@@ -21,11 +21,13 @@
 
 package org.astermail.android.ui.auth
 
-import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -109,17 +111,17 @@ fun OnboardingScreen(
             OnboardingSlide(
                 title_res = R.string.onboarding_slide2_title,
                 body_res = R.string.onboarding_slide2_body,
-                icon = TablerIcons.Lock,
+                icon = Icons.Filled.Lock,
             ),
             OnboardingSlide(
                 title_res = R.string.onboarding_slide3_title,
                 body_res = R.string.onboarding_slide3_body,
-                icon = TablerIcons.EyeOff,
+                icon = Icons.Filled.VisibilityOff,
             ),
             OnboardingSlide(
                 title_res = R.string.onboarding_slide4_title,
                 body_res = R.string.onboarding_slide4_body,
-                icon = TablerIcons.At,
+                icon = Icons.Filled.AlternateEmail,
             ),
         )
     }
@@ -228,12 +230,12 @@ fun OnboardingScreen(
                 ) {
                     if (last_page) {
                         AsterButton(
-                            label = stringResource(R.string.log_in),
-                            onClick = on_sign_in,
-                        )
-                        AsterSecondaryButton(
                             label = stringResource(R.string.create_account),
                             onClick = on_create_account,
+                        )
+                        AsterSecondaryButton(
+                            label = stringResource(R.string.log_in),
+                            onClick = on_sign_in,
                         )
                     } else {
                         AsterButton(

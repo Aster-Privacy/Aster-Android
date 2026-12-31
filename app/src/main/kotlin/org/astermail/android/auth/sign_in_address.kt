@@ -25,6 +25,7 @@ import java.util.Locale
 
 object SignInAddress {
     val domains = listOf("astermail.org", "aster.cx", "aster.me")
+    val menu_domains = domains - "aster.cx"
 
     private const val max_local_length = 40
     private const val max_password_length = 128
@@ -34,6 +35,14 @@ object SignInAddress {
             .lowercase(Locale.ROOT)
             .filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '_' }
             .take(max_local_length)
+
+    fun split_prefill(address: String): Pair<String, String>? {
+        val trimmed = address.trim()
+        val local = trimmed.substringBefore('@')
+        val domain = trimmed.substringAfter('@', "").lowercase(Locale.ROOT)
+        if (local.isEmpty() || domain !in domains) return null
+        return local to domain
+    }
 
     fun candidates(
         typed: String,
@@ -49,6 +58,12 @@ object SignInAddress {
         val others = domains.filter { it != picked_domain }
         return (listOf(picked_domain) + others).map { "$local@$it" }
     }
+
+    fun recovery_prefill(
+        typed: String,
+        picked_domain: String,
+        domain_explicit: Boolean,
+    ): String = if (typed.isBlank()) "" else candidates(typed, picked_domain, domain_explicit).first()
 
     fun clamp_password(password: String): String {
         if (password.length <= max_password_length) return password

@@ -29,12 +29,17 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import org.astermail.android.auth.NEW_SIGNUP_DOMAIN
 
 enum class RegisterStep {
     email,
     password,
     generating,
+    source,
+    bring_mail,
     recovery_key,
+    recovery_email,
+    setup_mail,
     plan,
     install_limit,
 }
@@ -50,6 +55,7 @@ class RegisterFlowState(
     val remember_me: MutableState<Boolean>,
     val recovery_email: MutableState<String>,
     val saved_recovery_email: MutableState<String>,
+    val recovery_email_required: MutableState<Boolean>,
     val captcha_token: MutableState<String?>,
     val address_slots: List<register_address_slot>,
 )
@@ -77,17 +83,18 @@ private val register_address_slots_saver = listSaver<List<register_address_slot>
 )
 
 @Composable
-fun remember_register_flow_state(): RegisterFlowState {
-    val step = rememberSaveable { mutableStateOf(RegisterStep.email) }
+fun remember_register_flow_state(first_step: RegisterStep = RegisterStep.email): RegisterFlowState {
+    val step = rememberSaveable { mutableStateOf(first_step) }
     val username = rememberSaveable { mutableStateOf("") }
     val display_name = rememberSaveable { mutableStateOf("") }
-    val email_domain = rememberSaveable { mutableStateOf("astermail.org") }
+    val email_domain = rememberSaveable { mutableStateOf(NEW_SIGNUP_DOMAIN) }
     val email_domain_chosen = rememberSaveable { mutableStateOf(false) }
     val password = remember { mutableStateOf("") }
     val confirm_password = remember { mutableStateOf("") }
     val remember_me = rememberSaveable { mutableStateOf(true) }
     val recovery_email = rememberSaveable { mutableStateOf("") }
     val saved_recovery_email = rememberSaveable { mutableStateOf("") }
+    val recovery_email_required = rememberSaveable { mutableStateOf(false) }
     val captcha_token = remember { mutableStateOf<String?>(null) }
     val address_slots = rememberSaveable(saver = register_address_slots_saver) {
         List(register_address_slot_count) { register_address_slot() }
@@ -103,6 +110,7 @@ fun remember_register_flow_state(): RegisterFlowState {
         remember_me,
         recovery_email,
         saved_recovery_email,
+        recovery_email_required,
         captcha_token,
         address_slots,
     )
@@ -110,10 +118,14 @@ fun remember_register_flow_state(): RegisterFlowState {
 
 fun previous_register_step(step: RegisterStep): RegisterStep? = when (step) {
     RegisterStep.password -> RegisterStep.email
+    RegisterStep.bring_mail -> RegisterStep.source
     RegisterStep.install_limit -> RegisterStep.password
     RegisterStep.email,
     RegisterStep.generating,
+    RegisterStep.source,
     RegisterStep.recovery_key,
+    RegisterStep.recovery_email,
+    RegisterStep.setup_mail,
     RegisterStep.plan,
     -> null
 }

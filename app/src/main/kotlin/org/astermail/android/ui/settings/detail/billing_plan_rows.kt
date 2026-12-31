@@ -160,12 +160,12 @@ internal fun billing_plan_picker(
                         subtitle = option.tagline,
                         selected = option.code == selected_code,
                         enabled = !busy,
-                        title_note = when {
-                            option.is_current -> stringResource(R.string.current_plan)
-                            option.is_recommended -> stringResource(R.string.fix_billing_plan_recommended)
-                            else -> null
+                        title_note = if (option.is_current) stringResource(R.string.current_plan) else null,
+                        title_badge = if (option.is_recommended && !option.is_current) {
+                            stringResource(R.string.fix_billing_plan_recommended)
+                        } else {
+                            null
                         },
-                        title_note_color = if (option.is_current) colors.text_tertiary else colors.accent_blue,
                         on_click = { on_select(option.code) },
                         trailing = {
                             if (per_month != null) {
@@ -744,12 +744,7 @@ private fun compare_plan_hero(page: compare_page, is_yearly: Boolean, currency: 
                     )
                 } else if (option?.is_recommended == true) {
                     Spacer(Modifier.width(AsterSpacing.sm))
-                    Text(
-                        text = stringResource(R.string.fix_billing_plan_recommended),
-                        color = colors.accent_blue,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    galaxy_badge(text = stringResource(R.string.fix_billing_plan_recommended))
                 }
             }
             if (page.tagline.isNotEmpty()) {

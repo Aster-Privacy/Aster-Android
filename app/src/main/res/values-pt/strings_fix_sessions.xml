@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sessions_other_devices_section">Outros dispositivos</string>
-    <string name="session_meta_line">%1$s · %2$s</string>
+    <string name="session_meta_line">%1$s, %2$s</string>
     <string name="session_client_browser">Navegador web</string>
     <string name="session_client_phone">Telefone</string>
     <string name="session_client_tablet">Tablet</string>
@@ -14,6 +14,6 @@
     <string name="link_device_hero_title">Introduza o código do dispositivo</string>
     <string name="link_device_confirm_title">Confirme este dispositivo</string>
     <string name="link_device_pending_badge">Pendente</string>
-    <string name="link_device_step_progress">Passo %1$d de %2$d · %3$s</string>
+    <string name="link_device_step_progress">Passo %1$d de %2$d: %3$s</string>
     <string name="link_device_error_title">Não foi possível associar o dispositivo</string>
 </resources>

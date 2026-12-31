@@ -84,4 +84,58 @@ class recipient_chip_parse_test {
         assertEquals(listOf("a@example.com", "b@example.com"), result.new_chips)
         assertEquals("not an address", result.remaining)
     }
+
+    @Test
+    fun committing_a_pasted_list_adds_every_address() {
+        val result = commit_chips("a@example.com, b@example.com")
+        assertEquals(listOf("a@example.com", "b@example.com"), result.new_chips)
+        assertEquals("", result.remaining)
+        assertEquals(
+            listOf("a@example.com", "b@example.com"),
+            commit_chips("Ana <a@example.com>, Ben <b@example.com>").new_chips,
+        )
+    }
+
+    @Test
+    fun committing_text_without_an_address_leaves_it_as_typed() {
+        val result = commit_chips("John ")
+        assertTrue(result.new_chips.isEmpty())
+        assertEquals("John ", result.remaining)
+    }
+
+    @Test
+    fun committing_one_named_address_drops_the_name() {
+        val result = commit_chips("Doe, John <john@example.com>")
+        assertEquals(listOf("john@example.com"), result.new_chips)
+        assertEquals("", result.remaining)
+    }
+
+    @Test
+    fun committing_a_list_keeps_the_part_that_is_not_an_address() {
+        val result = commit_chips("a@example.com, typo")
+        assertEquals(listOf("a@example.com"), result.new_chips)
+        assertEquals("typo", result.remaining)
+    }
+
+    @Test
+    fun committing_a_named_address_keeps_a_mistyped_one_beside_it() {
+        listOf(
+            "Ann <ann@example.com>, bob@example" to "bob@example",
+            "bob@example, Ann <ann@example.com>" to "bob@example",
+            "Ann <ann@example.com>, Bob <bob@example>" to "Bob <bob@example>",
+        ).forEach { (typed, kept) ->
+            val result = commit_chips(typed)
+            assertEquals(listOf("ann@example.com"), result.new_chips)
+            assertEquals(kept, result.remaining)
+        }
+    }
+
+    @Test
+    fun replies_start_in_the_message_and_forwards_in_the_recipients() {
+        assertEquals(compose_focus_target.body, compose_initial_focus("reply", false, true))
+        assertEquals(compose_focus_target.body, compose_initial_focus("reply_all", false, true))
+        assertEquals(compose_focus_target.recipients, compose_initial_focus("forward", false, false))
+        assertEquals(compose_focus_target.recipients, compose_initial_focus(null, true, false))
+        assertEquals(compose_focus_target.none, compose_initial_focus("draft", false, true))
+    }
 }

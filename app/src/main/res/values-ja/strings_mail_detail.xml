@@ -3,6 +3,7 @@
     <string name="detail_show_details">詳細を表示</string>
     <string name="detail_hide_details">詳細を非表示</string>
     <string name="detail_external_images_blocked">このメッセージには外部コンテンツが含まれます。読み込むと、あなたの行動が差出人に伝わることがあります。</string>
+    <string name="detail_external_blocked_list">ブロック済み: %1$s</string>
     <string name="detail_external_load">読み込む</string>
     <string name="detail_external_allow_once">1 回だけ読み込む</string>
     <string name="detail_external_always_allow">すべての送信者からの画像を常に読み込む</string>

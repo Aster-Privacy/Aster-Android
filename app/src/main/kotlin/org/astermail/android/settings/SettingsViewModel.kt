@@ -1244,6 +1244,12 @@ class SettingsViewModel @Inject constructor(
         _state.value = _state.value.copy(action_result = null)
     }
 
+    fun take_action_result(): String {
+        val message = _state.value.action_result
+        clear_action_result()
+        return message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.something_went_wrong)
+    }
+
     fun logout(on_done: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             auth_repository.logout()
@@ -2012,7 +2018,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 settings_api.delete_alias(alias_id)
-                _state.update { s -> s.copy(aliases = s.aliases.filter { it.id != alias_id }) }
+                _state.update { s ->
+                    s.copy(
+                        aliases = s.aliases.filter { it.id != alias_id },
+                        action_result = context.getString(R.string.alias_deleted_toast),
+                    )
+                }
                 load_deleted_aliases()
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
@@ -2981,13 +2992,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun add_alias_pin(alias_id: String, sender: String, is_blocked: Boolean = false) {
+    fun add_alias_pin(alias_id: String, sender: String, is_blocked: Boolean = false): Boolean {
         val cleaned = sanitize_alias_text(sender)
         if (!is_valid_email(cleaned)) {
             _state.value = _state.value.copy(
                 action_result = context.getString(R.string.alias_pin_invalid_sender),
             )
-            return
+            return false
         }
         update_alias_detail(alias_id) { it.copy(busy = true) }
         viewModelScope.launch {
@@ -3013,6 +3024,7 @@ class SettingsViewModel @Inject constructor(
                 update_alias_detail(alias_id) { it.copy(busy = false) }
             }
         }
+        return true
     }
 
     suspend fun load_alias_pick_contacts(): Result<List<org.astermail.android.ui.contacts.Contact>> {
@@ -3124,13 +3136,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun add_alias_contact(alias_id: String, contact_email: String) {
+    fun add_alias_contact(alias_id: String, contact_email: String): Boolean {
         val cleaned = sanitize_alias_text(contact_email)
         if (!is_valid_email(cleaned)) {
             _state.value = _state.value.copy(
                 action_result = context.getString(R.string.alias_contact_invalid_email),
             )
-            return
+            return false
         }
         update_alias_detail(alias_id) { it.copy(busy = true) }
         viewModelScope.launch {
@@ -3177,6 +3189,7 @@ class SettingsViewModel @Inject constructor(
                 update_alias_detail(alias_id) { it.copy(busy = false) }
             }
         }
+        return true
     }
 
     fun set_alias_contact_blocked(alias_id: String, contact_id: String, is_blocked: Boolean) {
@@ -4103,6 +4116,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    var alias_blocked_by_plan: Boolean = false
+        private set
+
     suspend fun create_alias_now(
         local_part: String,
         domain: String,
@@ -4110,6 +4126,7 @@ class SettingsViewModel @Inject constructor(
         display_name: String? = null,
         note: String? = null,
     ): Boolean {
+        alias_blocked_by_plan = false
         return try {
             val (enc_local, local_nonce) = encrypt_alias_field(local_part.lowercase(java.util.Locale.ROOT))
             val addr_hash = compute_alias_address_hash(local_part.lowercase(java.util.Locale.ROOT), domain)
@@ -4140,13 +4157,41 @@ class SettingsViewModel @Inject constructor(
             true
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
+            alias_blocked_by_plan = t is org.astermail.android.api.ApiError.PlanLimitExceeded
             _state.value = _state.value.copy(action_result = user_facing_error(t))
+            false
+        }
+    }
+
+    suspend fun create_aliases_now(addresses: List<String>): Boolean {
+        if (addresses.isEmpty()) return true
+        return try {
+            val items = addresses.map { address ->
+                val local_part = address.substringBeforeLast('@').lowercase(java.util.Locale.ROOT)
+                val domain = address.substringAfterLast('@')
+                val (enc_local, local_nonce) = encrypt_alias_field(local_part)
+                BulkCreateAliasItem(
+                    encrypted_local_part = enc_local,
+                    local_part_nonce = local_nonce,
+                    alias_address_hash = compute_alias_address_hash(local_part, domain),
+                    routing_address_hash = compute_routing_address_hash(local_part, domain),
+                    legacy_routing_address_hash = compute_legacy_routing_address_hash(local_part, domain),
+                    domain = domain,
+                    local_part = claimed_alias_name(local_part, domain),
+                )
+            }
+            val response = settings_api.bulk_create_aliases(BulkCreateAliasRequest(items))
+            load_aliases(force = true)
+            response.failed == 0
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
             false
         }
     }
 
     suspend fun create_domain_address_now(local_part: String, domain_id: String, domain_name: String, captcha_token: String? = null, display_name: String? = null): Boolean {
         return try {
+            alias_blocked_by_plan = false
             val norm = local_part.trim().lowercase(java.util.Locale.ROOT)
             val (enc_local, local_nonce) = encrypt_alias_field(norm)
             val addr_hash = compute_domain_address_hash(norm, domain_name)
@@ -4168,6 +4213,7 @@ class SettingsViewModel @Inject constructor(
             true
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
+            alias_blocked_by_plan = t is org.astermail.android.api.ApiError.PlanLimitExceeded
             _state.value = _state.value.copy(action_result = user_facing_error(t))
             false
         }
@@ -6836,9 +6882,14 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun remove_folder_lock(label_id: String, password: String, on_result: (Boolean) -> Unit) {
+    fun remove_folder_lock(
+        label_id: String,
+        password: String,
+        on_result: (ok: Boolean, wrong_password: Boolean) -> Unit,
+    ) {
         viewModelScope.launch {
             var pins_unreadable = false
+            var wrong_password = false
             val ok = try {
                 val salt = _state.value.labels.firstOrNull { it.id == label_id }?.password_salt
                     ?: labels_api.get_label(label_id).password_salt
@@ -6861,6 +6912,7 @@ class SettingsViewModel @Inject constructor(
                             label_id,
                             VerifyFolderPasswordRequest(password_hash = keys.password_hash),
                         )
+                        wrong_password = !response.verified
                         response.verified && if (
                             org.astermail.android.folders.folder_wrap_below_pin(pin, response.folder_key_version)
                         ) {
@@ -6906,14 +6958,14 @@ class SettingsViewModel @Inject constructor(
                 _state.value = _state.value.copy(
                     action_result = context.getString(R.string.folder_lock_removed),
                 )
-            } else {
+            } else if (!wrong_password) {
                 _state.value = _state.value.copy(
                     action_result = context.getString(
                         if (pins_unreadable) R.string.folder_protection_unavailable else R.string.failed_update_folder,
                     ),
                 )
             }
-            on_result(ok)
+            on_result(ok, wrong_password)
         }
     }
 
@@ -7609,11 +7661,11 @@ class SettingsViewModel @Inject constructor(
         on_result: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
+            var saved = false
             _state.value = _state.value.copy(save_status = SaveStatus.SAVING)
             try {
                 if (!signature_fits(content)) {
                     report_signature_too_large()
-                    on_result(false)
                     return@launch
                 }
                 val name_enc = encrypt_signature_field(name)
@@ -7631,16 +7683,17 @@ class SettingsViewModel @Inject constructor(
                         address_ids = address_ids,
                     ),
                 )
+                saved = true
                 _state.value = _state.value.copy(save_status = SaveStatus.SAVED)
                 load_signature()
-                on_result(true)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.value = _state.value.copy(
                     save_status = SaveStatus.ERROR,
                     error = user_facing_error(t),
                 )
-                on_result(false)
+            } finally {
+                on_result(saved)
             }
         }
     }
@@ -7658,16 +7711,15 @@ class SettingsViewModel @Inject constructor(
         on_result: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
+            var saved = false
             _state.value = _state.value.copy(save_status = SaveStatus.SAVING)
             try {
                 if (content != null && !signature_fits(content)) {
                     report_signature_too_large()
-                    on_result(false)
                     return@launch
                 }
                 if (!release_signature_overwrite(id, name, content)) {
                     report_signature_locked()
-                    on_result(false)
                     return@launch
                 }
                 val name_enc = name?.let { encrypt_signature_field(it) }
@@ -7689,9 +7741,9 @@ class SettingsViewModel @Inject constructor(
                 if (make_default && !_signature_multi.value) {
                     signatures_api.set_default_signature(id)
                 }
+                saved = true
                 _state.value = _state.value.copy(save_status = SaveStatus.SAVED)
                 load_signature()
-                on_result(true)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.value = _state.value.copy(
@@ -7699,7 +7751,8 @@ class SettingsViewModel @Inject constructor(
                     error = user_facing_error(t),
                 )
                 if (address_ids != null) load_signature()
-                on_result(false)
+            } finally {
+                on_result(saved)
             }
         }
     }

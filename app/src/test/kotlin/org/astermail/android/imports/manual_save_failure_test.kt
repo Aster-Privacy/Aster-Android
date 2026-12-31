@@ -43,6 +43,14 @@ class manual_save_failure_test {
     }
 
     @Test
+    fun a_full_plan_is_not_blamed_on_the_password() {
+        assertEquals(
+            ExternalAccountsError.MANUAL_LIMIT,
+            manual_save_failure(ApiError.ForbiddenError(detail = "limit", code = "EXTERNAL_ACCOUNT_LIMIT")).error,
+        )
+    }
+
+    @Test
     fun rate_limits_say_to_wait() {
         assertEquals(ExternalAccountsError.MANUAL_RATE_LIMITED, manual_save_failure(ApiError.RateLimited()).error)
     }

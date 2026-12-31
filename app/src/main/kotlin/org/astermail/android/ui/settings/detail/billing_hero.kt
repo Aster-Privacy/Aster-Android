@@ -440,7 +440,7 @@ internal fun billing_special_offer_card(
                     imageVector = TablerIcons.ChevronRight,
                     contentDescription = null,
                     tint = colors.text_muted,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(18.dp).mirror_in_rtl(),
                 )
             },
         )
@@ -477,7 +477,7 @@ internal fun billing_usage_meter(item: billing_usage_item, on_upgrade: (() -> Un
     if (limit == null || limit <= 0) {
         billing_meter(
             label = item.label,
-            value_text = stringResource(R.string.billing_usage_in_use, item.current) + " · " + stringResource(R.string.usage_unlimited),
+            value_text = stringResource(R.string.billing_usage_in_use, item.current) + ", " + stringResource(R.string.usage_unlimited),
             fraction = 0f,
             status = billing_meter_status.ok,
             status_text = null,

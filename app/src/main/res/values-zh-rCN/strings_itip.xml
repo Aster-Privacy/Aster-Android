@@ -15,6 +15,7 @@
     <string name="itip_invite_card_add">添加到日历</string>
     <string name="itip_invite_card_cancel">已取消的日程</string>
     <string name="itip_invite_card_canceled_chip">已取消</string>
+    <string name="itip_invite_card_mark_canceled">标记为已取消</string>
     <string name="itip_invite_card_guests">宾客</string>
     <string name="itip_invite_card_in_calendar">已在您的日历中</string>
     <string name="itip_invite_card_loading">正在读取邀请...</string>

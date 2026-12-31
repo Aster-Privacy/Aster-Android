@@ -308,7 +308,7 @@
     <string name="guard_status_on_body">Nieuwe aanmeldingen moeten worden goedgekeurd op een van je apparaten.</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">Aanzetten</string>
-    <string name="guard_status_off_summary">Uit · Keur nieuwe aanmeldingen goed vanaf je telefoon</string>
+    <string name="guard_status_off_summary">Uit. Keur nieuwe aanmeldingen goed vanaf je telefoon</string>
     <string name="guard_setup_intro_title">Guard instellen</string>
     <string name="guard_setup_failed_title">Aster Guard staat nog niet aan</string>
     <string name="guard_join_denied_title">Deze telefoon is niet toegevoegd</string>

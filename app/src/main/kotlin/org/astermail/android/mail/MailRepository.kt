@@ -3933,6 +3933,13 @@ class MailRepository @Inject constructor(
         ),
     )
 
+    suspend fun fetch_scheduled_content(id: String): Result<ScheduledMessageContent?> = runCatching {
+        val detail = scheduled_api.get_scheduled(id)
+        val snapshot = session_key_store.scheduled_untagged_snapshot()
+            ?: org.astermail.android.storage.ScheduledUntaggedSnapshot.EMPTY
+        decrypt_scheduled_envelope(detail, snapshot)?.let(::scheduled_message_content)
+    }
+
     private suspend fun decrypt_scheduled_summary(
         summary: org.astermail.android.api.scheduled.ScheduledSummary,
         untagged_snapshot: org.astermail.android.storage.ScheduledUntaggedSnapshot,

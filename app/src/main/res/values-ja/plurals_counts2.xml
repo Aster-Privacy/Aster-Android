@@ -22,6 +22,14 @@
         <item quantity="one">%1$d 件の画像</item>
         <item quantity="other">%1$d 件の画像</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">%1$d 件の画像をブロックしました</item>
+        <item quantity="other">%1$d 件の画像をブロックしました</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">現在のプランでは最大 %1$d 個のアカウントにサインインできます。さらに追加するにはアップグレードしてください。</item>
+        <item quantity="other">現在のプランでは最大 %1$d 個のアカウントにサインインできます。さらに追加するにはアップグレードしてください。</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="other">%1$d個のトラッキングピクセル</item>
     </plurals>

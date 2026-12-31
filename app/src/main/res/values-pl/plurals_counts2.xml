@@ -42,6 +42,18 @@
         <item quantity="many">%1$d obrazów</item>
         <item quantity="other">%1$d obrazy</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">Zablokowano %1$d obraz</item>
+        <item quantity="few">Zablokowano %1$d obrazy</item>
+        <item quantity="many">Zablokowano %1$d obrazów</item>
+        <item quantity="other">Zablokowano %1$d obrazu</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">Twój plan pozwala na maksymalnie %1$d zalogowane konto. Zaktualizuj plan, aby dodać więcej.</item>
+        <item quantity="few">Twój plan pozwala na maksymalnie %1$d zalogowane konta. Zaktualizuj plan, aby dodać więcej.</item>
+        <item quantity="many">Twój plan pozwala na maksymalnie %1$d zalogowanych kont. Zaktualizuj plan, aby dodać więcej.</item>
+        <item quantity="other">Twój plan pozwala na maksymalnie %1$d zalogowanego konta. Zaktualizuj plan, aby dodać więcej.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="one">%1$d piksel śledzący</item>
         <item quantity="few">%1$d piksele śledzące</item>

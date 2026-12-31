@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Wczoraj</string>
     <string name="security_activity_show_more">Pokaż więcej</string>
     <string name="security_activity_empty_filter">Żadna aktywność nie pasuje do tego filtra.</string>
+    <string name="backup_codes_leave_title">Czy kody zapasowe są zapisane?</string>
+    <string name="backup_codes_leave_message">Nie zobaczysz ich ponownie.</string>
+    <string name="backup_codes_leave_confirm">Są zapisane</string>
 </resources>

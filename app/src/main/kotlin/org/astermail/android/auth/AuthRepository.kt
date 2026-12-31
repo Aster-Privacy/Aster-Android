@@ -105,7 +105,7 @@ import org.astermail.android.storage.ThemeStore
 import org.astermail.android.storage.TokenStore
 import org.astermail.android.storage.TrustedDeviceStore
 
-data class RegisterSuccess(val recovery_codes: List<String>, val recovery_backup_saved: Boolean = true)
+data class RegisterSuccess(val recovery_codes: List<String>, val recovery_backup_saved: Boolean = true, val recovery_email_required: Boolean = false)
 
 data class TotpChallenge(
     val pending_login_token: String,
@@ -1824,7 +1824,10 @@ class AuthRepository @Inject constructor(
         load_account_keks()
         schedule_storage_rekey()
         compact_key_uploads.schedule()
-        RegisterSuccess(recovery_codes = recovery_codes)
+        RegisterSuccess(
+            recovery_codes = recovery_codes,
+            recovery_email_required = register_resp.recovery_email_required,
+        )
     }
 
     fun refresh_session_snapshot() {
@@ -2474,6 +2477,14 @@ class AuthRepository @Inject constructor(
             nm?.cancelAll()
         }
         org.astermail.android.notifications.clear_sender_shortcuts(context)
+    }
+
+    suspend fun is_recovery_email_verified(): Boolean =
+        runCatching { recovery_email_api.get_state().verified }.getOrDefault(false)
+
+    suspend fun resend_recovery_email(email: String): Result<Unit> = runCatching {
+        recovery_email_api.resend(org.astermail.android.recovery.normalize_recovery_email(email))
+        Unit
     }
 
     suspend fun save_recovery_email(email: String): Result<Unit> = runCatching {
@@ -4549,6 +4560,12 @@ class AuthRepository @Inject constructor(
             derived.fill(0)
         }
     }
+
+    fun signed_in_email(): String? =
+        if (_is_signed_in.value) session_key_store.get_user_email() else null
+
+    fun signed_in_user_id(): String? =
+        if (_is_signed_in.value) session_key_store.get_user_id() else null
 
     suspend fun sync_recovery_codes(): List<String>? =
         withContext(Dispatchers.Default) { sync_recovery_codes_off_main() }

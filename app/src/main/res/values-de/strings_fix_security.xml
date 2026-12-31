@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Gestern</string>
     <string name="security_activity_show_more">Mehr anzeigen</string>
     <string name="security_activity_empty_filter">Keine Aktivität entspricht diesem Filter.</string>
+    <string name="backup_codes_leave_title">Haben Sie Ihre Backup-Codes gespeichert?</string>
+    <string name="backup_codes_leave_message">Sie werden nicht noch einmal angezeigt.</string>
+    <string name="backup_codes_leave_confirm">Ich habe sie gespeichert</string>
 </resources>

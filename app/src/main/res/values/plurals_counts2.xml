@@ -32,6 +32,14 @@
         <item quantity="one">%1$d image</item>
         <item quantity="other">%1$d images</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">%1$d image blocked</item>
+        <item quantity="other">%1$d images blocked</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">Your plan allows up to %1$d signed-in account. Upgrade to add more.</item>
+        <item quantity="other">Your plan allows up to %1$d signed-in accounts. Upgrade to add more.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="one">%1$d tracking pixel</item>
         <item quantity="other">%1$d tracking pixels</item>

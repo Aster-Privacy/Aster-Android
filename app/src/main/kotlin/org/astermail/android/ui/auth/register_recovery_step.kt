@@ -21,11 +21,6 @@
 
 package org.astermail.android.ui.auth
 
-import compose.icons.TablerIcons
-import compose.icons.tablericons.AlertTriangle
-import compose.icons.tablericons.Copy
-import compose.icons.tablericons.Download
-import compose.icons.tablericons.Printer
 import org.astermail.android.ui.settings.detail.detail_row
 import org.astermail.android.ui.settings.detail.settings_group
 import org.astermail.android.ui.settings.detail.settings_row_gap
@@ -36,6 +31,12 @@ import org.astermail.android.ui.common.show_copy_failed_toast
 import org.astermail.android.ui.common.write_to_clipboard
 import android.content.ClipboardManager
 import android.content.Context
+import android.print.PrintJob
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -72,6 +74,7 @@ import org.astermail.android.design.components.AsterAlertDialog
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.DialogConfirmStyle
 import org.astermail.android.design.components.AsterSecondaryButton
+import org.astermail.android.design.components.aster_spinner
 import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.island_surface_color
 import org.astermail.android.design.tonal_surface_color
@@ -83,18 +86,27 @@ fun RegisterRecoveryStep(
     backup_failed: Boolean = false,
     is_retrying_backup: Boolean = false,
     on_retry_backup: () -> Unit = {},
+    load_failed: Boolean = false,
+    on_reload: () -> Unit = {},
     on_continue: () -> Unit,
 ) {
     org.astermail.android.ui.common.secure_screen()
     val colors = AsterMaterial.colors
     val context = LocalContext.current
     val request_storage_access = org.astermail.android.util.remember_downloads_permission_gate()
-    val copied_message = stringResource(R.string.copied_to_clipboard)
+    val copied_message = stringResource(R.string.recovery_codes_copied_paste_soon)
     val saved_message = stringResource(R.string.saved_file, RECOVERY_CODES_FILE_NAME)
     val failed_message = stringResource(R.string.failed_to_save)
     val print_failed_message = stringResource(R.string.print_not_available)
     var has_saved by remember { mutableStateOf(false) }
+    var print_job by remember { mutableStateOf<PrintJob?>(null) }
     var show_skip_confirm by remember { mutableStateOf(false) }
+    val last_codes = remember { arrayOf(codes) }
+    if (codes.isNotEmpty()) last_codes[0] = codes
+    val shown_codes = last_codes[0]
+    val continue_once_saved: () -> Unit = {
+        if (has_saved || is_printing(print_job)) on_continue() else show_skip_confirm = true
+    }
 
     if (show_skip_confirm) {
         AsterAlertDialog(
@@ -117,6 +129,26 @@ fun RegisterRecoveryStep(
             subtitle = stringResource(R.string.onboarding_recovery_subtitle),
         )
 
+        if (shown_codes.isEmpty() && !load_failed) {
+            aster_spinner(
+                color = colors.accent_blue,
+                stroke_width = 3.dp,
+                modifier = Modifier.size(36.dp).align(Alignment.CenterHorizontally),
+            )
+            return@onboarding_column
+        }
+        if (shown_codes.isEmpty()) {
+            onboarding_note(
+                icon = Icons.Filled.Warning,
+                text = stringResource(R.string.error_generic),
+            )
+            Spacer(Modifier.height(AsterSpacing.lg))
+            AsterSecondaryButton(label = stringResource(R.string.retry), onClick = on_reload)
+            Spacer(Modifier.height(AsterSpacing.md))
+            AsterButton(label = stringResource(R.string.continue_action), onClick = continue_once_saved)
+            return@onboarding_column
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -124,7 +156,7 @@ fun RegisterRecoveryStep(
                 .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            codes.forEachIndexed { index, code ->
+            shown_codes.forEachIndexed { index, code ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -173,7 +205,7 @@ fun RegisterRecoveryStep(
         Spacer(Modifier.height(AsterSpacing.md))
 
         onboarding_note(
-            icon = TablerIcons.AlertTriangle,
+            icon = Icons.Filled.Warning,
             text = stringResource(R.string.onboarding_recovery_note),
         )
 
@@ -182,13 +214,13 @@ fun RegisterRecoveryStep(
         settings_group {
             detail_row(
                 title = stringResource(R.string.download),
-                icon = TablerIcons.Download,
+                icon = Icons.Filled.Download,
                 on_click = {
                     request_storage_access {
                         org.astermail.android.util.save_recovery_codes_file(
                             context,
                             RECOVERY_CODES_FILE_NAME,
-                            codes,
+                            shown_codes,
                         ) { saved ->
                             if (saved) has_saved = true
                             org.astermail.android.ui.common.app_toast.show((if (saved) saved_message else failed_message).toString())
@@ -199,9 +231,9 @@ fun RegisterRecoveryStep(
             settings_row_gap()
             detail_row(
                 title = stringResource(R.string.copy_to_clipboard),
-                icon = TablerIcons.Copy,
+                icon = Icons.Filled.ContentCopy,
                 on_click = {
-                    if (copy_recovery_codes(context, codes)) {
+                    if (copy_recovery_codes(context, shown_codes)) {
                         has_saved = true
                         org.astermail.android.ui.common.app_toast.show(copied_message.toString())
                     } else {
@@ -212,12 +244,13 @@ fun RegisterRecoveryStep(
             settings_row_gap()
             detail_row(
                 title = stringResource(R.string.print_codes),
-                icon = TablerIcons.Printer,
+                icon = Icons.Filled.Print,
                 on_click = {
                     org.astermail.android.ui.common.print_recovery_codes(
                         context = context,
                         account_email = account_email,
-                        codes = codes,
+                        codes = shown_codes,
+                        on_started = { print_job = it },
                         on_failure = {
                             org.astermail.android.ui.common.app_toast.show(print_failed_message.toString())
                         },
@@ -230,12 +263,15 @@ fun RegisterRecoveryStep(
 
         AsterButton(
             label = stringResource(R.string.continue_action),
-            onClick = { if (has_saved) on_continue() else show_skip_confirm = true },
+            onClick = continue_once_saved,
         )
     }
 }
 
 private const val RECOVERY_CODES_FILE_NAME = "aster-recovery-codes.txt"
+
+private fun is_printing(job: PrintJob?): Boolean =
+    job != null && runCatching { !job.isCancelled }.getOrDefault(false)
 
 private fun copy_recovery_codes(context: Context, codes: List<String>): Boolean {
     val text = codes.joinToString("\n")
