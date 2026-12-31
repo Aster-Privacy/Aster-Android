@@ -14,4 +14,5 @@
     <string name="safety_number_clear">إزالة التحقق</string>
     <string name="safety_number_save_failed">لم يتم حفظ التحقق. حاول مرة أخرى.</string>
     <string name="safety_number_compare">مقارنة أرقام الأمان</string>
+    <string name="safety_number_key_unconfirmed">لم يُحفظ التحقق لأنه تعذّر تأكيد مفتاح جهة الاتصال هذه. حاول مرة أخرى لاحقًا.</string>
 </resources>

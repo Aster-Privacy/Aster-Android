@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail.safety
 
+import org.astermail.android.mail.ratchet.IdentityProofStatus
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import org.astermail.android.mail.ratchet.trim_lookup_address
@@ -73,6 +74,9 @@ interface SafetyNumberSource {
     fun cached_own_fingerprint(): String?
     suspend fun published_key(email: String): SafetyNumberPublishedKey?
     fun fingerprint_of(armored_public_key: String): String?
+    fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus
+    suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus
+    fun has_pending_change(email: String): Boolean = false
     fun now(): Long
 }
 
@@ -94,9 +98,24 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
             val own = source.cached_own_fingerprint()?.let { normalize_fingerprint(it) }
                 ?: normalize_fingerprint(record.own_fingerprint)
                 ?: return null
-            state_of(record, own, pinned)
+            state_of(email, record, own, pinned)
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    suspend fun check_state(raw_email: String): SafetyNumberState? {
+        val shown = read_state(raw_email)
+        val email = normalize_email(raw_email) ?: return shown
+        if (shown != null && !(shown == SafetyNumberState.CHANGED && source.has_pending_change(email))) return shown
+        return guarded {
+            val pin = source.contact_pin(email) as? SafetyNumberContactPin.Found ?: return@guarded null
+            val pinned = normalize_fingerprint(pin.fingerprint) ?: return@guarded null
+            if (source.confirm_identity(email, pinned) == IdentityProofStatus.UNSIGNED) {
+                SafetyNumberState.CHANGED
+            } else {
+                read_state(email)
+            }
         }
     }
 
@@ -121,10 +140,19 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
                 SafetyNumberRecordRead.Unreadable -> return@guarded null
                 is SafetyNumberRecordRead.Found -> read.record
             }
+            val unconfirmed = source.identity_status(email, contact) != IdentityProofStatus.CONFIRMED
+            val checked = if (record != null && (unconfirmed || source.has_pending_change(email))) {
+                guarded { source.confirm_identity(email, contact) }
+            } else {
+                null
+            }
+            val state = state_of(email, record, own, contact)
+                ?: SafetyNumberState.CHANGED.takeIf { checked == IdentityProofStatus.UNSIGNED }
+                ?: return@guarded null
             SafetyNumberView(
                 email = email,
                 groups = SafetyNumber.compute(own_bytes, contact_bytes),
-                state = state_of(record, own, contact),
+                state = state,
                 own_fingerprint = own,
                 contact_fingerprint = contact,
                 unpinned_key = if (pinned == null) published.armored_public_key else null,
@@ -143,8 +171,17 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
             else -> null
         }
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
+        if (source.has_pending_change(view.email)) {
+            source.confirm_identity(view.email, pinned)
+            if (source.has_pending_change(view.email)) return@guarded false
+        }
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
         if (own == null || own != view.own_fingerprint) return@guarded false
+        if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED &&
+            source.confirm_identity(view.email, pinned) != IdentityProofStatus.CONFIRMED
+        ) {
+            return@guarded false
+        }
         source.write_record(
             view.email,
             SafetyNumberRecord(
@@ -160,11 +197,19 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         return guarded { source.delete_record(email) } ?: false
     }
 
-    private fun state_of(record: SafetyNumberRecord?, own: String, contact: String): SafetyNumberState {
+    private fun state_of(
+        email: String,
+        record: SafetyNumberRecord?,
+        own: String,
+        contact: String,
+    ): SafetyNumberState? {
         if (record == null) return SafetyNumberState.UNVERIFIED
         val same = normalize_fingerprint(record.own_fingerprint) == own &&
             normalize_fingerprint(record.contact_fingerprint) == contact
-        return if (same) SafetyNumberState.VERIFIED else SafetyNumberState.CHANGED
+        if (!same || source.has_pending_change(email)) return SafetyNumberState.CHANGED
+        return SafetyNumberState.VERIFIED.takeIf {
+            source.identity_status(email, contact) == IdentityProofStatus.CONFIRMED
+        }
     }
 
     private suspend fun <T> guarded(block: suspend () -> T?): T? = try {

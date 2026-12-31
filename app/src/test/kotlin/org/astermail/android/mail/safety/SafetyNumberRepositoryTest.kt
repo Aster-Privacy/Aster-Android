@@ -34,7 +34,13 @@ import org.junit.Test
 class SafetyNumberRepositoryTest {
 
     private fun repository(keys_api: KeysApi) =
-        SafetyNumberRepository(mockk(relaxed = true), keys_api, mockk(relaxed = true), mockk(relaxed = true))
+        SafetyNumberRepository(
+            mockk(relaxed = true),
+            keys_api,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+        )
 
     @Test
     fun `a tagged contact reads the primary address key`() = runTest {

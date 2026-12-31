@@ -14,4 +14,5 @@
     <string name="safety_number_clear">Remover verificação</string>
     <string name="safety_number_save_failed">A verificação não foi guardada. Tente novamente.</string>
     <string name="safety_number_compare">Comparar números de segurança</string>
+    <string name="safety_number_key_unconfirmed">A verificação não foi guardada porque não foi possível confirmar a chave deste contacto. Tente novamente mais tarde.</string>
 </resources>

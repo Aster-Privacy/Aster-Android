@@ -14,4 +14,5 @@
     <string name="safety_number_clear">확인 해제</string>
     <string name="safety_number_save_failed">확인 상태가 저장되지 않았습니다. 다시 시도하세요.</string>
     <string name="safety_number_compare">안전 번호 비교</string>
+    <string name="safety_number_key_unconfirmed">이 연락처의 키를 확인할 수 없어 인증이 저장되지 않았습니다. 나중에 다시 시도하세요.</string>
 </resources>

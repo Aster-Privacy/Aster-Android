@@ -407,6 +407,16 @@ data class OwnAddressRow(
 fun own_address_entry_targets(rows: List<OwnAddressRow>): List<String> =
     rows.filter { it.is_enabled }.map { it.address }
 
+fun <T> own_addresses_to_remember(
+    rows: List<T>,
+    keys_pending: Boolean,
+    failed: (T) -> Boolean,
+    address: (T) -> String,
+): List<String>? {
+    if (keys_pending && rows.any(failed)) return null
+    return rows.filterNot(failed).map(address).filter { it.substringBefore('@', "").isNotBlank() }
+}
+
 private val cached_preferences_json = kotlinx.serialization.json.Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
@@ -1869,6 +1879,10 @@ class SettingsViewModel @Inject constructor(
                     decrypted
                 }
                 prime_own_alias_avatars(shown)
+                remember_own_addresses(
+                    org.astermail.android.mail.OwnAddressAvatarSource.ALIAS,
+                    own_addresses_to_remember(decrypted, keys_pending, { it.decryption_failed }, { it.address }),
+                )
                 _state.value = _state.value.copy(
                     aliases = shown,
                     aliases_loaded = true,
@@ -1964,6 +1978,10 @@ class SettingsViewModel @Inject constructor(
                     with_websites
                 }
                 prime_own_domain_address_avatars(shown)
+                remember_own_addresses(
+                    org.astermail.android.mail.OwnAddressAvatarSource.DOMAIN_ADDRESS,
+                    own_addresses_to_remember(with_websites, keys_pending, { it.decryption_failed }, { it.address }),
+                )
                 _state.value = _state.value.copy(
                     custom_domain_addresses = shown,
                     custom_domain_addresses_loaded = true,
@@ -8575,8 +8593,16 @@ class SettingsViewModel @Inject constructor(
             _state.value = _state.value.copy(is_loading = true, error = null)
             try {
                 val response = ghost_alias_api.list_ghost_aliases()
+                val readiness_before = capture_decrypt_readiness(session_key_store)
                 val decrypted = response.aliases.map { with_ghost_alias_hash(decrypt_ghost_alias(it)) }
+                val keys_pending = decrypted.any { it.decryption_failed } &&
+                    classify_decrypt_failure(readiness_before, capture_decrypt_readiness(session_key_store)) ==
+                    DecryptVerdict.pending
                 prime_own_ghost_avatars(decrypted)
+                remember_own_addresses(
+                    org.astermail.android.mail.OwnAddressAvatarSource.GHOST,
+                    own_addresses_to_remember(decrypted, keys_pending, { it.decryption_failed }, { it.address }),
+                )
                 _state.value = _state.value.copy(
                     ghost_aliases = decrypted,
                     ghost_aliases_settled = true,
@@ -9070,6 +9096,22 @@ class SettingsViewModel @Inject constructor(
         )
         org.astermail.android.security.SenderTrustStore.set_own_addresses(source.name, published.map { it.first })
         publish_own_address_entries(source.name, own_address_entry_targets(usable))
+    }
+
+    private fun remember_own_addresses(
+        source: org.astermail.android.mail.OwnAddressAvatarSource,
+        addresses: List<String>?,
+    ) {
+        if (addresses == null) return
+        val directory = address_directory_provider?.get() ?: return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                directory.remember_own_addresses(source.name, addresses)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun publish_own_address_entries(source: String, addresses: List<String>) {

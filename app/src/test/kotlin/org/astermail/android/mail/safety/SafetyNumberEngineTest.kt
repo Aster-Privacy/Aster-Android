@@ -22,6 +22,7 @@
 package org.astermail.android.mail.safety
 
 import kotlinx.coroutines.runBlocking
+import org.astermail.android.mail.ratchet.IdentityProofStatus
 import org.astermail.android.mail.HostedRecipientDirectory
 import org.astermail.android.ui.safety.safety_number_notice_target
 import org.astermail.android.ui.safety.safety_number_row_visible
@@ -49,6 +50,7 @@ class SafetyNumberEngineTest {
         var published: SafetyNumberPublishedKey? = null
         val fingerprints = mutableMapOf<String, String>()
         var pin_calls = 0
+        var status = IdentityProofStatus.CONFIRMED
 
         override fun contact_pin(email: String): SafetyNumberContactPin = pin
 
@@ -77,6 +79,10 @@ class SafetyNumberEngineTest {
         override fun cached_own_fingerprint(): String? = cached_own
         override suspend fun published_key(email: String): SafetyNumberPublishedKey? = published
         override fun fingerprint_of(armored_public_key: String): String? = fingerprints[armored_public_key]
+        override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus = status
+        override suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus = status
+        var pending_change = false
+        override fun has_pending_change(email: String): Boolean = pending_change
         override fun now(): Long = 1000L
     }
 
@@ -148,6 +154,19 @@ class SafetyNumberEngineTest {
         source.pin = SafetyNumberContactPin.Found(bob_new_fp)
         assertEquals(SafetyNumberState.CHANGED, engine.read_state(contact))
         assertEquals(SafetyNumberState.CHANGED, engine.load(contact)!!.state)
+    }
+
+    @Test
+    fun blocked_key_change_is_not_shown_as_verified() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        val view = engine.load(contact)!!
+        assertTrue(engine.mark_verified(view))
+        source.pending_change = true
+        assertEquals(SafetyNumberState.CHANGED, engine.read_state(contact))
+        assertEquals(SafetyNumberState.CHANGED, engine.load(contact)!!.state)
+        assertFalse(engine.mark_verified(view))
     }
 
     @Test

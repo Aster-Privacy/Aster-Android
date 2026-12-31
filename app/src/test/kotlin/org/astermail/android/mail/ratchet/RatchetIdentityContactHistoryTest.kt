@@ -40,6 +40,9 @@ import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.mail.safety.SafetyNumberRecord
+import org.astermail.android.mail.safety.SafetyNumberRepository
+import org.astermail.android.mail.safety.SafetyNumberState
+import org.astermail.android.settings.own_addresses_to_remember
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
@@ -59,6 +62,7 @@ class RatchetIdentityContactHistoryTest {
     private val write_log = mutableListOf<Pair<String, Set<String>>>()
     private var failing_commits = false
     private var failing_reads = false
+    private var unreadable_key_suffix: String? = null
     private val first_conversation = "conv-first"
     private val second_conversation = "conv-second"
     private val peer_alias = "peer.side@aster.cx"
@@ -127,7 +131,13 @@ class RatchetIdentityContactHistoryTest {
     private fun fake_prefs(): SharedPreferences {
         val prefs = mockk<SharedPreferences>()
         every { prefs.edit() } answers { new_editor() }
-        every { prefs.getString(any(), any()) } answers { values[firstArg()] as? String ?: secondArg<String?>() }
+        every { prefs.getString(any(), any()) } answers {
+            val key = firstArg<String>()
+            if (unreadable_key_suffix?.let { key.endsWith(it) } == true) {
+                throw IllegalStateException("storage unavailable")
+            }
+            values[key] as? String ?: secondArg<String?>()
+        }
         every { prefs.getBoolean(any(), any()) } answers { values[firstArg()] as? Boolean ?: secondArg<Boolean>() }
         every { prefs.getInt(any(), any()) } answers { values[firstArg()] as? Int ?: secondArg<Int>() }
         every { prefs.getLong(any(), any()) } answers { values[firstArg()] as? Long ?: secondArg<Long>() }
@@ -296,6 +306,346 @@ class RatchetIdentityContactHistoryTest {
     private fun owner_fingerprint(): String =
         checkNotNull(PrekeyBindingVerifier.owner_fingerprint(owner_pair.armored_public_key))
 
+    private fun safety_numbers(): SafetyNumberRepository {
+        val keys_api = mockk<KeysApi>()
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse(username = "peer.side", public_key = owner_pair.armored_public_key, internal = true)
+        return SafetyNumberRepository(store, keys_api, mockk(relaxed = true), session_key_store, ratchet_api)
+    }
+
+    private val own_conversation by lazy { X3dh.derive_conversation_id(own_address, peer_alias) }
+
+    private fun load_own_addresses(vararg aliases: String) {
+        store.remember_own_addresses("ALIAS", aliases.toList())
+        store.remember_own_addresses("DOMAIN_ADDRESS", emptyList())
+        store.remember_own_addresses("GHOST", emptyList())
+    }
+
+    private suspend fun verify(list_loaded: Boolean = true): SafetyNumberRepository {
+        if (list_loaded) load_own_addresses()
+        trust_owner()
+        assertTrue(
+            store.save_safety_number_record(peer_alias, SafetyNumberRecord("OWN", owner_fingerprint(), 1L)),
+        )
+        return safety_numbers()
+    }
+
+    private suspend fun verified_contact(): SafetyNumberRepository {
+        val first = sibling_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, first.kem_identity_key)
+        val numbers = verify()
+        serve_at(peer_alias, first)
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        return numbers
+    }
+
+    private suspend fun accept_on_send(entry: PrekeyBundleResponse) {
+        val method = RatchetEncryptor::class.java.getDeclaredMethod(
+            "verify_identity_pin",
+            String::class.java,
+            String::class.java,
+            PrekeyBundleResponse::class.java,
+            Continuation::class.java,
+        )
+        method.isAccessible = true
+        val encryptor = send_encryptor()
+        val rejected = runCatching {
+            suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
+                method.invoke(encryptor, own_conversation, peer_alias, entry, cont)
+            }
+        }
+        assertTrue(rejected.isFailure)
+        assertTrue(store.acknowledge_sender(peer_alias).isNotEmpty())
+        assertEquals(fp(entry.kem_identity_key), store.pinned_fingerprint(own_conversation))
+    }
+
+    private suspend fun accept_on_receive(entry: PrekeyBundleResponse) {
+        call_private(
+            "record_identity_pin",
+            listOf(String::class.java, String::class.java, String::class.java),
+            listOf(own_conversation, peer_alias, entry.kem_identity_key),
+        )
+        assertTrue(store.acknowledge_sender(peer_alias).isNotEmpty())
+        assertEquals(fp(entry.kem_identity_key), store.pinned_fingerprint(own_conversation))
+    }
+
+    private suspend fun confirm(numbers: SafetyNumberRepository): SafetyNumberState? {
+        return numbers.check_state(peer_alias)
+    }
+
+    private fun serve_unsigned(entry: PrekeyBundleResponse) {
+        serve_at(peer_alias, entry)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns entry
+    }
+
+    private fun go_offline() {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+    }
+
+    private suspend fun verified_primary(account: PrekeyBundleResponse): SafetyNumberRepository {
+        store.pin_if_absent(own_conversation, peer_alias, account.kem_identity_key)
+        val numbers = verify()
+        serve_primary(account)
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        return numbers
+    }
+
+    private fun serve_primary(account: PrekeyBundleResponse) {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns account
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns account
+    }
+
+    @Test
+    fun `a primary contact returns to verified after a blocked key change reverts`() = runTest {
+        val numbers = verified_primary(owner_signed_account_bundle(new_source()))
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
+        assertEquals(SafetyNumberState.CHANGED, numbers.read_state(peer_alias))
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `a blocked key change stays while the flagged key is still served`() = runTest {
+        val numbers = verified_primary(owner_signed_account_bundle(new_source()))
+        val replacement = owner_signed_account_bundle(new_source())
+        store.flag_identity_change(own_conversation, peer_alias, replacement.kem_identity_key, 3L)
+        serve_primary(replacement)
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+        assertTrue(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `a new owner signed key that is served returns to verified`() = runTest {
+        val numbers = verified_primary(owner_signed_account_bundle(new_source()))
+        val replacement = owner_signed_account_bundle(new_source())
+        assertTrue(store.adopt_endorsed_identity(own_conversation, peer_alias, replacement.kem_identity_key, 3L))
+        assertTrue(store.has_pending_change(peer_alias))
+        serve_primary(replacement)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `an alias with its own account key returns to verified`() = runTest {
+        val numbers = verified_contact()
+        serve_account_bundle(owner_signed_account_bundle(new_source()))
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `a blocked key change stays while a lookup fails`() = runTest {
+        val numbers = verified_contact()
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+        assertTrue(store.has_pending_change(peer_alias))
+    }
+
+    private fun serve_account_bundle(account: PrekeyBundleResponse) {
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns account
+    }
+
+    @Test
+    fun `an unproven pin moves to the signed sibling key`() = runTest {
+        val first = address_entry(new_source(), peer_alias)
+        val sibling = sibling_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, first.kem_identity_key)
+        val numbers = verify()
+        assertTrue(store.adopt_sibling_identity(peer_alias, sibling.kem_identity_key))
+        serve_at(peer_alias, sibling)
+        serve_account_bundle(owner_signed_account_bundle(new_source()))
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertEquals(fp(sibling.kem_identity_key), store.pinned_fingerprint(own_conversation))
+    }
+
+    @Test
+    fun `accepting an unsigned replacement on send ends the verified state`() = runTest {
+        val numbers = verified_contact()
+        val unsigned = address_entry(new_source(), peer_alias)
+
+        accept_on_send(unsigned)
+        serve_unsigned(unsigned)
+
+        assertNotEquals(SafetyNumberState.VERIFIED, numbers.read_state(peer_alias))
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `accepting an unsigned replacement on receive ends the verified state`() = runTest {
+        val numbers = verified_contact()
+        val unsigned = address_entry(new_source(), peer_alias)
+
+        accept_on_receive(unsigned)
+        serve_unsigned(unsigned)
+
+        assertNotEquals(SafetyNumberState.VERIFIED, numbers.read_state(peer_alias))
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a replacement key signed by the verified owner returns to verified`() = runTest {
+        val numbers = verified_contact()
+        val signed = sibling_entry(new_source(), peer_alias)
+
+        accept_on_send(signed)
+        serve_at(peer_alias, signed)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+    }
+
+    @Test
+    fun `a signed key after an unsigned one returns to verified`() = runTest {
+        val numbers = verified_contact()
+        val unsigned = address_entry(new_source(), peer_alias)
+        accept_on_receive(unsigned)
+        serve_unsigned(unsigned)
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+
+        val signed = sibling_entry(new_source(), peer_alias)
+        accept_on_send(signed)
+        serve_at(peer_alias, signed)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+    }
+
+    @Test
+    fun `an unsigned result is rechecked and not saved`() = runTest {
+        val replacement = new_source()
+        val unsigned = address_entry(replacement, peer_alias)
+        val numbers = verified_contact()
+        accept_on_send(unsigned)
+        serve_unsigned(unsigned)
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+        assertNull(numbers.read_state(peer_alias))
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+
+        serve_at(peer_alias, unsigned.copy(owner_signature = owner_signature_for(unsigned, peer_alias)))
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+    }
+
+    @Test
+    fun `a contact already holding an unsigned key is checked and marked changed`() = runTest {
+        val unsigned = address_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, unsigned.kem_identity_key)
+        val numbers = verify()
+        serve_unsigned(unsigned)
+
+        assertNull(numbers.read_state(peer_alias))
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a signature over another key does not confirm the pinned key`() = runTest {
+        val pinned = address_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, pinned.kem_identity_key)
+        val numbers = verify()
+        serve_at(peer_alias, sibling_entry(new_source(), peer_alias))
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns pinned
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `an unchecked key shows no state while offline`() = runTest {
+        val numbers = verified_contact()
+        val replacement = address_entry(new_source(), peer_alias)
+        accept_on_send(replacement)
+        go_offline()
+
+        assertNull(confirm(numbers))
+    }
+
+    @Test
+    fun `an unreadable pinned key shows no state`() = runTest {
+        val numbers = verified_contact()
+
+        unreadable_key_suffix = "pin_$own_conversation"
+
+        assertNull(numbers.read_state(peer_alias))
+    }
+
+    @Test
+    fun `an older identity without a signature record does not matter when no pin is found`() = runTest {
+        val old = sibling_entry(new_source(), peer_alias)
+        val current = sibling_entry(new_source(), peer_alias)
+        store.remember_sender_identity(peer_alias, old.kem_identity_key)
+        store.remember_sender_identity(peer_alias, current.kem_identity_key)
+        val numbers = verify()
+        serve_at(peer_alias, current)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+    }
+
+    @Test
+    fun `an unsigned key in an alias conversation is not missed while the address list is missing`() = runTest {
+        val alias = "second.me@astermail.org"
+        val signed = sibling_entry(new_source(), peer_alias)
+        val unsigned = address_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, signed.kem_identity_key)
+        store.pin_if_absent(X3dh.derive_conversation_id(alias, peer_alias), peer_alias, unsigned.kem_identity_key)
+        val numbers = verify(list_loaded = false)
+        serve_at(peer_alias, signed)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns signed
+
+        assertNull(confirm(numbers))
+
+        load_own_addresses(alias)
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a source with a row waiting for keys is not saved as loaded`() = runTest {
+        val alias = "second.me@astermail.org"
+        val signed = sibling_entry(new_source(), peer_alias)
+        val unsigned = address_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, signed.kem_identity_key)
+        store.pin_if_absent(X3dh.derive_conversation_id(alias, peer_alias), peer_alias, unsigned.kem_identity_key)
+        val numbers = verify(list_loaded = false)
+        serve_at(peer_alias, signed)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns signed
+        store.remember_own_addresses("DOMAIN_ADDRESS", emptyList())
+        store.remember_own_addresses("GHOST", emptyList())
+        val pending_rows = listOf(alias to true)
+
+        own_addresses_to_remember(pending_rows, true, { it.second }, { it.first })
+            ?.let { store.remember_own_addresses("ALIAS", it) }
+
+        assertNull(confirm(numbers))
+
+        own_addresses_to_remember(listOf(alias to false), false, { it.second }, { it.first })
+            ?.let { store.remember_own_addresses("ALIAS", it) }
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+    }
+
+    @Test
+    fun `a row that can never be opened does not hold back the other addresses`() {
+        val rows = listOf("second.me@astermail.org" to false, "" to true)
+
+        assertEquals(
+            listOf("second.me@astermail.org"),
+            own_addresses_to_remember(rows, false, { it.second }, { it.first }),
+        )
+    }
+
+    @Test
+    fun `a contact with no pinned identity stays verified`() = runTest {
+        val numbers = verify()
+
+        assertEquals(SafetyNumberState.VERIFIED, numbers.read_state(peer_alias))
+    }
+
     private fun send_encryptor(): RatchetEncryptor {
         val keys_api = mockk<KeysApi>(relaxed = true)
         coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
@@ -391,7 +741,10 @@ class RatchetIdentityContactHistoryTest {
         session_key_store = mockk(relaxed = true)
         every { session_key_store.get_user_email() } returns own_address
         every { session_key_store.get_ratchet_previous_keys_json() } returns null
-        store = RatchetIdentityPinStore(mockk(relaxed = true), SessionKeyStore(null))
+        store = RatchetIdentityPinStore(
+            mockk(relaxed = true),
+            SessionKeyStore(null).also { it.put_user_email(own_address) },
+        )
         owner_keys = mockk()
         coEvery { owner_keys.account_public_key(any(), any()) } returns null
         val directory = AddressIdentityDirectory(session_key_store, ratchet_api, store, owner_keys)
