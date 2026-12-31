@@ -270,6 +270,29 @@ class external_account_label_test {
     }
 
     @Test
+    fun a_refused_first_sync_does_not_follow_a_successful_sign_in_with_an_error() {
+        val refusal = CompletableDeferred<Unit>()
+        links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
+        has_accounts(account("new", address))
+        coEvery { api.complete_oauth(any()) } returns OAuthCompleteResponse(success = true, provider = "yahoo")
+        coEvery { api.trigger_sync(any()) } coAnswers {
+            refusal.await()
+            throw ApiError.RateLimited()
+        }
+        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        wait_for { it.oauth_connected == 1 && it.connecting_provider == null && "new" in it.syncing_tokens }
+        refusal.complete(Unit)
+        assertNull(wait_for { "new" !in it.syncing_tokens }.error)
+    }
+
+    @Test
+    fun a_refused_sync_someone_asked_for_is_still_shown() {
+        coEvery { api.trigger_sync(any()) } throws ApiError.RateLimited()
+        view_model.trigger_sync("acct")
+        assertEquals(ExternalAccountsError.SYNC_FAILED, wait_for { it.error != null }.error)
+    }
+
+    @Test
     fun a_lost_reply_still_counts_when_the_account_was_added() {
         links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
         has_accounts(account("new", address))
