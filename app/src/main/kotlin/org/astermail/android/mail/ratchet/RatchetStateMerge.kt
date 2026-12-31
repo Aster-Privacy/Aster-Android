@@ -161,7 +161,8 @@ object RatchetStateMerge {
         remote_versioned: Boolean = true,
     ): RatchetState? {
         if (local.conversation_id != remote.conversation_id) return null
-        if (same_epoch(local, remote) || shares_session_sender(local, remote)) return null
+        if (same_epoch(local, remote)) return null
+        if (shares_session_sender(local, remote) && newer_session(local, remote) == null) return null
         if (pick_winner(local, remote, remote_versioned) === remote) return local
         return if (remote_versioned) pending_copy(remote, listOf(local)) else null
     }
@@ -185,7 +186,14 @@ object RatchetStateMerge {
         else -> if (root_key_tie_break(local) > root_key_tie_break(remote)) local else remote
     }
 
+    private fun newer_session(a: RatchetState, b: RatchetState): RatchetState? {
+        if (a.created_at <= 0L || b.created_at <= 0L || a.created_at == b.created_at) return null
+        if (!a.session_binding.isNullOrEmpty() && a.session_binding == b.session_binding) return null
+        return if (a.created_at > b.created_at) a else b
+    }
+
     private fun pick_winner(local: RatchetState, remote: RatchetState, remote_versioned: Boolean): RatchetState {
+        newer_session(local, remote)?.let { return it }
         if (remote_versioned) return pick_newer_epoch(local, remote)
         if (remote.created_at <= 0L || local.created_at <= 0L || remote.created_at < local.created_at) return local
         if (remote.epoch != local.epoch) return if (remote.epoch > local.epoch) remote else local
