@@ -307,7 +307,7 @@ class ExternalAccountsViewModel @Inject constructor(
         }
         load()
         load_missing_labels()
-        trigger_sync(linked.account_token)
+        trigger_sync(linked.account_token, show_failure = false)
         return null
     }
 
@@ -426,7 +426,7 @@ class ExternalAccountsViewModel @Inject constructor(
                 define_quietly(label, email)
                 _state.value = _state.value.copy(manual_submitting = false, manual_success = true)
                 load()
-                trigger_sync(token)
+                trigger_sync(token, show_failure = false)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (limit: org.astermail.android.api.ApiError.PlanLimitExceeded) {
@@ -471,7 +471,11 @@ class ExternalAccountsViewModel @Inject constructor(
         }
     }
 
-    fun trigger_sync(account_token: String, on_result: ((Boolean) -> Unit)? = null) {
+    fun trigger_sync(
+        account_token: String,
+        show_failure: Boolean = true,
+        on_result: ((Boolean) -> Unit)? = null,
+    ) {
         viewModelScope.launch {
             _state.value = _state.value.copy(
                 syncing_tokens = _state.value.syncing_tokens + account_token,
@@ -487,7 +491,7 @@ class ExternalAccountsViewModel @Inject constructor(
             if (failed) {
                 _state.value = _state.value.copy(
                     syncing_tokens = _state.value.syncing_tokens - account_token,
-                    error = ExternalAccountsError.SYNC_FAILED,
+                    error = if (show_failure) ExternalAccountsError.SYNC_FAILED else _state.value.error,
                 )
             } else {
                 watch_sync(account_token, previous)

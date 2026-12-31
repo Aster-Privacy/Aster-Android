@@ -21,6 +21,8 @@
 
 package org.astermail.android.crypto.storage_rotation
 
+import org.astermail.android.mail.ratchet.IDENTITY_ESCROW_PREFIX
+
 const val ESCROW_LIST_PATH = "/crypto/v1/ratchet/plaintexts"
 const val ESCROW_UPSERT_PATH = "/crypto/v1/ratchet/plaintext"
 private const val ESCROW_PAGE_SIZE = 500
@@ -48,6 +50,7 @@ sealed class EscrowOpen {
 }
 
 fun open_escrow_row(keys: ResealKeys, message_id: String, ciphertext_b64: String?, nonce_b64: String?): EscrowOpen {
+    if (message_id.startsWith(IDENTITY_ESCROW_PREFIX)) return EscrowOpen.Current
     val ciphertext = decode_b64(ciphertext_b64) ?: return EscrowOpen.Unreadable
     val nonce = decode_b64(nonce_b64) ?: return EscrowOpen.Unreadable
     val modes = escrow_aad_modes(message_id)

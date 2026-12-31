@@ -68,6 +68,7 @@ interface MailApi {
         direction: String? = null,
         pinned_first: Boolean? = null,
         is_read: Boolean? = null,
+        has_attachments: Boolean? = null,
         exclude_moved_sent: Boolean? = null,
     ): MailItemsListResponse
 
@@ -264,6 +265,7 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
         direction: String?,
         pinned_first: Boolean?,
         is_read: Boolean?,
+        has_attachments: Boolean?,
         exclude_moved_sent: Boolean?,
     ): MailItemsListResponse {
         val response = client.http.get("${client.base_url}$base/messages") {
@@ -293,6 +295,7 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
             direction?.let { parameter("direction", it) }
             pinned_first?.let { parameter("pinned_first", it) }
             is_read?.let { parameter("is_read", it) }
+            has_attachments?.let { parameter("has_attachments", it) }
             exclude_moved_sent?.let { parameter("exclude_moved_sent", it) }
         }
         return decode_or_throw(response)

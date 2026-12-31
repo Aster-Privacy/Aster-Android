@@ -257,6 +257,7 @@ class MessageEscrowTest {
         coEvery { history.remember() } returns true
         coEvery { history.allows_older() } returns true
         every { store.write_master_key() } answers { b64(base_key_b64) }
+        every { store.identity_jwk_candidates() } returns emptyList()
         return store
     }
 
