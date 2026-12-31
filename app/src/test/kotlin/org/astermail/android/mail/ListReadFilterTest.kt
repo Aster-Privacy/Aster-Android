@@ -67,6 +67,19 @@ class ListReadFilterTest {
     }
 
     @Test
+    fun the_attachments_filter_is_sent_to_the_server_without_a_read_state() {
+        val filter = org.astermail.android.ui.mail.read_filter_for_inbox_filter(
+            org.astermail.android.ui.mail.inbox_filter_attachments,
+        )
+        assertEquals(ListReadFilter.attachments, filter)
+        assertEquals(true, list_attachment_filter_query(filter))
+        assertNull(list_read_filter_query(filter))
+        assertNull(list_attachment_filter_query(ListReadFilter.unread))
+        assertEquals(ListReadFilter.all, effective_read_filter("drafts", filter))
+        assertFalse(read_filter_allows_cache_write(filter))
+    }
+
+    @Test
     fun mark_all_follows_the_folder_count_when_no_loaded_row_is_unread() {
         assertTrue(mark_all_has_unread(filter_active = false, loaded_has_unread = false, server_unread_count = 23))
         assertFalse(mark_all_has_unread(filter_active = false, loaded_has_unread = false, server_unread_count = 0))
