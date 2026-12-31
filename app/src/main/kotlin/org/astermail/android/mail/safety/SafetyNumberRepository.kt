@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.encryption.EncryptionApi
 import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.CryptoNative
 import org.astermail.android.crypto.ratchet.AddressIdentity
@@ -145,22 +146,29 @@ class SafetyNumberRepository @Inject constructor(
             ?.let { SafetyNumberEngine.normalize_fingerprint(it) }
             ?: return IdentityProofStatus.UNKNOWN
         if (served_owner != owner_fingerprint) return IdentityProofStatus.UNSIGNED
-        val address = confirm_address_entry(username, email, owner_key, served_owner)
+        val scoped_entry = ratchet_api.fetch_address_prekey_bundle(username, email)
+        val address = scoped_entry?.takeIf { it.address_scoped == true }
+            ?.let { confirm_address_entry(it, email, owner_key, served_owner) }
         val pending = pins.has_pending_change(email)
         if (!pending && pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED) {
             return IdentityProofStatus.CONFIRMED
         }
-        val account = confirm_account_bundle(username, email, owner_key, served_owner)
-        val live = listOfNotNull(address, account)
-        val signed = live.filter { it.result == PrekeyBindingResult.VERIFIED }
-        if (pins.identity_status(email, owner_fingerprint) != IdentityProofStatus.CONFIRMED) {
-            signed.firstOrNull { pins.move_pin_to_sibling(email, it.identity_key) }
+        val bundle = ratchet_api.fetch_prekey_bundle(username, email)
+        val account = bundle?.let { confirm_account_bundle(it, email, owner_key, served_owner) }
+        val used = address ?: account
+        if (used?.result == PrekeyBindingResult.VERIFIED &&
+            pins.identity_status(email, owner_fingerprint) != IdentityProofStatus.CONFIRMED
+        ) {
+            pins.move_pin_to_sibling(email, used.identity_key)
         }
-        val inconclusive = live.isEmpty() || live.any { it.result == PrekeyBindingResult.UNVERIFIABLE }
+        val inconclusive = used == null || listOfNotNull(address, account)
+            .any { it.result == PrekeyBindingResult.UNVERIFIABLE }
         return when {
             pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED -> {
-                if (live.isNotEmpty() && signed.size == live.size &&
-                    signed.all { pins.is_trusted_identity(email, it.identity_key) }
+                if (used != null && used.result == PrekeyBindingResult.VERIFIED &&
+                    pins.is_trusted_identity(email, used.identity_key) &&
+                    scoped_entry != null && bundle != null &&
+                    !pins.serves_flagged_identity(email, listOf(scoped_entry.kem_identity_key, bundle.kem_identity_key))
                 ) {
                     pins.drop_reverted_changes(email)
                 }
@@ -173,13 +181,12 @@ class SafetyNumberRepository @Inject constructor(
 
     private class LiveEntry(val result: PrekeyBindingResult?, val identity_key: String)
 
-    private suspend fun confirm_address_entry(
-        username: String,
+    private fun confirm_address_entry(
+        entry: PrekeyBundleResponse,
         email: String,
         owner_key: String,
         owner: String,
-    ): LiveEntry? {
-        val entry = ratchet_api.fetch_address_prekey_bundle(username, email) ?: return null
+    ): LiveEntry {
         val signature = entry.owner_signature?.takeIf { it.isNotBlank() }
             ?: return LiveEntry(PrekeyBindingResult.UNSIGNED_LEGACY, entry.kem_identity_key)
         val results = AddressIdentity.entry_forms(email).map { form ->
@@ -199,13 +206,12 @@ class SafetyNumberRepository @Inject constructor(
         return LiveEntry(PrekeyBindingResult.VERIFIED, entry.kem_identity_key)
     }
 
-    private suspend fun confirm_account_bundle(
-        username: String,
+    private fun confirm_account_bundle(
+        bundle: PrekeyBundleResponse,
         email: String,
         owner_key: String,
         owner: String,
-    ): LiveEntry? {
-        val bundle = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
+    ): LiveEntry {
         if (!PrekeyBindingVerifier.is_pgp_signature(bundle.signed_prekey_signature)) {
             return LiveEntry(PrekeyBindingResult.UNSIGNED_LEGACY, bundle.kem_identity_key)
         }

@@ -376,6 +376,15 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
+    fun serves_flagged_identity(email: String, identity_keys_b64: List<String>): Boolean {
+        val contact = contact_of(email) ?: return true
+        refresh_scope()
+        val served = identity_keys_b64.map { fingerprint(it) ?: return true }.toSet()
+        return synchronized(pending_guard) {
+            pending.value.any { concerns(it, contact) && it.current_fingerprint in served }
+        }
+    }
+
     fun is_trusted_identity(email: String, identity_key_b64: String): Boolean = runCatching {
         val contact = contact_of(email) ?: return@runCatching false
         val identity = fingerprint(identity_key_b64) ?: return@runCatching false

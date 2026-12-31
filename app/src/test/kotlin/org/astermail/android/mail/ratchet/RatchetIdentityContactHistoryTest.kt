@@ -383,11 +383,23 @@ class RatchetIdentityContactHistoryTest {
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
     }
 
+    private suspend fun verified_primary(account: PrekeyBundleResponse): SafetyNumberRepository {
+        store.pin_if_absent(own_conversation, peer_alias, account.kem_identity_key)
+        val numbers = verify()
+        serve_primary(account)
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        return numbers
+    }
+
+    private fun serve_primary(account: PrekeyBundleResponse) {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns account
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns account
+    }
+
     @Test
-    fun `a blocked key change that reverts returns to verified`() = runTest {
-        val numbers = verified_contact()
+    fun `a primary contact returns to verified after a blocked key change reverts`() = runTest {
+        val numbers = verified_primary(owner_signed_account_bundle(new_source()))
         store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
-        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
         assertEquals(SafetyNumberState.CHANGED, numbers.read_state(peer_alias))
 
         assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
@@ -395,14 +407,38 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
-    fun `a blocked key change stays while an unsigned key is served`() = runTest {
-        val numbers = verified_contact()
-        val unsigned = address_entry(new_source(), peer_alias)
-        store.flag_identity_change(own_conversation, peer_alias, unsigned.kem_identity_key, 3L)
-        serve_unsigned(unsigned)
+    fun `a blocked key change stays while the flagged key is still served`() = runTest {
+        val numbers = verified_primary(owner_signed_account_bundle(new_source()))
+        val replacement = owner_signed_account_bundle(new_source())
+        store.flag_identity_change(own_conversation, peer_alias, replacement.kem_identity_key, 3L)
+        serve_primary(replacement)
 
         assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
         assertTrue(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `an alias with its own account key returns to verified`() = runTest {
+        val numbers = verified_contact()
+        serve_account_bundle(owner_signed_account_bundle(new_source()))
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `a blocked key change stays while a lookup fails`() = runTest {
+        val numbers = verified_contact()
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+        assertTrue(store.has_pending_change(peer_alias))
+    }
+
+    private fun serve_account_bundle(account: PrekeyBundleResponse) {
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns account
     }
 
     @Test
@@ -413,7 +449,7 @@ class RatchetIdentityContactHistoryTest {
         val numbers = verify()
         assertTrue(store.adopt_sibling_identity(peer_alias, sibling.kem_identity_key))
         serve_at(peer_alias, sibling)
-        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+        serve_account_bundle(owner_signed_account_bundle(new_source()))
 
         assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
         assertEquals(fp(sibling.kem_identity_key), store.pinned_fingerprint(own_conversation))
