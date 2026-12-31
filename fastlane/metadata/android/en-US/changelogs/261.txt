@@ -1,0 +1,13 @@
+New:
+
+- Turn on stacked cards to see each conversation as a stack.
+- Attach your public key when you write a message.
+- Use one signature on several addresses.
+- Save contacts without an email address.
+
+Fixed:
+
+- Mail checks for new messages when you return to the app.
+- A canceled scheduled message stays in your drafts.
+- The attachments filter covers the whole folder.
+- Before you send an attachment, Mail might ask you to compare a contact's safety number.
