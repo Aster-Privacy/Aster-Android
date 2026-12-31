@@ -103,6 +103,7 @@ class SessionKeyStore(context: Context? = null) {
 
     private val preference_records = KeyPinFile(pin_context, "aster_preference_records_v2")
     private val preference_memory = HashMap<String, String>()
+    private val lane_replay_queues = HashMap<String, String>()
 
     private val scheduled_untagged_snapshots = HashMap<String, ScheduledUntaggedSnapshot>()
 
@@ -1425,6 +1426,29 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun put_lane_replay_queue(user: String, json: String?) {
+        synchronized(lock) {
+            val name = key_lane_replay_queue_prefix + user
+            if (pin_context == null) {
+                if (json == null) lane_replay_queues.remove(user) else lane_replay_queues[user] = json
+                return
+            }
+            if (!preference_records.readable()) return
+            val stored = preference_records.prefs ?: return
+            if (json == null) {
+                if (stored.contains(name)) stored.edit().remove(name).commit()
+            } else {
+                stored.edit().putString(name, json).commit()
+            }
+        }
+    }
+
+    fun get_lane_replay_queue(user: String): String? = synchronized(lock) {
+        if (pin_context == null) return lane_replay_queues[user]
+        if (!preference_records.readable()) return null
+        preference_records.prefs?.getString(key_lane_replay_queue_prefix + user, null)
+    }
+
     fun get_user_id(): String? {
         fields {
             return user_id
@@ -1529,6 +1553,7 @@ class SessionKeyStore(context: Context? = null) {
 
     companion object {
         private const val prefs_name = "aster_session_keys_v1"
+        private const val key_lane_replay_queue_prefix = "lane_replay_queue_"
         private val plain_names = setOf("user_id", "user_email")
         private const val vault_salts_prefs_name = "aster_vault_salts_v1"
         private const val constant_use_prefs_name = "aster_constant_use_v1"

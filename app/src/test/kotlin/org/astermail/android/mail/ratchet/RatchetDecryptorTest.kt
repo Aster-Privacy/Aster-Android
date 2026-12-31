@@ -521,6 +521,7 @@ class RatchetDecryptorTest {
         plaintext_cache: RatchetPlaintextCache,
         account: ReceiverKeys,
         escrow: MessageEscrow = escrow_returning(null),
+        lane_vault: LaneReplayVault = MemoryLaneReplayVault(),
     ): RatchetDecryptor {
         val syncer = mockk<RatchetStateSyncer>(relaxed = true)
         coEvery { syncer.fetch_from_server(any()) } returns null
@@ -536,6 +537,7 @@ class RatchetDecryptorTest {
             plaintext_cache = plaintext_cache,
             identity_pins = identity_pins,
             escrow = escrow,
+            lane_vault = lane_vault,
         )
     }
 
@@ -1401,6 +1403,34 @@ class RatchetDecryptorTest {
     }
 
     @Test
+    fun `a session start lane is not recorded once the account changed while it was being judged`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(
+                x3dh_v = X3dh.VERSION_KEY_BOUND,
+                recovery = lane_for(fixture, enc0, RecoveryLaneBinding.TRANSCRIPT),
+            ),
+        )
+        val pins = undecided_pins(SenderIdentityContinuity.KNOWN)
+        val decryptor = undecided_decryptor(
+            fixture,
+            mutableListOf(),
+            pins,
+            tracking_cache(OpeningMarks()),
+            account,
+            lane_vault = SwitchingLaneVault(),
+        )
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_undecided"))
+
+        coVerify(exactly = 0) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `a lane for a message whose session start was undecided opens unverified and stays marked`() = runTest {
         val fixture = build_fixture()
         val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
@@ -1413,6 +1443,39 @@ class RatchetDecryptorTest {
         assertEquals(true, marks.unauthenticated["msg_lane"])
         assertEquals(true, marks.unconfirmed["msg_lane"])
         assertTrue("msg_lane" in marks.undecided)
+    }
+
+    private class SwitchingLaneVault(
+        private val keys: SessionKeyStore = SessionKeyStore(null).also { it.put_user_id("user1") },
+    ) : LaneReplayVault(mockk(relaxed = true), keys) {
+        private var account = 1
+
+        override suspend fun record(sender_email: String): LaneReplayRecord {
+            account += 1
+            keys.put_user_id("user$account")
+            return LaneReplay.EMPTY
+        }
+
+        override suspend fun stored_senders(): List<String> = emptyList()
+    }
+
+    @Test
+    fun `a lane is not recorded once the account changed while it was being judged`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
+        val pins = spyk(known_sender_store(fixture))
+        val decryptor = lane_decryptor(
+            fixture,
+            stale_state,
+            tracking_cache(OpeningMarks()),
+            escrow_returning(null),
+            pins,
+            SwitchingLaneVault(),
+        )
+
+        assertEquals("third message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"))
+
+        coVerify(exactly = 0) { pins.claim_lane_nonce(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

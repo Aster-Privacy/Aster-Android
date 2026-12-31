@@ -2018,6 +2018,7 @@ class AuthRepository @Inject constructor(
         email?.let { runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
         runCatching { org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(account_id) }
+        runCatching { session_key_store.put_lane_replay_queue(account_id, null) }
         runCatching { mail_repository.forget_own_authored(account_id) }
         runCatching { mail_repository.forget_seal_marks(account_id) }
         runCatching { database().contact_cache_dao().clear_for_account(account_id) }
@@ -2686,6 +2687,7 @@ class AuthRepository @Inject constructor(
             org.astermail.android.security.SenderTrustStore.clear()
             org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
             org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
+            runCatching { current_id?.let { session_key_store.put_lane_replay_queue(it, null) } }
             org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
             org.astermail.android.contacts.ContactPhotoDirectory.clear()
             org.astermail.android.notifications.NotificationAvatars.clear()
@@ -3594,6 +3596,7 @@ class AuthRepository @Inject constructor(
                     org.astermail.android.security.SenderTrustStore.clear()
                     org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
                     org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
+                    runCatching { current_id?.let { session_key_store.put_lane_replay_queue(it, null) } }
                     org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
                     org.astermail.android.contacts.ContactPhotoDirectory.clear()
                     org.astermail.android.notifications.NotificationAvatars.clear()
