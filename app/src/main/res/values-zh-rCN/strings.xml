@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">同步失败。请检查账户凭据后重试。</string>
     <string name="ext_manual_saved">已添加账户。正在开始同步…</string>
     <string name="ext_last_sync">上次同步：%1$s</string>
-    <string name="ext_section_oauth">快速切换</string>
+    <string name="ext_section_oauth">使用您的提供商登录</string>
+    <string name="ext_error_oauth_not_connected">无法连接您的账户。请重新登录。</string>
+    <string name="ext_error_oauth_denied">您已取消登录，因此未连接任何账户。</string>
+    <string name="ext_error_oauth_expired">登录已过期。请重新登录。</string>
+    <string name="ext_error_oauth_limit">您已达到套餐包含的关联账户数量。</string>
+    <string name="ext_error_oauth_wrong_account">此次登录是从另一个 Aster 账户发起的。请切换到该账户，或在此处重新登录。</string>
+    <string name="ext_label_missing">此账户没有标签，因此其邮件仅显示在收件箱中。创建标签即可单独查看此账户的新邮件。</string>
+    <string name="ext_label_created">已创建标签</string>
+    <string name="ext_error_label_failed">无法创建标签。请重试。</string>
     <string name="ext_oauth_body">使用您的提供商登录，一步即可连接账户。</string>
     <string name="ext_oauth_connect_microsoft">使用 Microsoft 登录</string>
     <string name="ext_oauth_connect_yahoo">使用 Yahoo 登录</string>

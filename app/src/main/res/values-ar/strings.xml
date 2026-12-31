@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">فشلت المزامنة. تحقق من بيانات اعتماد الحساب وأعد المحاولة.</string>
     <string name="ext_manual_saved">تمت إضافة الحساب. جارٍ بدء المزامنة…</string>
     <string name="ext_last_sync">آخر مزامنة: %1$s</string>
-    <string name="ext_section_oauth">تبديل سريع</string>
+    <string name="ext_section_oauth">تسجيل الدخول عبر مزوّدك</string>
+    <string name="ext_error_oauth_not_connected">تعذر ربط حسابك. حاول تسجيل الدخول مرة أخرى.</string>
+    <string name="ext_error_oauth_denied">لقد ألغيت تسجيل الدخول، لذا لم يتم ربط أي حساب.</string>
+    <string name="ext_error_oauth_expired">انتهت صلاحية تسجيل الدخول. حاول تسجيل الدخول مرة أخرى.</string>
+    <string name="ext_error_oauth_limit">لقد بلغت عدد الحسابات المرتبطة المتاح في خطتك.</string>
+    <string name="ext_error_oauth_wrong_account">بدأت تسجيل الدخول هذا من حساب Aster آخر. بدّل إلى ذلك الحساب، أو سجّل الدخول من هنا مجددًا.</string>
+    <string name="ext_label_missing">ليس لهذا الحساب تصنيف، لذا يظهر بريده في صندوق الوارد فقط. أنشئ تصنيفًا لعرض البريد الجديد من هذا الحساب بشكل منفصل.</string>
+    <string name="ext_label_created">تم إنشاء التصنيف</string>
+    <string name="ext_error_label_failed">تعذر إنشاء التصنيف. حاول مرة أخرى.</string>
     <string name="ext_oauth_body">سجّل الدخول عبر مزوّدك لربط حساب في خطوة واحدة.</string>
     <string name="ext_oauth_connect_microsoft">تسجيل الدخول بـ Microsoft</string>
     <string name="ext_oauth_connect_yahoo">تسجيل الدخول بـ Yahoo</string>
