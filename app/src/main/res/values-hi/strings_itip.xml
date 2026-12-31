@@ -15,6 +15,7 @@
     <string name="itip_invite_card_add">कैलेंडर में जोड़ें</string>
     <string name="itip_invite_card_cancel">रद्द किया गया इवेंट</string>
     <string name="itip_invite_card_canceled_chip">रद्द</string>
+    <string name="itip_invite_card_mark_canceled">रद्द के रूप में चिह्नित करें</string>
     <string name="itip_invite_card_guests">मेहमान</string>
     <string name="itip_invite_card_in_calendar">आपके कैलेंडर में</string>
     <string name="itip_invite_card_loading">न्योता पढ़ा जा रहा है...</string>

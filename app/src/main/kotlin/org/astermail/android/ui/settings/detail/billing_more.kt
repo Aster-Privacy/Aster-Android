@@ -301,8 +301,7 @@ private fun billing_addon_option(
         },
         selected = selected,
         enabled = enabled,
-        title_note = if (is_featured_storage_addon(quote.storage_bytes)) stringResource(R.string.popular) else null,
-        title_note_color = colors.accent_blue,
+        title_badge = if (is_featured_storage_addon(quote.storage_bytes)) stringResource(R.string.popular) else null,
         on_click = on_click,
         trailing = {
             billing_price_column(
@@ -448,9 +447,14 @@ internal fun billing_history_list(
 }
 
 @Composable
+internal fun unloaded_billing_value(load_failed: Boolean): String =
+    if (load_failed) stringResource(R.string.credits_unavailable) else ""
+
+@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun billing_credits_sheet(
     balance_cents: Long?,
+    balance_failed: Boolean,
     currency: String,
     use_for_renewals: Boolean,
     settings_saving: Boolean,
@@ -491,7 +495,7 @@ internal fun billing_credits_sheet(
             Spacer(Modifier.height(AsterSpacing.xl))
             Text(
                 text = balance_cents?.let { format_money(it, currency) }
-                    ?: stringResource(R.string.credits_unavailable),
+                    ?: unloaded_billing_value(balance_failed),
                 color = colors.text_primary,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,

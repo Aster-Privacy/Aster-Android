@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">昨天</string>
     <string name="security_activity_show_more">显示更多</string>
     <string name="security_activity_empty_filter">没有活动符合此筛选条件。</string>
+    <string name="backup_codes_leave_title">您保存备份代码了吗？</string>
+    <string name="backup_codes_leave_message">之后将不再显示。</string>
+    <string name="backup_codes_leave_confirm">已保存</string>
 </resources>

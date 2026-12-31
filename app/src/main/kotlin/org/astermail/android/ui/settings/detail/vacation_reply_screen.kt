@@ -22,6 +22,7 @@
 package org.astermail.android.ui.settings.detail
 
 import org.astermail.android.ui.mail.with_account_week_start
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -42,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,14 +73,21 @@ import org.astermail.android.ui.settings.join_launched
 fun VacationReplyScreen(
     on_back: () -> Unit,
     on_open: (id: String) -> Unit = {},
+    vm: VacationReplyViewModel = hiltViewModel(),
+    plan_vm: PlanLimitsViewModel = hiltViewModel(),
 ) {
     val colors = AsterMaterial.colors
-    val vm: VacationReplyViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    val plan_vm: PlanLimitsViewModel = hiltViewModel()
     val plan_state by plan_vm.state.collectAsStateWithLifecycle()
 
     var confirm_delete by remember { mutableStateOf(false) }
+    var show_discard by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = state.dirty) { show_discard = true }
+
+    LaunchedEffect(state.dirty) {
+        if (!state.dirty) show_discard = false
+    }
 
     LaunchedEffect(Unit) { vm.load() }
 
@@ -97,9 +106,19 @@ fun VacationReplyScreen(
         )
     }
 
+    if (show_discard && state.dirty) {
+        discard_changes_dialog(
+            on_keep = { show_discard = false },
+            on_discard = {
+                show_discard = false
+                on_back()
+            },
+        )
+    }
+
     detail_scaffold(
         title = stringResource(R.string.vacation_reply),
-        on_back = on_back,
+        on_back = { if (state.dirty) show_discard = true else on_back() },
         on_refresh = { vm.join_launched { vm.load(quiet = true) } },
         refresh_enabled = !state.is_loading && !state.is_busy && !state.dirty,
     ) {
@@ -141,6 +160,12 @@ fun VacationReplyScreen(
             v_gap(AsterSpacing.md)
         }
 
+        val status = vacation_status_on(
+            is_enabled = state.is_enabled,
+            start_date = state.start_date,
+            end_date = state.end_date,
+            today = java.time.LocalDate.now(java.time.ZoneOffset.UTC),
+        )
         AsterCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(AsterSpacing.lg),
@@ -148,13 +173,24 @@ fun VacationReplyScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (state.is_enabled) stringResource(R.string.vacation_active) else stringResource(R.string.vacation_off),
+                        text = when (status) {
+                            vacation_status.active -> stringResource(R.string.vacation_active)
+                            vacation_status.scheduled -> stringResource(
+                                R.string.vacation_starts_on,
+                                format_vacation_date(state.start_date.orEmpty()),
+                            )
+                            vacation_status.ended -> stringResource(
+                                R.string.vacation_ended_on,
+                                format_vacation_date(state.end_date.orEmpty()),
+                            )
+                            vacation_status.off -> stringResource(R.string.vacation_off)
+                        },
                         color = colors.text_primary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = if (state.is_enabled) {
+                        text = if (status == vacation_status.active) {
                             stringResource(R.string.vacation_active_subtitle)
                         } else {
                             stringResource(R.string.vacation_off_subtitle)
@@ -366,6 +402,29 @@ private fun vacation_bound_millis(value: String?, end_of_day: Boolean): Long? {
     cal.set(java.util.Calendar.MILLISECOND, if (end_of_day) 999 else 0)
 
     return cal.timeInMillis
+}
+
+internal enum class vacation_status { off, scheduled, active, ended }
+
+internal fun vacation_status_on(
+    is_enabled: Boolean,
+    start_date: String?,
+    end_date: String?,
+    today: java.time.LocalDate,
+): vacation_status {
+    if (!is_enabled) return vacation_status.off
+    val start = vacation_local_date(start_date)
+    val end = vacation_local_date(end_date)
+    return when {
+        end != null && today.isAfter(end) -> vacation_status.ended
+        start != null && today.isBefore(start) -> vacation_status.scheduled
+        else -> vacation_status.active
+    }
+}
+
+private fun vacation_local_date(value: String?): java.time.LocalDate? {
+    val parts = parse_vacation_date(value) ?: return null
+    return runCatching { java.time.LocalDate.of(parts[0], parts[1], parts[2]) }.getOrNull()
 }
 
 private fun parse_vacation_date(value: String?): IntArray? {

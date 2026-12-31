@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Gisteren</string>
     <string name="security_activity_show_more">Meer tonen</string>
     <string name="security_activity_empty_filter">Er is geen activiteit die overeenkomt met dit filter.</string>
+    <string name="backup_codes_leave_title">Heb je je back-upcodes opgeslagen?</string>
+    <string name="backup_codes_leave_message">Je ziet ze niet nog een keer.</string>
+    <string name="backup_codes_leave_confirm">Ik heb ze opgeslagen</string>
 </resources>

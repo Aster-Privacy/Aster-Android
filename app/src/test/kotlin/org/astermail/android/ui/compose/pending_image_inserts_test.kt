@@ -26,6 +26,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -88,6 +90,65 @@ class pending_image_inserts_test {
         advanceTimeBy(BACK_IMAGE_WAIT_MS + 1)
         runCurrent()
         assertEquals(1, left)
+        loaded.complete(true)
+    }
+
+    @Test
+    fun waiting_to_send_is_visible_until_the_image_is_added() = runTest {
+        val pending = PendingImageInserts()
+        val loaded = CompletableDeferred<Boolean>()
+        pending.start(this) { loaded.await() }
+        assertFalse(pending.is_waiting)
+        pending.then(this) {}
+        runCurrent()
+        assertTrue(pending.is_waiting)
+        loaded.complete(true)
+        runCurrent()
+        assertFalse(pending.is_waiting)
+    }
+
+    @Test
+    fun waiting_to_send_ends_when_the_image_fails_or_the_wait_is_cancelled() = runTest {
+        val pending = PendingImageInserts()
+        val failing = CompletableDeferred<Boolean>()
+        pending.start(this) { failing.await() }
+        pending.then(this) {}
+        failing.complete(false)
+        runCurrent()
+        assertFalse(pending.is_waiting)
+
+        val stopped = CompletableDeferred<Boolean>()
+        pending.start(this) { stopped.await() }
+        pending.then(this) {}
+        runCurrent()
+        pending.stop_waiting()
+        assertFalse(pending.is_waiting)
+        stopped.complete(true)
+    }
+
+    @Test
+    fun a_second_tap_keeps_the_wait_visible() = runTest {
+        val pending = PendingImageInserts()
+        val loaded = CompletableDeferred<Boolean>()
+        pending.start(this) { loaded.await() }
+        pending.then(this) {}
+        runCurrent()
+        pending.then(this) {}
+        runCurrent()
+        assertTrue(pending.is_waiting)
+        loaded.complete(true)
+        runCurrent()
+        assertFalse(pending.is_waiting)
+    }
+
+    @Test
+    fun leaving_is_not_shown_as_sending() = runTest {
+        val pending = PendingImageInserts()
+        val loaded = CompletableDeferred<Boolean>()
+        pending.start(this) { loaded.await() }
+        pending.then(this, BACK_IMAGE_WAIT_MS) {}
+        runCurrent()
+        assertFalse(pending.is_waiting)
         loaded.complete(true)
     }
 }

@@ -490,7 +490,7 @@ fun rule_summary_line(
     val parts = mutableListOf<String>()
     summary_part(when_label, conditions, " $joiner ", limit)?.let { parts.add(it) }
     summary_part(then_label, actions, ", ", limit)?.let { parts.add(it) }
-    return parts.joinToString(" · ")
+    return parts.joinToString(", ")
 }
 
 private fun summary_part(label: String, values: List<String>, separator: String, limit: Int): String? =

@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,16 +62,24 @@ fun MailKeyUpgradePrompt(active: Boolean) {
     val vm: MailKeyUpgradeViewModel = hiltViewModel()
     LaunchedEffect(active) { vm.sync(active) }
     val state by vm.state.collectAsStateWithLifecycle()
+    mail_key_upgrade_window(active = active, state = state, on_retry = { vm.retry() })
+}
+
+@Composable
+internal fun mail_key_upgrade_window(active: Boolean, state: MailKeyUpgradeState, on_retry: () -> Unit) {
+    var hidden by rememberSaveable { mutableStateOf(false) }
     if (!active || !state.is_blocking) return
     val failed = state.phase == MailKeyUpgradePhase.FAILED
+    if (failed && hidden) return
     var mounts by remember { mutableStateOf(0) }
     key(mounts) {
         AsterAlertDialog(
-            on_dismiss = { mounts += 1 },
+            on_dismiss = { if (failed) hidden = true else mounts += 1 },
             title = stringResource(R.string.mail_key_upgrade_title),
             message = stringResource(if (failed) R.string.mail_key_upgrade_failed else R.string.mail_key_upgrade_running),
             confirm_label = stringResource(R.string.mail_key_upgrade_retry),
-            on_confirm = { vm.retry() },
+            cancel_label = if (failed) stringResource(R.string.upgrade_not_now) else null,
+            on_confirm = on_retry,
             is_busy = !failed,
             dismiss_on_confirm = false,
             extra_content = {

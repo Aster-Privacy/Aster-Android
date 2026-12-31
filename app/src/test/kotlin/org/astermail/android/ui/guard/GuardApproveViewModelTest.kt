@@ -177,7 +177,7 @@ class GuardApproveViewModelTest {
         val model = vm(api())
         advanceUntilIdle()
         val state = model.state.value as guard_approve_state.ready
-        assertEquals("Linux · Firefox", state.view?.device_summary())
+        assertEquals("Linux, Firefox", state.view?.device_summary())
         assertEquals("Berlin, Germany", state.view?.place())
         assertEquals("", state.number_input)
     }

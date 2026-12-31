@@ -21,35 +21,30 @@
 
 package org.astermail.android.ui.auth
 
-import compose.icons.TablerIcons
-import compose.icons.tablericons.*
-
 import androidx.activity.compose.BackHandler
-import org.astermail.android.auth.SignInAddress
-import org.astermail.android.design.AsterExpandVisibility
-import org.astermail.android.design.AsterFadeThrough
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -63,49 +58,57 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import compose.icons.TablerIcons
+import compose.icons.tablericons.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.astermail.android.R
 import org.astermail.android.auth.AuthUiState
-import org.astermail.android.debugtools.debug_build_banner
 import org.astermail.android.auth.AuthViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.astermail.android.auth.SecurityKeyNfcStatus
 import org.astermail.android.auth.SecurityKeySession
 import org.astermail.android.auth.SecurityKeyUiState
+import org.astermail.android.auth.SignInAddress
 import org.astermail.android.auth.open_nfc_settings
 import org.astermail.android.auth.open_passkey_settings
 import org.astermail.android.auth.request_passkey_assertion
 import org.astermail.android.auth.security_key_min_pin_length
 import org.astermail.android.auth.security_key_transports
-import org.astermail.android.design.readable_on
-import org.astermail.android.settings.host_activity
-import org.astermail.android.design.AsterShapes
+import org.astermail.android.debugtools.debug_build_banner
+import org.astermail.android.design.AsterExpandVisibility
+import org.astermail.android.design.AsterFadeThrough
 import org.astermail.android.design.AsterMaterial
+import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterGhostButton
@@ -113,14 +116,16 @@ import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.AsterTopBar
+import org.astermail.android.design.readable_on
+import org.astermail.android.settings.host_activity
+import org.astermail.android.ui.common.page_surface
 import org.astermail.android.util.ascii_digits
 import org.astermail.android.util.latest_code_input
-import org.astermail.android.ui.common.page_surface
 
 @Composable
 fun SignInScreen(
     on_back: () -> Unit,
-    on_forgot_password: () -> Unit,
+    on_forgot_password: (email: String) -> Unit,
     on_signed_in: () -> Unit,
     on_register: () -> Unit,
     prefill_email: String = "",
@@ -144,9 +149,12 @@ fun SignInScreen(
         }
     }
 
-    var email by rememberSaveable(prefill_email) { mutableStateOf(prefill_email) }
-    var email_domain by rememberSaveable { mutableStateOf("astermail.org") }
-    var domain_explicit by rememberSaveable { mutableStateOf(false) }
+    val prefill = remember(prefill_email) {
+        org.astermail.android.auth.SignInAddress.split_prefill(prefill_email)
+    }
+    var email by rememberSaveable(prefill_email) { mutableStateOf(prefill?.first ?: prefill_email) }
+    var email_domain by rememberSaveable(prefill_email) { mutableStateOf(prefill?.second ?: "astermail.org") }
+    var domain_explicit by rememberSaveable(prefill_email) { mutableStateOf(prefill != null) }
     var password by remember { mutableStateOf("") }
     var password_visible by remember { mutableStateOf(false) }
     var remember_me by rememberSaveable { mutableStateOf(true) }
@@ -204,6 +212,10 @@ fun SignInScreen(
         }
     }
 
+    val open_forgot_password: () -> Unit = {
+        on_forgot_password(SignInAddress.recovery_prefill(email, email_domain, domain_explicit))
+    }
+
     if (state is AuthUiState.AccountSuspended) {
         account_suspended_screen(on_back = { view_model.reset_state() })
         return
@@ -243,7 +255,7 @@ fun SignInScreen(
             },
             on_reset_with_recovery_code = {
                 if (view_model.cancel_totp(active_totp_challenge)) cached_totp_challenge = null
-                on_forgot_password()
+                open_forgot_password()
             },
         )
         return
@@ -314,7 +326,7 @@ fun SignInScreen(
             captcha_failed = false
             captcha_reset_trigger += 1
         },
-        on_forgot_password = on_forgot_password,
+        on_forgot_password = open_forgot_password,
         on_register = on_register,
     )
 
@@ -412,16 +424,18 @@ private fun aster_variant_body(
             textAlign = TextAlign.Center,
         )
 
-        Spacer(Modifier.height(AsterSpacing.xl))
+        Spacer(Modifier.height(AsterSpacing.sm))
 
-        AsterExpandVisibility(
-            visible = fields.error_message != null,
-        ) {
-            Column {
-                error_banner(message = fields.error_message ?: "")
-                Spacer(Modifier.height(AsterSpacing.lg))
-            }
-        }
+        Text(
+            text = fields.error_message ?: stringResource(R.string.sign_in_subtitle),
+            color = if (fields.error_message != null) colors.danger else colors.text_secondary,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+
+        Spacer(Modifier.height(AsterSpacing.xl))
 
         AsterTextField(
             value = fields.email,
@@ -439,7 +453,7 @@ private fun aster_variant_body(
             trailing_icon = {
                 domain_picker(
                     selected = fields.email_domain,
-                    options = SignInAddress.domains,
+                    options = SignInAddress.menu_domains,
                     on_select = cb.on_domain_select,
                 )
             },
@@ -485,14 +499,21 @@ private fun aster_variant_body(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
+            val forgot_press = remember { MutableInteractionSource() }
+            val is_forgot_pressed by forgot_press.collectIsPressedAsState()
             Text(
                 text = stringResource(R.string.forgot_password),
+                textDecoration = if (is_forgot_pressed) TextDecoration.Underline else null,
                 color = colors.text_secondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !fields.is_loading, onClick = cb.on_forgot_password)
+                    .clickable(
+                        interactionSource = forgot_press,
+                        indication = null,
+                        enabled = !fields.is_loading,
+                        onClick = cb.on_forgot_password,
+                    )
                     .padding(horizontal = AsterSpacing.xs, vertical = AsterSpacing.md),
             )
         }
@@ -1042,6 +1063,7 @@ internal fun error_banner(message: String) {
                 color = colors.danger,
                 shape = AsterShapes.island,
             )
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
     ) {
         Text(

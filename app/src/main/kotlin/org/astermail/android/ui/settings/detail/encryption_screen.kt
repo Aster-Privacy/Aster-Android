@@ -305,7 +305,7 @@ fun EncryptionScreen(
             )
             val meta_known = live_key != null || cached.key != null
             val meta_line = when {
-                meta_parts.isNotEmpty() -> meta_parts.joinToString(" · ")
+                meta_parts.isNotEmpty() -> meta_parts.joinToString(", ")
                 !meta_known && !state.pgp_key_info_loaded -> null
                 else -> ""
             }
@@ -381,7 +381,8 @@ fun EncryptionScreen(
         } ?: cached.settings
         val wkd = state.wkd_status
         val wkd_failed = wkd == null && state.wkd_status_load_failed
-        val wkd_published = wkd?.published ?: cached.wkd_published ?: if (wkd_failed) false else null
+        val wkd_published = wkd?.published ?: cached.wkd_published
+        val enc_unknown = enc_failed && enc_values == null
         val keyserver_published = state.keyserver_status?.published ?: cached.keyserver_published
         val keyserver_checked = prefs?.let { keyserver_published == true || it.publish_to_keyservers }
 
@@ -398,38 +399,38 @@ fun EncryptionScreen(
                 )
                 settings_row_gap()
             }
-            encryption_toggle_row(
+            encryption_behavior_row(
                 title = stringResource(R.string.auto_discover_keys),
                 subtitle = stringResource(R.string.auto_discover_keys_sub),
                 info_title = stringResource(R.string.info_auto_discover_title),
                 info_description = stringResource(R.string.info_auto_discover_desc),
-                checked = enc_values?.auto_discover_keys ?: if (enc_failed) false else null,
+                checked = enc_values?.auto_discover_keys,
+                unknown = enc_unknown,
                 on_change = { on_enc_toggle { vm.toggle_auto_discover_keys() } },
             )
-            settings_row_gap()
-            encryption_toggle_row(
+            encryption_behavior_row(
                 title = stringResource(R.string.encrypt_by_default),
                 subtitle = stringResource(R.string.encrypt_by_default_sub),
                 info_title = stringResource(R.string.info_encrypt_default_title),
                 info_description = stringResource(R.string.info_encrypt_default_desc),
-                checked = enc_values?.encrypt_by_default ?: if (enc_failed) false else null,
+                checked = enc_values?.encrypt_by_default,
+                unknown = enc_unknown,
                 on_change = { on_enc_toggle { vm.toggle_encrypt_by_default() } },
             )
-            settings_row_gap()
             attach_public_key_setting(
                 checked = prefs?.attach_public_key,
                 on_change = { toggle { it.copy(attach_public_key = !it.attach_public_key) } },
             )
             settings_row_gap()
-            encryption_toggle_row(
+            encryption_behavior_row(
                 title = stringResource(R.string.require_encryption),
                 subtitle = stringResource(R.string.require_encryption_sub),
                 info_title = stringResource(R.string.info_require_encryption_title),
                 info_description = stringResource(R.string.info_require_encryption_desc),
-                checked = enc_values?.require_encryption ?: if (enc_failed) false else null,
+                checked = enc_values?.require_encryption,
+                unknown = enc_unknown,
                 on_change = { on_enc_toggle { vm.toggle_require_encryption() } },
             )
-            settings_row_gap()
             encryption_toggle_row(
                 title = stringResource(R.string.show_encryption_indicators),
                 subtitle = stringResource(R.string.show_encryption_indicators_sub),
@@ -439,16 +440,10 @@ fun EncryptionScreen(
                 on_change = { toggle { it.copy(show_encryption_indicators = !it.show_encryption_indicators) } },
             )
             settings_row_gap()
-            encryption_toggle_row(
-                title = stringResource(R.string.publish_to_wkd),
-                subtitle = if (wkd_failed) {
-                    stringResource(R.string.failed_to_load)
-                } else {
-                    stringResource(R.string.publish_to_wkd_sub)
-                },
-                info_title = stringResource(R.string.info_wkd_title),
-                info_description = stringResource(R.string.info_wkd_desc),
-                checked = wkd_published,
+            wkd_publish_row(
+                published = wkd_published,
+                load_failed = wkd_failed,
+                on_retry = { vm.load_wkd_keyserver_status() },
                 on_change = {
                     if (wkd == null) vm.load_wkd_keyserver_status() else vm.toggle_wkd_publishing()
                 },
@@ -1032,6 +1027,57 @@ internal fun attach_public_key_setting(checked: Boolean?, on_change: () -> Unit)
 }
 
 @Composable
+internal fun encryption_behavior_row(
+    title: String,
+    subtitle: String,
+    info_title: String,
+    info_description: String,
+    checked: Boolean?,
+    unknown: Boolean,
+    on_change: (Boolean) -> Unit,
+) {
+    if (unknown) return
+    encryption_toggle_row(
+        title = title,
+        subtitle = subtitle,
+        info_title = info_title,
+        info_description = info_description,
+        checked = checked,
+        on_change = on_change,
+    )
+    settings_row_gap()
+}
+
+@Composable
+internal fun wkd_publish_row(
+    published: Boolean?,
+    load_failed: Boolean,
+    on_retry: () -> Unit,
+    on_change: (Boolean) -> Unit,
+) {
+    if (load_failed && published == null) {
+        detail_row(
+            title = stringResource(R.string.publish_to_wkd),
+            subtitle = stringResource(R.string.retry),
+            on_click = on_retry,
+        )
+        return
+    }
+    encryption_toggle_row(
+        title = stringResource(R.string.publish_to_wkd),
+        subtitle = if (load_failed) {
+            stringResource(R.string.failed_to_load)
+        } else {
+            stringResource(R.string.publish_to_wkd_sub)
+        },
+        info_title = stringResource(R.string.info_wkd_title),
+        info_description = stringResource(R.string.info_wkd_desc),
+        checked = published,
+        on_change = on_change,
+    )
+}
+
+@Composable
 private fun encryption_toggle_row(
     title: String,
     subtitle: String,
@@ -1225,7 +1271,7 @@ private fun external_pgp_key_card(
     } else {
         stringResource(R.string.external_pgp_key_no_expiry)
     }
-    val detail_line = listOfNotNull(algorithm_line, expiry_line).joinToString(" · ")
+    val detail_line = listOfNotNull(algorithm_line, expiry_line).joinToString(", ")
     val grouped_fingerprint = remember(external_key.fingerprint) { format_fingerprint(external_key.fingerprint) }
     AsterCard(modifier = Modifier.fillMaxWidth().testTag("external_pgp_key_card")) {
         Column(modifier = Modifier.fillMaxWidth()) {

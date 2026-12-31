@@ -140,6 +140,22 @@ private fun decode_data_uri_bitmap(src: String): androidx.compose.ui.graphics.Im
     }
 }
 
+private data class lightbox_decode(
+    val finished: Boolean,
+    val bitmap: androidx.compose.ui.graphics.ImageBitmap?,
+)
+
+@Composable
+private fun lightbox_failed_text() {
+    Text(
+        text = stringResource(R.string.image_lightbox_failed),
+        color = Color.White,
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(32.dp),
+    )
+}
+
 @Composable
 fun email_image_lightbox(
     src: String,
@@ -147,13 +163,15 @@ fun email_image_lightbox(
     on_dismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val inline_bitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
-        initialValue = null,
+    val inline_decode by androidx.compose.runtime.produceState(
+        initialValue = lightbox_decode(finished = false, bitmap = null),
         src,
     ) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        value = lightbox_decode(finished = false, bitmap = null)
+        val bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             decode_data_uri_bitmap(src)
         }
+        value = lightbox_decode(finished = true, bitmap = bitmap)
     }
     val local_source = remember(src) {
         src.startsWith("data:image/", ignoreCase = true) || src.startsWith(INLINE_IMAGE_URL_PREFIX)
@@ -215,7 +233,7 @@ fun email_image_lightbox(
                     .padding(12.dp)
                     .zoom_layer(zoom)
 
-                val decoded = inline_bitmap
+                val decoded = inline_decode.bitmap
                 if (local_source) {
                     if (decoded != null) {
                         androidx.compose.foundation.Image(
@@ -224,6 +242,8 @@ fun email_image_lightbox(
                             contentScale = ContentScale.Fit,
                             modifier = image_modifier,
                         )
+                    } else if (inline_decode.finished) {
+                        lightbox_failed_text()
                     } else {
                         org.astermail.android.design.components.aster_spinner(color = Color.White)
                     }
@@ -236,13 +256,7 @@ fun email_image_lightbox(
                     )
                     when (state) {
                         is AsyncImagePainter.State.Loading -> org.astermail.android.design.components.aster_spinner(color = Color.White)
-                        is AsyncImagePainter.State.Error -> Text(
-                            text = stringResource(R.string.image_lightbox_failed),
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(32.dp),
-                        )
+                        is AsyncImagePainter.State.Error -> lightbox_failed_text()
                         else -> Unit
                     }
                 }

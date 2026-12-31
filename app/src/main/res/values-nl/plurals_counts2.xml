@@ -28,6 +28,14 @@
         <item quantity="one">%1$d afbeelding</item>
         <item quantity="other">%1$d afbeeldingen</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">%1$d afbeelding geblokkeerd</item>
+        <item quantity="other">%1$d afbeeldingen geblokkeerd</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">Je abonnement staat maximaal %1$d aangemeld account toe. Upgrade om er meer toe te voegen.</item>
+        <item quantity="other">Je abonnement staat maximaal %1$d aangemelde accounts toe. Upgrade om er meer toe te voegen.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="one">%1$d trackingpixel</item>
         <item quantity="other">%1$d trackingpixels</item>

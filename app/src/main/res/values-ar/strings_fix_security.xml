@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">أمس</string>
     <string name="security_activity_show_more">عرض المزيد</string>
     <string name="security_activity_empty_filter">لا يوجد نشاط يطابق عامل التصفية هذا.</string>
+    <string name="backup_codes_leave_title">هل حفظت الرموز الاحتياطية؟</string>
+    <string name="backup_codes_leave_message">لن تظهر لك مرة أخرى.</string>
+    <string name="backup_codes_leave_confirm">حفظتها</string>
 </resources>

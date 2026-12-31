@@ -36,6 +36,16 @@ import compose.icons.tablericons.*
 
 import android.content.ClipData
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Support
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -87,6 +97,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,7 +119,7 @@ import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.AsterTopBar
 import org.astermail.android.ui.common.page_surface
 
-private const val SUPPORT_MAIL_URL = "mailto:support@astermail.org"
+private const val SUPPORT_MAIL_URL = "mailto:support@aster.me"
 private const val HELP_CENTER_URL = HELP_CENTER_SITE_URL
 
 @Composable
@@ -117,6 +128,7 @@ fun ForgotPasswordScreen(
     on_submit: (email: String) -> Unit,
     on_sign_in: (email: String) -> Unit = { on_back() },
     start_with_code: Boolean = false,
+    prefill_email: String = "",
     view_model: RecoveryViewModel = hiltViewModel(),
 ) {
     org.astermail.android.ui.common.secure_screen()
@@ -152,6 +164,7 @@ fun ForgotPasswordScreen(
                 RecoveryStep.email, RecoveryStep.review_security -> on_back
                 else -> ({ view_model.go_back() })
             }
+            BackHandler { top_bar_back?.invoke() }
             AsterTopBar(title = "", on_back = top_bar_back)
 
             val reduce_motion = aster_reduce_motion()
@@ -174,7 +187,7 @@ fun ForgotPasswordScreen(
                     val change_account = { view_model.go_to_email_step() }
                     when (step) {
                         RecoveryStep.email -> email_step(
-                            initial_email = state.email,
+                            initial_email = state.email.ifBlank { prefill_email },
                             is_loading = state.is_loading,
                             error = state.error,
                             on_submit = { view_model.submit_email(it) },
@@ -456,10 +469,11 @@ internal fun email_step(
     on_clear_error: () -> Unit,
     on_back: () -> Unit,
 ) {
-    var username by remember { mutableStateOf(initial_email.substringBefore('@')) }
-    var email_domain by remember {
-        mutableStateOf(recovery_account_domain(initial_email.substringAfter('@', "")) ?: recovery_account_domains.first())
+    val initial_domain = recovery_account_domain(initial_email.substringAfter('@', ""))
+    var username by remember {
+        mutableStateOf(if (initial_domain != null) initial_email.substringBefore('@') else initial_email)
     }
+    var email_domain by remember { mutableStateOf(initial_domain ?: recovery_account_domains.first()) }
     val submit = {
         val trimmed = username.trim()
         if (trimmed.isNotEmpty() && !is_loading) {
@@ -503,7 +517,7 @@ internal fun email_step(
         trailing_icon = {
             domain_picker(
                 selected = email_domain,
-                options = recovery_account_domains,
+                options = recovery_account_domains - "aster.cx",
                 on_select = {
                     email_domain = it
                     if (error != null) on_clear_error()
@@ -732,13 +746,13 @@ internal fun other_ways_step(
     recovery_option_group(
         options = listOf(
             recovery_option(
-                icon = TablerIcons.Key,
+                icon = Icons.Filled.Key,
                 title = stringResource(R.string.other_way_code_title),
                 description = stringResource(R.string.other_way_code_desc),
                 on_click = on_select_code,
             ),
             recovery_option(
-                icon = TablerIcons.Mail,
+                icon = Icons.Filled.Mail,
                 title = stringResource(R.string.other_way_email_title),
                 description = stringResource(R.string.other_way_email_desc),
                 on_click = on_select_email,
@@ -752,7 +766,7 @@ internal fun other_ways_step(
     recovery_option_group(
         options = listOf(
             recovery_option(
-                icon = TablerIcons.Help,
+                icon = Icons.Filled.Help,
                 title = stringResource(R.string.other_way_none_title),
                 description = stringResource(R.string.other_way_none_desc),
                 on_click = on_contact_support,
@@ -786,12 +800,12 @@ internal fun support_step(
     recovery_option_group(
         options = listOf(
             recovery_option(
-                icon = TablerIcons.Mail,
+                icon = Icons.Filled.Mail,
                 title = stringResource(R.string.support_email_action),
                 on_click = { open_external_url(context, SUPPORT_MAIL_URL) },
             ),
             recovery_option(
-                icon = TablerIcons.Lifebuoy,
+                icon = Icons.Filled.Support,
                 title = stringResource(R.string.support_help_center),
                 on_click = { open_external_url(context, HELP_CENTER_URL) },
             ),
@@ -1154,7 +1168,7 @@ internal fun new_codes_step(
     Spacer(Modifier.height(AsterSpacing.md))
 
     onboarding_note(
-        icon = TablerIcons.AlertTriangle,
+        icon = Icons.Filled.Warning,
         text = stringResource(R.string.recovery_codes_only_way),
     )
 
@@ -1163,7 +1177,7 @@ internal fun new_codes_step(
     recovery_option_group(
         options = listOf(
             recovery_option(
-                icon = TablerIcons.Download,
+                icon = Icons.Filled.Download,
                 title = stringResource(R.string.download),
                 on_click = {
                     request_storage_access {
@@ -1179,7 +1193,7 @@ internal fun new_codes_step(
                 },
             ),
             recovery_option(
-                icon = if (codes_copied) TablerIcons.Check else TablerIcons.Copy,
+                icon = if (codes_copied) TablerIcons.Check else Icons.Filled.ContentCopy,
                 title = stringResource(if (codes_copied) R.string.copied else R.string.copy_to_clipboard),
                 on_click = {
                     val text = codes.joinToString("\n")
@@ -1197,7 +1211,7 @@ internal fun new_codes_step(
                 },
             ),
             recovery_option(
-                icon = TablerIcons.Printer,
+                icon = Icons.Filled.Print,
                 title = stringResource(R.string.print_codes),
                 on_click = {
                     org.astermail.android.ui.common.print_recovery_codes(
@@ -1266,7 +1280,10 @@ private fun review_row(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.padding(top = 1.dp).size(20.dp),
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(20.dp)
+                .testTag(if (icon == Icons.Filled.Warning) "review_row_warning" else "review_row_check"),
         )
         Spacer(Modifier.width(AsterSpacing.md))
         Text(
@@ -1320,13 +1337,15 @@ internal fun review_security_step(
             review_row(stringResource(R.string.review_two_step_off))
         }
         review_divider()
-        review_row(
-            if (review?.recovery_email_set == true) {
-                stringResource(R.string.review_recovery_email_kept)
-            } else {
-                stringResource(R.string.review_no_recovery_email)
-            },
-        )
+        if (review?.recovery_email_set == true) {
+            review_row(stringResource(R.string.review_recovery_email_kept))
+        } else {
+            review_row(
+                text = stringResource(R.string.review_no_recovery_email),
+                icon = Icons.Filled.Warning,
+                tint = colors.warning,
+            )
+        }
         review_divider()
         val codes_left = review?.codes_remaining ?: 0
         review_row(pluralStringResource(R.plurals.review_codes_left, codes_left, codes_left))
@@ -1334,7 +1353,7 @@ internal fun review_security_step(
             review_divider()
             review_row(
                 text = stringResource(R.string.review_keys_left_locked),
-                icon = TablerIcons.AlertTriangle,
+                icon = Icons.Filled.Warning,
                 tint = colors.warning,
             )
         }

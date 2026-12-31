@@ -21,15 +21,19 @@
 
 package org.astermail.android.ui.auth
 
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,9 +46,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -58,10 +60,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -79,10 +84,6 @@ import org.astermail.android.design.AsterEasing
 import org.astermail.android.design.AsterExpandVisibility
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
-import org.astermail.android.design.AsterShapes
-import org.astermail.android.design.acrylic
-import org.astermail.android.design.island_surface_color
-import org.astermail.android.design.aster_animate_color
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.components.AsterTextField
@@ -116,7 +117,6 @@ fun RegisterPasswordStep(
     val lower_ok = password.any { it.isLowerCase() }
     val number_ok = password.any { it.isDigit() }
     val match_ok = password.isNotEmpty() && password == state.confirm_password.value
-    val passwords_mismatch = state.confirm_password.value.isNotEmpty() && password != state.confirm_password.value
     val captcha_ok = !state.captcha_token.value.isNullOrBlank()
     val can_submit = length_ok && upper_ok && lower_ok && number_ok && match_ok && captcha_ok && !is_loading
 
@@ -178,25 +178,7 @@ fun RegisterPasswordStep(
             modifier = Modifier.focusRequester(confirm_focus),
         )
 
-        AsterExpandVisibility(visible = passwords_mismatch) {
-            Column {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.error_passwords_no_match),
-                    color = colors.danger,
-                    fontSize = 12.sp,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        password_rules(
-            length_ok = length_ok,
-            case_ok = upper_ok && lower_ok,
-            number_ok = number_ok,
-            match_ok = match_ok,
-        )
+        password_hint(password = password, confirm = state.confirm_password.value)
 
         Spacer(Modifier.height(AsterSpacing.md))
 
@@ -256,71 +238,29 @@ fun RegisterPasswordStep(
 }
 
 @Composable
-private fun password_rules(
-    length_ok: Boolean,
-    case_ok: Boolean,
-    number_ok: Boolean,
-    match_ok: Boolean,
-) {
+internal fun password_hint(password: String, confirm: String) {
+    if (password.isEmpty()) return
     val colors = AsterMaterial.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .acrylic(colors, AsterShapes.island, island_surface_color(colors))
-            .padding(AsterSpacing.lg),
-    ) {
-        password_requirement_row(stringResource(R.string.onboarding_rule_length), length_ok)
-        password_requirement_row(stringResource(R.string.onboarding_rule_case), case_ok)
-        password_requirement_row(stringResource(R.string.onboarding_rule_number), number_ok)
-        password_requirement_row(stringResource(R.string.onboarding_rule_match), match_ok)
+    val needs_work = colors.warning
+    val (text, icon, tint) = when {
+        password.length < 12 -> Triple(R.string.password_hint_length, Icons.Filled.Error, needs_work)
+        !password.any { it.isUpperCase() } || !password.any { it.isLowerCase() } ->
+            Triple(R.string.password_hint_case, Icons.Filled.Error, needs_work)
+        !password.any { it.isDigit() } -> Triple(R.string.password_hint_number, Icons.Filled.Error, needs_work)
+        confirm == password -> Triple(R.string.password_hint_good, Icons.Filled.CheckCircle, colors.success)
+        password.startsWith(confirm) -> Triple(R.string.password_hint_confirm, Icons.Filled.Info, colors.text_secondary)
+        else -> Triple(R.string.error_passwords_no_match, Icons.Filled.Cancel, colors.danger)
     }
-}
-
-@Composable
-private fun password_requirement_row(
-    label: String,
-    met: Boolean,
-) {
-    val colors = AsterMaterial.colors
-    val icon_color by aster_animate_color(
-        target = if (met) colors.success else colors.text_muted,
-        label = "password_requirement_icon",
-    )
-    val text_color by aster_animate_color(
-        target = if (met) colors.text_primary else colors.text_tertiary,
-        label = "password_requirement_text",
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
+            .padding(top = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.size(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (met) {
-                Icon(
-                    imageVector = TablerIcons.Check,
-                    contentDescription = null,
-                    tint = icon_color,
-                    modifier = Modifier.size(16.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(11.dp)
-                        .border(1.5.dp, icon_color, CircleShape),
-                )
-            }
-        }
-        Spacer(Modifier.width(AsterSpacing.sm))
-        Text(
-            text = label,
-            color = text_color,
-            fontSize = 13.sp,
-        )
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text = stringResource(text), color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -340,31 +280,28 @@ private fun terms_agreement_text(
         var cursor = 0
         Regex("%([12])\\\$s").findAll(template).forEach { match ->
             withStyle(muted_style) { append(template.substring(cursor, match.range.first)) }
-            val tag = if (match.groupValues[1] == "1") "terms" else "privacy"
-            pushStringAnnotation(tag = tag, annotation = tag)
-            withStyle(link_style) { append(if (tag == "terms") terms else privacy) }
-            pop()
+            val is_terms = match.groupValues[1] == "1"
+            withLink(
+                LinkAnnotation.Clickable(
+                    tag = if (is_terms) "terms" else "privacy",
+                    styles = TextLinkStyles(style = link_style),
+                    linkInteractionListener = { if (is_terms) on_terms_click() else on_privacy_click() },
+                ),
+            ) {
+                append(if (is_terms) terms else privacy)
+            }
             cursor = match.range.last + 1
         }
         withStyle(muted_style) { append(template.substring(cursor)) }
     }
 
-    @Suppress("DEPRECATION")
-    ClickableText(
+    Text(
         text = annotated,
         style = androidx.compose.ui.text.TextStyle(
             fontSize = 12.sp,
             textAlign = TextAlign.Center,
         ),
         modifier = Modifier.fillMaxWidth(),
-        onClick = { offset ->
-            annotated.getStringAnnotations("terms", offset, offset).firstOrNull()?.let {
-                on_terms_click()
-            }
-            annotated.getStringAnnotations("privacy", offset, offset).firstOrNull()?.let {
-                on_privacy_click()
-            }
-        },
     )
 }
 

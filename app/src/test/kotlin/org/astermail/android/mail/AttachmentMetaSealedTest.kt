@@ -460,7 +460,7 @@ class AttachmentMetaSealedTest {
         val source = java.io.File("src/main/kotlin/org/astermail/android/ui/mail/mail_detail_screen.kt")
             .readText()
             .replace("\r\n", "\n")
-        val section = source.substringAfter("private fun attachment_section(").substringBefore("\n}\n")
+        val section = source.substringAfter("internal fun attachment_section(").substringBefore("\n}\n")
         val chip = source.substringAfter("private fun attachment_chip(").substringBefore("\n}\n")
         val preview = source.substringAfter("private fun attachment_preview_dialog(").substringBefore("\n}\n")
         val options = source.substringAfter("private fun attachment_options_sheet(").substringBefore("\n}\n")

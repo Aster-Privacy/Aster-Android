@@ -23,4 +23,5 @@
     <string name="schedule_pick_date_time">Choisir date et heure</string>
     <string name="too_many_recipients_in_field">Chaque champ À, Cc et Cci accepte au maximum %1$d adresses. Pour envoyer ce message, déplacez certaines adresses vers un second message.</string>
     <string name="too_many_recipients_in_message">Un message peut atteindre au maximum %1$d adresses entre À, Cc et Cci. Pour l\'envoyer, répartissez la liste en messages plus petits.</string>
+    <string name="compose_forward_files_failed">Impossible de charger les fichiers d\'origine. Envoyez à nouveau pour continuer sans eux.</string>
 </resources>

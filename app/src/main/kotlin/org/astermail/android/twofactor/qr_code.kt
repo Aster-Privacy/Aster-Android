@@ -32,7 +32,7 @@ fun render_qr_code(content: String, size_px: Int): Bitmap? {
     if (content.isBlank() || size_px <= 0) return null
     val hints = mapOf(
         EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-        EncodeHintType.MARGIN to 1,
+        EncodeHintType.MARGIN to 2,
         EncodeHintType.CHARACTER_SET to "UTF-8",
     )
     val matrix = try {

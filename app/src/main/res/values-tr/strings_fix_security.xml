@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">Dün</string>
     <string name="security_activity_show_more">Daha fazla göster</string>
     <string name="security_activity_empty_filter">Bu filtreyle eşleşen etkinlik yok.</string>
+    <string name="backup_codes_leave_title">Yedek kodlarınızı kaydettiniz mi?</string>
+    <string name="backup_codes_leave_message">Bunları bir daha görmeyeceksiniz.</string>
+    <string name="backup_codes_leave_confirm">Kaydettim</string>
 </resources>

@@ -320,9 +320,9 @@ fun field_picker(
 fun section_header(text: String) {
     val colors = AsterMaterial.colors
     Text(
-        text = text.uppercase(),
+        text = text,
         color = colors.text_tertiary,
-        fontSize = 11.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .fillMaxWidth()

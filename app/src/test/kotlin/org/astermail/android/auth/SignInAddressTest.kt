@@ -22,6 +22,7 @@
 package org.astermail.android.auth
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SignInAddressTest {
@@ -67,6 +68,25 @@ class SignInAddressTest {
     }
 
     @Test
+    fun `a filled in address is split between the name box and the ending`() {
+        assertEquals("ken" to "aster.me", SignInAddress.split_prefill("ken@aster.me"))
+        assertEquals("ken" to "aster.cx", SignInAddress.split_prefill(" ken@Aster.cx "))
+        assertNull(SignInAddress.split_prefill("ken@example.com"))
+        assertNull(SignInAddress.split_prefill("ken"))
+        assertNull(SignInAddress.split_prefill("@aster.me"))
+        assertNull(SignInAddress.split_prefill(""))
+    }
+
+    @Test
+    fun `splitting a filled in address signs in to the same account`() {
+        val (name, ending) = SignInAddress.split_prefill("ken@aster.me")!!
+        assertEquals(
+            SignInAddress.candidates("ken@aster.me", "astermail.org", domain_explicit = false),
+            SignInAddress.candidates(name, ending, domain_explicit = true),
+        )
+    }
+
+    @Test
     fun `username is cleaned the same way as on the web`() {
         assertEquals("robin.s_1", SignInAddress.local_part(" Robin.S_1\u200B "))
         assertEquals("robin", SignInAddress.local_part("robin\u00A0"))
@@ -80,5 +100,12 @@ class SignInAddressTest {
         assertEquals("short", SignInAddress.clamp_password("short"))
         val split_pair = "p".repeat(127) + "\uD83D\uDE00"
         assertEquals("p".repeat(127) + "\uFFFD", SignInAddress.clamp_password(split_pair))
+    }
+
+    @Test
+    fun `recovery starts with the address typed on sign in`() {
+        assertEquals("jane@aster.me", SignInAddress.recovery_prefill("jane", "aster.me", domain_explicit = true))
+        assertEquals("jane@astermail.org", SignInAddress.recovery_prefill("jane", "astermail.org", domain_explicit = false))
+        assertEquals("", SignInAddress.recovery_prefill("  ", "aster.me", domain_explicit = true))
     }
 }

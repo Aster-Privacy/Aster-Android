@@ -30,6 +30,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,13 +49,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -72,6 +79,7 @@ import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.design.aster_shared_axis_slide_px
+import org.astermail.android.design.components.AsterAlertDialog
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterCard
 import org.astermail.android.design.components.AsterDestructiveButton
@@ -84,22 +92,51 @@ import org.astermail.android.twofactor.render_qr_code
 import org.astermail.android.settings.host_activity
 import org.astermail.android.auth.request_passkey_json
 import org.astermail.android.ui.settings.join_launched
+import org.astermail.android.util.save_recovery_codes_file
+
+private const val BACKUP_CODES_FILE_NAME = "aster-two-factor-backup-codes.txt"
+
+private val two_factor_step_modes = setOf(
+    TwoFactorMode.SetupReauth,
+    TwoFactorMode.Setup,
+    TwoFactorMode.Disable,
+    TwoFactorMode.Regenerate,
+)
 
 @Composable
 fun TwoFactorScreen(
     on_back: () -> Unit,
     on_open: (id: String) -> Unit = {},
+    vm: TwoFactorViewModel = hiltViewModel(),
 ) {
     org.astermail.android.ui.common.secure_screen()
     val colors = AsterMaterial.colors
-    val vm: TwoFactorViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { vm.load_status() }
 
+    val codes_on_screen = state.mode == TwoFactorMode.SetupComplete || state.mode == TwoFactorMode.RegenerateComplete
+    var confirm_leave by rememberSaveable(codes_on_screen) { mutableStateOf(false) }
+    BackHandler(enabled = codes_on_screen) { confirm_leave = true }
+    if (confirm_leave && codes_on_screen) {
+        AsterAlertDialog(
+            on_dismiss = { confirm_leave = false },
+            title = stringResource(R.string.backup_codes_leave_title),
+            message = stringResource(R.string.backup_codes_leave_message),
+            confirm_label = stringResource(R.string.backup_codes_leave_confirm),
+            cancel_label = stringResource(R.string.go_back),
+            on_confirm = {
+                confirm_leave = false
+                vm.acknowledge_backup_codes()
+                on_back()
+            },
+            secure = true,
+        )
+    }
+
     detail_scaffold(
         title = stringResource(R.string.two_factor_authentication),
-        on_back = on_back,
+        on_back = { if (codes_on_screen) confirm_leave = true else on_back() },
         on_refresh = { vm.join_launched { vm.load_status(quiet = true) } },
         refresh_enabled = !state.is_loading && !state.is_busy && state.mode == TwoFactorMode.Idle,
     ) {
@@ -112,7 +149,7 @@ fun TwoFactorScreen(
             org.astermail.android.guard.GuardHeldBanner(notice)
             v_gap(AsterSpacing.md)
         }
-        state.error?.let { err ->
+        state.error?.takeIf { state.mode !in two_factor_step_modes }?.let { err ->
             error_banner(err)
             v_gap(AsterSpacing.md)
         }
@@ -236,7 +273,8 @@ private fun setup_panel(state: org.astermail.android.twofactor.TwoFactorUiState,
         Column(modifier = Modifier.padding(AsterSpacing.lg)) {
             val uri = state.setup_otpauth_uri
             if (uri != null) {
-                val bitmap = remember(uri) { render_qr_code(uri, 600) }
+                val qr_pixels = with(androidx.compose.ui.platform.LocalDensity.current) { 204.dp.roundToPx() }
+                val bitmap = remember(uri, qr_pixels) { render_qr_code(uri, qr_pixels) }
                 if (bitmap != null) {
                     androidx.compose.runtime.DisposableEffect(bitmap) {
                         onDispose { runCatching { bitmap.recycle() } }
@@ -313,15 +351,29 @@ private fun setup_panel(state: org.astermail.android.twofactor.TwoFactorUiState,
         value = state.code_input,
         onValueChange = { vm.update_code(it) },
         placeholder = stringResource(R.string.code_placeholder),
+        error_text = state.error,
         keyboard_options = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
     )
     v_gap(AsterSpacing.lg)
     AsterButton(
         label = if (state.is_busy) stringResource(R.string.verifying) else stringResource(R.string.verify_and_enable),
         onClick = { vm.verify_setup() },
+        is_loading = state.is_busy,
     )
     v_gap(AsterSpacing.sm)
     AsterSecondaryButton(label = stringResource(R.string.cancel), onClick = { vm.cancel_action() })
+}
+
+@Composable
+private fun step_error(message: String?) {
+    if (message == null) return
+    Text(
+        text = message,
+        color = AsterMaterial.colors.danger,
+        fontSize = 13.sp,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    v_gap(AsterSpacing.sm)
 }
 
 @Composable
@@ -344,12 +396,14 @@ private fun setup_reauth_panel(state: org.astermail.android.twofactor.TwoFactorU
         keyboard_options = KeyboardOptions(keyboardType = KeyboardType.Password),
     )
     v_gap(AsterSpacing.lg)
+    step_error(state.error)
     AsterButton(
         label = stringResource(R.string.continue_action),
         onClick = {
             val host = context.host_activity() ?: context
             vm.confirm_setup_reauth(get_credential = { json -> request_passkey_json(host, json) })
         },
+        is_loading = state.is_busy,
     )
     v_gap(AsterSpacing.sm)
     AsterSecondaryButton(label = stringResource(R.string.cancel), onClick = { vm.cancel_action() })
@@ -385,9 +439,11 @@ private fun disable_panel(state: org.astermail.android.twofactor.TwoFactorUiStat
         ),
     )
     v_gap(AsterSpacing.lg)
+    step_error(state.error)
     AsterDestructiveButton(
         label = if (state.is_busy) stringResource(R.string.disabling) else stringResource(R.string.disable_two_factor),
         onClick = { vm.confirm_disable() },
+        is_loading = state.is_busy,
     )
     v_gap(AsterSpacing.sm)
     AsterSecondaryButton(label = stringResource(R.string.cancel), onClick = { vm.cancel_action() })
@@ -420,9 +476,11 @@ private fun regenerate_panel(state: org.astermail.android.twofactor.TwoFactorUiS
         keyboard_options = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
     )
     v_gap(AsterSpacing.lg)
+    step_error(state.error)
     AsterButton(
         label = if (state.is_busy) stringResource(R.string.generating) else stringResource(R.string.generate_codes),
         onClick = { vm.confirm_regenerate() },
+        is_loading = state.is_busy,
     )
     v_gap(AsterSpacing.sm)
     AsterSecondaryButton(label = stringResource(R.string.cancel), onClick = { vm.cancel_action() })
@@ -464,6 +522,23 @@ private fun backup_codes_panel(
         onClick = {
             val joined = codes.joinToString("\n")
             if (joined.isNotEmpty()) copy_to_clipboard(context, context.getString(R.string.backup_codes_clipboard_label), joined)
+        },
+    )
+    v_gap(AsterSpacing.sm)
+    AsterGhostButton(
+        label = stringResource(R.string.guard_setup_save_file),
+        onClick = {
+            if (codes.isNotEmpty()) {
+                save_recovery_codes_file(context, BACKUP_CODES_FILE_NAME, codes) { saved ->
+                    org.astermail.android.ui.common.app_toast.show(
+                        if (saved) {
+                            context.getString(R.string.saved_file, BACKUP_CODES_FILE_NAME)
+                        } else {
+                            context.getString(R.string.failed_to_save)
+                        },
+                    )
+                }
+            }
         },
     )
     v_gap(AsterSpacing.sm)

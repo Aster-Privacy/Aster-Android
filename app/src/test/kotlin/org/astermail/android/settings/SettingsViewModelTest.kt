@@ -1697,6 +1697,30 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `only a plan limit marks a failed alias as blocked by the plan`() = runTest {
+        every { session_key_store.get_identity_key() } returns null
+        coEvery { settings_api.create_alias(any()) } throws ApiError.PlanLimitExceeded("limit", "max_email_aliases")
+        assertFalse(vm.create_alias_now("shop.list", "aster.me"))
+        assertTrue(vm.alias_blocked_by_plan)
+
+        coEvery { settings_api.create_alias(any()) } throws IOException("offline")
+        assertFalse(vm.create_alias_now("shop.list", "aster.me"))
+        assertFalse(vm.alias_blocked_by_plan)
+    }
+
+    @Test
+    fun `a failed alias hands its message to the open window once`() = runTest {
+        every { session_key_store.get_identity_key() } returns null
+        coEvery { settings_api.create_alias(any()) } throws IOException("offline")
+        assertFalse(vm.create_alias_now("shop.list", "aster.me"))
+        val shown = vm.state.value.action_result
+
+        assertEquals(shown?.takeIf { it.isNotBlank() } ?: context.getString(R.string.something_went_wrong), vm.take_action_result())
+        assertEquals(null, vm.state.value.action_result)
+        assertEquals(context.getString(R.string.something_went_wrong), vm.take_action_result())
+    }
+
+    @Test
     fun `the plain name goes to the server only for aster me aliases`() = runTest {
         coEvery { settings_api.check_alias_availability(any()) } returns
             CheckAliasAvailabilityResponse(available = true)
@@ -1845,6 +1869,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `delete_alias removes from list`() = runTest {
+        every { context.getString(R.string.alias_deleted_toast) } returns "Alias deleted"
         val aliases = listOf(
             AliasInfo(id = "a1", encrypted_local_part = "alias1", domain = "astermail.org"),
             AliasInfo(id = "a2", encrypted_local_part = "alias2", domain = "astermail.org"),
@@ -1860,6 +1885,17 @@ class SettingsViewModelTest {
 
         assertEquals(1, vm.state.value.aliases.size)
         assertEquals("a2", vm.state.value.aliases[0].id)
+        assertEquals("Alias deleted", vm.take_action_result())
+    }
+
+    @Test
+    fun `a mistyped alias sender is refused before anything is sent`() = runTest {
+        assertFalse(vm.add_alias_contact("a1", "bad"))
+        assertFalse(vm.add_alias_pin("a1", "bad@"))
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { alias_detail_api.create_contact(any(), any()) }
+        coVerify(exactly = 0) { alias_detail_api.add_pin(any(), any()) }
     }
 
     @Test
@@ -4622,6 +4658,27 @@ class SettingsViewModelTest {
         assertEquals(SaveStatus.ERROR, vm.state.value.save_status)
         coVerify(exactly = 0) { signatures_api.update_signature(any(), any()) }
         coVerify(exactly = 0) { preferences_cache.archive_unreadable(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a signature save reports whether it worked`() = runTest {
+        vault_ready(true)
+        seed_lost_key_signature()
+        val results = mutableListOf<Boolean>()
+        coEvery { signatures_api.update_signature(any(), any()) } throws RuntimeException("offline")
+        vm.update_signature("s1", "Work", "Regards", null, null, null) { results += it }
+        advanceUntilIdle()
+        assertEquals(listOf(false), results)
+
+        coEvery { signatures_api.update_signature(any(), any()) } returns mockk(relaxed = true)
+        vm.update_signature("s1", "Work", "Regards", null, null, null) { results += it }
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), results)
+
+        coEvery { signatures_api.create_signature(any()) } throws RuntimeException("offline")
+        vm.create_signature("Work", "Regards", false, false, null, null) { results += it }
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false), results)
     }
 
     @Test

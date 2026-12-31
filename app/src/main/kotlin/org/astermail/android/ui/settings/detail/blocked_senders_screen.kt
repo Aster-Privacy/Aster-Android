@@ -140,9 +140,9 @@ internal fun filters_list_header(label: String, count: Int) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = label.uppercase(),
+            text = label,
             color = colors.text_tertiary,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -152,7 +152,7 @@ internal fun filters_list_header(label: String, count: Int) {
         Text(
             text = count.toString(),
             color = colors.text_tertiary,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

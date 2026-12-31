@@ -514,11 +514,10 @@ internal fun preferences_save_error_banner() {
 internal fun section_label(text: String) {
     val colors = AsterMaterial.colors
     Text(
-        text = text.uppercase(),
+        text = text,
         color = colors.text_tertiary,
-        fontSize = 11.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
         modifier = Modifier.settings_search_anchor(text).padding(
             start = AsterSpacing.xs,
             end = AsterSpacing.xs,
@@ -648,11 +647,10 @@ internal fun choice_group_title(text: String, subtitle: String? = null) {
         ),
     ) {
         Text(
-            text = text.uppercase(),
+            text = text,
             color = colors.text_tertiary,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp,
         )
         if (subtitle != null) {
             Text(
@@ -790,9 +788,9 @@ internal fun section_header_action(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title.uppercase(),
+            text = title,
             color = colors.text_tertiary,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
@@ -1078,4 +1076,23 @@ internal fun load_failed_card(message: String?, on_retry: () -> Unit) {
 @Composable
 internal fun error_banner(message: String) {
     AsterAlert(message = message)
+}
+
+@Composable
+internal fun discard_changes_dialog(on_keep: () -> Unit, on_discard: () -> Unit) {
+    org.astermail.android.design.components.AsterDialog(
+        on_dismiss = on_keep,
+        title = stringResource(R.string.contact_discard_changes_title),
+    ) {
+        org.astermail.android.design.components.AsterDialogOutlineButton(
+            label = stringResource(R.string.contact_keep_editing),
+            onClick = on_keep,
+            modifier = Modifier.weight(1f),
+        )
+        org.astermail.android.design.components.AsterDialogDestructiveButton(
+            label = stringResource(R.string.discard),
+            onClick = on_discard,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }

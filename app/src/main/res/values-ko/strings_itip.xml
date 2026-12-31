@@ -15,6 +15,7 @@
     <string name="itip_invite_card_add">캘린더에 추가</string>
     <string name="itip_invite_card_cancel">취소된 일정</string>
     <string name="itip_invite_card_canceled_chip">취소됨</string>
+    <string name="itip_invite_card_mark_canceled">취소됨으로 표시</string>
     <string name="itip_invite_card_guests">게스트</string>
     <string name="itip_invite_card_in_calendar">캘린더에 있음</string>
     <string name="itip_invite_card_loading">초대를 읽는 중...</string>

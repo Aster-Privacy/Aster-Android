@@ -117,9 +117,9 @@ class DomainPurchaseManageDialogInstrumentedTest {
 
     @Test
     fun support_intent_targets_the_support_address() {
-        val intent = ComposeActivity.intent_for(context, prefill_to = "hello@astermail.org")
+        val intent = ComposeActivity.intent_for(context, prefill_to = "hello@aster.me")
 
-        assertEquals("hello@astermail.org", intent.getStringExtra("prefill_to"))
+        assertEquals("hello@aster.me", intent.getStringExtra("prefill_to"))
         assertEquals(ComposeActivity::class.java.name, intent.component?.className)
         assertTrue(intent.dataString.orEmpty().endsWith("hello%40astermail.org"))
     }

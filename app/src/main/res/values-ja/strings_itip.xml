@@ -15,6 +15,7 @@
     <string name="itip_invite_card_add">カレンダーに追加</string>
     <string name="itip_invite_card_cancel">キャンセルされた予定</string>
     <string name="itip_invite_card_canceled_chip">キャンセル済み</string>
+    <string name="itip_invite_card_mark_canceled">キャンセル済みにする</string>
     <string name="itip_invite_card_guests">ゲスト</string>
     <string name="itip_invite_card_in_calendar">カレンダーに登録済み</string>
     <string name="itip_invite_card_loading">招待を読み込んでいます...</string>

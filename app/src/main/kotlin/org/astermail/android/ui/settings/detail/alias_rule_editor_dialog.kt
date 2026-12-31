@@ -73,12 +73,11 @@ internal fun alias_rule_editor_dialog(
     var field by remember { mutableStateOf(rule_fields.first()) }
     var operator by remember { mutableStateOf(rule_operators.first()) }
     var value by remember { mutableStateOf("") }
-    var block by remember { mutableStateOf(true) }
+    var block by remember { mutableStateOf(false) }
     var to_trash by remember { mutableStateOf(false) }
-    var label by remember { mutableStateOf("") }
 
     val needs_value = field != "all"
-    val can_save = (!needs_value || value.isNotBlank()) && (block || to_trash || label.isNotBlank())
+    val can_save = (!needs_value || value.isNotBlank()) && (block || to_trash)
 
     AsterDialog(
         on_dismiss = on_dismiss,
@@ -122,14 +121,6 @@ internal fun alias_rule_editor_dialog(
                     test_tag = "alias_rule_action_to_trash",
                     on_change = { to_trash = it },
                 )
-                AsterTextField(
-                    value = label,
-                    onValueChange = { label = it.take(100) },
-                    placeholder = stringResource(R.string.alias_rule_action_label_placeholder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("alias_rule_action_label"),
-                )
             }
         },
         footer = {
@@ -148,7 +139,6 @@ internal fun alias_rule_editor_dialog(
                         AliasRuleActions(
                             block = if (block) true else null,
                             to_trash = if (to_trash) true else null,
-                            label = label.trim().ifBlank { null },
                         ),
                     )
                 },

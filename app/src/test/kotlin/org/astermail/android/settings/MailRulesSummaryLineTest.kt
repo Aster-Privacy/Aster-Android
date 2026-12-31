@@ -46,7 +46,7 @@ class MailRulesSummaryLineTest {
     @Test
     fun `one condition and one action read as a single line`() {
         assertEquals(
-            "When From is ada@example.com · Then Move to Work",
+            "When From is ada@example.com, Then Move to Work",
             summary(listOf("From is ada@example.com"), listOf("Move to Work")),
         )
     }
@@ -66,7 +66,7 @@ class MailRulesSummaryLineTest {
     @Test
     fun `extra segments collapse into a count`() {
         assertEquals(
-            "When a and b +2 · Then x, y +1",
+            "When a and b +2, Then x, y +1",
             summary(listOf("a", "b", "c", "d"), listOf("x", "y", "z")),
         )
     }

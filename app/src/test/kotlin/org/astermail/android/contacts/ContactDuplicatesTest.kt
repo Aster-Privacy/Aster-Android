@@ -52,6 +52,17 @@ class ContactDuplicatesTest {
     )
 
     @Test
+    fun `skipped pairs are passed over until none are left`() {
+        val first = DuplicateCluster("a", listOf(contact("a"), contact("b")), 90)
+        val second = DuplicateCluster("c", listOf(contact("c"), contact("d")), 80)
+        val clusters = listOf(first, second)
+
+        assertEquals(first, next_duplicate_cluster(clusters, emptySet()))
+        assertEquals(second, next_duplicate_cluster(clusters, setOf(duplicate_cluster_ids(first))))
+        assertEquals(null, next_duplicate_cluster(clusters, clusters.map(::duplicate_cluster_ids).toSet()))
+    }
+
+    @Test
     fun `email identity strips plus tags and lowercases`() {
         assertEquals("amara@example.com", email_identity("Amara+personal@Example.com"))
         assertEquals("amara@example.com", email_identity("  amara@example.com  "))

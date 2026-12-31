@@ -99,6 +99,8 @@ class MailViewModelTest {
         context = mockk(relaxed = true)
         every { context.getString(org.astermail.android.R.string.something_went_wrong) } returns
             "Something went wrong"
+        every { context.getString(org.astermail.android.R.string.error_generic) } returns
+            "Something went wrong. Try again."
         repository = mockk(relaxed = true)
         every { repository.is_conversation_grouping_enabled } returns true
         every { repository.set_conversation_grouping(any()) } returns true
@@ -309,7 +311,7 @@ class MailViewModelTest {
 
         val state = vm.inbox_state.value
         assertFalse(state.is_loading)
-        assertEquals("Something went wrong", state.error)
+        assertEquals("Something went wrong. Try again.", state.error)
         assertTrue(state.items.isEmpty())
     }
 
@@ -882,6 +884,34 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `tapping for older messages during the cooldown says it failed`() = runTest {
+        every { context.getString(org.astermail.android.R.string.older_messages_failed) } returns "Couldn't load older"
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
+            Result.success(fake_inbox_page(3, has_more = true, next_cursor = "c1"))
+        vm.load_inbox()
+        advanceUntilIdle()
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns
+            Result.failure(RuntimeException("offline"))
+        repeat(3) {
+            vm.load_more()
+            advanceUntilIdle()
+        }
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+
+        vm.load_more()
+        advanceUntilIdle()
+        runCurrent()
+        assertTrue(toasts.isEmpty())
+
+        vm.load_older_on_tap()
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(listOf("Couldn't load older"), toasts.map { it.message })
+    }
+
+    @Test
     fun `load_more retries again once the failure cooldown has passed`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "c1")
         coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
@@ -1103,6 +1133,52 @@ class MailViewModelTest {
         coVerify { repository.snooze("id_1", "2026-09-03T09:00:00Z") }
     }
 
+    private suspend fun open_snoozed_folder(test: kotlinx.coroutines.test.TestScope) {
+        coEvery { repository.fetch_snoozed(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        vm.load_inbox("snoozed")
+        test.testScheduler.advanceUntilIdle()
+        assertEquals(3, vm.inbox_state.value.items.size)
+    }
+
+    @Test
+    fun `snooze_bulk in the snoozed folder keeps the row`() = runTest {
+        open_snoozed_folder(this)
+        coEvery { repository.snooze_bulk(any(), any()) } returns Result.success(MailRepository.SnoozeBulkOutcome())
+
+        vm.snooze_bulk(listOf("id_1"), "2026-09-03T09:00:00Z", "Tomorrow")
+        assertTrue(vm.inbox_state.value.items.any { it.id == "id_1" })
+        advanceUntilIdle()
+
+        assertTrue(vm.inbox_state.value.items.any { it.id == "id_1" })
+        coVerify(atLeast = 2) { repository.fetch_snoozed(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `snooze_until in the snoozed folder keeps the row`() = runTest {
+        open_snoozed_folder(this)
+        coEvery { repository.snooze("id_1", any()) } returns Result.success(Unit)
+
+        vm.snooze_until("id_1", "2026-09-03T09:00:00Z", "Tomorrow")
+        assertTrue(vm.inbox_state.value.items.any { it.id == "id_1" })
+        advanceUntilIdle()
+
+        assertTrue(vm.inbox_state.value.items.any { it.id == "id_1" })
+    }
+
+    @Test
+    fun `unsnooze_bulk outside the snoozed folder keeps the row`() = runTest {
+        coEvery { repository.fetch_starred(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(fake_inbox_page(3).let { page -> page.copy(items = page.items.map { it.copy(is_starred = true) }) })
+        coEvery { repository.unsnooze_bulk(any()) } returns Result.success(emptySet())
+        vm.load_inbox("starred")
+        advanceUntilIdle()
+
+        vm.unsnooze_bulk(listOf("id_1"))
+        advanceUntilIdle()
+
+        assertTrue(vm.inbox_state.value.items.any { it.id == "id_1" })
+    }
+
     @Test
     fun `snooze_until restores the item when the request fails`() = runTest {
         val page = fake_inbox_page(3)
@@ -1168,7 +1244,7 @@ class MailViewModelTest {
     @Test
     fun `unsnooze_bulk sends the whole selection in one repository call`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
+        coEvery { repository.fetch_snoozed(any(), any(), any(), any()) } returns Result.success(page)
         val bulk_calls = mutableListOf<List<String>>()
         var single_calls = 0
         coEvery { repository.unsnooze_bulk(any()) } answers {
@@ -1180,7 +1256,7 @@ class MailViewModelTest {
             Result.success(Unit)
         }
 
-        vm.load_inbox()
+        vm.load_inbox("snoozed")
         advanceUntilIdle()
 
         val ids = listOf("id_1", "id_2", "id_3")
@@ -3577,7 +3653,7 @@ class MailViewModelTest {
 
         vm.load_inbox(force = true)
         advanceUntilIdle()
-        assertEquals("Something went wrong", vm.inbox_state.value.error)
+        assertEquals("Something went wrong. Try again.", vm.inbox_state.value.error)
 
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(fake_inbox_page(2))
@@ -5643,6 +5719,55 @@ class MailViewModelTest {
         val row = vm.inbox_state.value.items.single()
         assertFalse(row.is_undecryptable)
         assertEquals("Subject 1", row.subject)
+    }
+
+    private fun TestScope.refresh_failure_toasts(announce: Boolean): List<String> {
+        every { context.getString(org.astermail.android.R.string.error_server_unreachable) } returns "not reached"
+        every { context.getString(org.astermail.android.R.string.error_no_connection) } returns "not reached"
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(2))
+        vm.load_inbox()
+        advanceUntilIdle()
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.failure(java.io.IOException("offline"))
+        if (announce) vm.refresh(announce_failure = true) else vm.refresh()
+        advanceUntilIdle()
+        runCurrent()
+        return toasts.map { it.message }
+    }
+
+    @Test
+    fun `a pull to refresh that fails says so once and keeps the rows`() = runTest {
+        assertEquals(listOf("not reached"), refresh_failure_toasts(announce = true))
+        assertEquals(2, vm.inbox_state.value.items.size)
+        assertFalse(vm.inbox_state.value.is_refreshing)
+    }
+
+    @Test
+    fun `a background refresh that fails stays quiet and keeps the rows`() = runTest {
+        assertEquals(emptyList<String>(), refresh_failure_toasts(announce = false))
+        assertEquals(2, vm.inbox_state.value.items.size)
+    }
+
+    @Test
+    fun `a pull to refresh on an empty list leaves the reason to the error screen`() = runTest {
+        every { context.getString(org.astermail.android.R.string.error_server_unreachable) } returns "not reached"
+        every { context.getString(org.astermail.android.R.string.error_no_connection) } returns "not reached"
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.failure(java.io.IOException("offline"))
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+
+        vm.refresh(announce_failure = true)
+        advanceUntilIdle()
+        runCurrent()
+
+        assertTrue(toasts.isEmpty())
+        assertEquals("not reached", vm.inbox_state.value.error)
     }
 
     @Test

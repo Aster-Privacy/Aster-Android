@@ -11,4 +11,7 @@
     <string name="security_activity_yesterday">어제</string>
     <string name="security_activity_show_more">더 보기</string>
     <string name="security_activity_empty_filter">이 필터와 일치하는 활동이 없습니다.</string>
+    <string name="backup_codes_leave_title">백업 코드를 저장하셨나요?</string>
+    <string name="backup_codes_leave_message">다시 볼 수 없습니다.</string>
+    <string name="backup_codes_leave_confirm">저장했습니다</string>
 </resources>

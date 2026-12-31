@@ -210,6 +210,7 @@ import androidx.compose.ui.res.stringResource
 import org.astermail.android.R
 import org.astermail.android.labels.as_conversation_member
 import org.astermail.android.subscriptions.MailingListsViewModel
+import org.astermail.android.subscriptions.ManualUnsubscribePrompt
 import org.astermail.android.ui.common.TopToastState
 import org.astermail.android.ui.common.app_toast
 import org.astermail.android.design.SquircleShape
@@ -1108,6 +1109,7 @@ fun MailDetailScreen(
     val categories_enabled = settings_state.preferences?.inbox_categories_enabled ?: true
     val action_target_id_state = remember { mutableStateOf<String?>(null) }
     var action_target_id by action_target_id_state
+    val details_target_id_state = remember { mutableStateOf<String?>(null) }
     val action_menu_anchor_state = remember { mutableStateOf<IntRect?>(null) }
     var action_menu_anchor by action_menu_anchor_state
 
@@ -1118,6 +1120,26 @@ fun MailDetailScreen(
     var dismissed_unsub_ids by remember(email_id) { mutableStateOf(emptySet<String>()) }
     val unsubscribed_tokens by subscriptions_vm.unsubscribed_tokens.collectAsStateWithLifecycle()
     LaunchedEffect(email_id) { subscriptions_vm.refresh_unsubscribed() }
+    var awaiting_unsub by rememberSaveable(email_id, stateSaver = manual_unsubscribe_prompt_saver) {
+        mutableStateOf<ManualUnsubscribePrompt?>(null)
+    }
+    var awaiting_unsub_link by rememberSaveable(email_id) { mutableStateOf<String?>(null) }
+    manual_unsubscribe_check(
+        prompt = awaiting_unsub,
+        on_done = { prompt ->
+            awaiting_unsub = null
+            subscriptions_vm.record_unsubscribed(
+                prompt.sender_email,
+                prompt.sender_name,
+                awaiting_unsub_link,
+                prompt.list_unsubscribe_header,
+            )
+        },
+        on_not_yet = {
+            awaiting_unsub?.let { dismissed_unsub_ids = dismissed_unsub_ids - it.subscription_id }
+            awaiting_unsub = null
+        },
+    )
     val pending_link_state = remember { mutableStateOf<String?>(null) }
     var pending_link by pending_link_state
     val lightbox_src_state = remember { mutableStateOf<String?>(null) }
@@ -1126,7 +1148,7 @@ fun MailDetailScreen(
     var preview_attachment by preview_attachment_state
     val preview_bytes_state = remember { mutableStateOf<ByteArray?>(null) }
     var preview_bytes by preview_bytes_state
-    var is_downloading_attachment by remember { mutableStateOf(false) }
+    var opening_attachment_id by remember { mutableStateOf<String?>(null) }
     val options_attachment_state = remember { mutableStateOf<Pair<String, MessageAttachment>?>(null) }
     var options_attachment by options_attachment_state
     val save_as_pending = remember { arrayOfNulls<ByteArray>(1) }
@@ -1682,6 +1704,7 @@ fun MailDetailScreen(
         show_label_sheet = show_label_sheet_state,
         show_category_sheet = show_category_sheet_state,
         action_target_id = action_target_id_state,
+        details_target_id = details_target_id_state,
         action_menu_anchor = action_menu_anchor_state,
         left_after_unread = left_after_unread_state,
         is_spam_override = is_spam_override_state,
@@ -2163,16 +2186,13 @@ fun MailDetailScreen(
                                         val outcome = execute_unsubscribe_checked(info, unsubscribe_sender) { request ->
                                             subscriptions_vm.proxy_unsubscribe_checked(request)
                                         }
-                                        val record_unsubscribed = {
+                                        if (outcome == UnsubscribeOutcome.unsubscribed) {
                                             subscriptions_vm.record_unsubscribed(
                                                 msg.sender_email,
                                                 msg.sender_name,
                                                 info.unsubscribe_link,
                                                 info.list_unsubscribe_header,
                                             )
-                                        }
-                                        if (outcome == UnsubscribeOutcome.unsubscribed) {
-                                            record_unsubscribed()
                                             show_toast(context.getString(R.string.toast_unsubscribed))
                                             return@launch
                                         }
@@ -2191,7 +2211,14 @@ fun MailDetailScreen(
                                         val open_unsubscribe_link = { opened_toast: String? ->
                                             open_mail_link(manual_url) { result ->
                                                 if (result == MailLinkResult.opened) {
-                                                    record_unsubscribed()
+                                                    awaiting_unsub_link = info.unsubscribe_link
+                                                    awaiting_unsub = ManualUnsubscribePrompt(
+                                                        subscription_id = msg.id,
+                                                        sender_email = msg.sender_email,
+                                                        sender_name = msg.sender_name,
+                                                        url = manual_url,
+                                                        list_unsubscribe_header = info.list_unsubscribe_header,
+                                                    )
                                                     opened_toast?.let { show_toast(it) }
                                                 } else {
                                                     dismissed_unsub_ids = dismissed_unsub_ids - msg.id
@@ -2231,8 +2258,10 @@ fun MailDetailScreen(
                                     action_menu_anchor = bounds.takeUnless { it == IntRect.Zero }
                                     show_action_sheet = true
                                 },
-                                on_attachment_tap = { att ->
-                                    is_downloading_attachment = true
+                                opening_attachment_id = opening_attachment_id,
+                                on_attachment_tap = tap@{ att ->
+                                    if (opening_attachment_id == att.id) return@tap
+                                    opening_attachment_id = att.id
                                     mail_vm.download_attachment(att, msg.id) { result ->
                                         result.onSuccess { (resolved_att, bytes) ->
                                             locked_data_vm.note_item_opened(
@@ -2250,7 +2279,7 @@ fun MailDetailScreen(
                                                 )
                                             }
                                         }
-                                        is_downloading_attachment = false
+                                        if (opening_attachment_id == att.id) opening_attachment_id = null
                                     }
                                 },
                                 on_attachment_download = { att ->
@@ -2416,6 +2445,9 @@ fun MailDetailScreen(
         is_thread_pgp = is_thread_pgp,
         is_thread_outside_pgp = is_thread_outside_pgp,
         is_thread_from_aster = is_thread_from_aster,
+        block_external_images = block_external_images,
+        allow_external_ids = allow_external_ids + domain_image_ids,
+        image_grant_allowed = image_grant_allowed,
         scope = scope,
         request_storage_access = request_storage_access,
         save_as_pending = save_as_pending,
@@ -2465,6 +2497,7 @@ internal class detail_screen_flags(
     val show_label_sheet: MutableState<Boolean>,
     val show_category_sheet: MutableState<Boolean>,
     val action_target_id: MutableState<String?>,
+    val details_target_id: MutableState<String?>,
     val action_menu_anchor: MutableState<IntRect?>,
     val left_after_unread: MutableState<Boolean>,
     val is_spam_override: MutableState<Boolean?>,
@@ -2522,6 +2555,7 @@ internal fun detail_top_bar(
     var show_category_sheet by flags.show_category_sheet
     var show_message_details by flags.show_message_details
     var show_raw_source_dialog by flags.show_raw_source_dialog
+    var details_target_id by flags.details_target_id
     var is_spam_override by flags.is_spam_override
     var pending_block_sender by flags.pending_block_sender
     var pending_delete_permanent by flags.pending_delete_permanent
@@ -2691,6 +2725,20 @@ internal fun detail_top_bar(
                 show_topbar_menu = false
                 show_snooze_sheet = true
             }
+            if (org.astermail.android.mail.is_still_snoozed(api_item, System.currentTimeMillis())) {
+                detail_menu_action(
+                    icon = TablerIcons.BellOff,
+                    text = stringResource(R.string.unsnooze),
+                    tint = colors.text_primary,
+                    test_tag = "unsnooze",
+                ) {
+                    show_topbar_menu = false
+                    if (mail_vm.begin_detail_action()) {
+                        mail_vm.unsnooze_bulk(listOf(email_id))
+                        on_back()
+                    }
+                }
+            }
             detail_menu_divider()
             detail_menu_action(
                 icon = TablerIcons.Folder,
@@ -2729,27 +2777,17 @@ internal fun detail_top_bar(
                 show_topbar_menu = false
                 val msg = messages.lastOrNull()
                 if (msg != null) {
-                    val print_subject = email?.subject.orEmpty()
-                    val print_allow_external = message_loads_remote_content(
-                        blocked = block_external_images,
-                        granted = msg.id in allow_external_ids,
-                        grant_allowed = image_grant_allowed,
-                        is_system_sender = is_aster_system_sender(msg),
-                        lockdown = LockdownStore.is_enabled(context),
+                    print_thread_message(
+                        context = context,
+                        scope = scope,
+                        msg = msg,
+                        subject = email?.subject.orEmpty(),
+                        block_external_images = block_external_images,
+                        allow_external_ids = allow_external_ids,
+                        image_grant_allowed = image_grant_allowed,
+                        preferences = settings_state.preferences,
+                        show_toast = show_toast,
                     )
-                    val print_sanitize_options =
-                        remote_content_sanitize_options(settings_state.preferences)
-                    scope.launch {
-                        print_email(
-                            context = context,
-                            msg = msg,
-                            subject = print_subject,
-                            allow_external = print_allow_external,
-                            sanitize_options = print_sanitize_options,
-                        ) {
-                            show_toast(context.getString(R.string.print_failed))
-                        }
-                    }
                 } else {
                     show_toast(context.getString(R.string.nothing_to_print))
                 }
@@ -2761,6 +2799,7 @@ internal fun detail_top_bar(
                 test_tag = "message_details",
             ) {
                 show_topbar_menu = false
+                details_target_id = null
                 show_message_details = true
             }
             detail_menu_action(
@@ -3116,6 +3155,9 @@ private fun detail_overlays(
     is_thread_pgp: Boolean,
     is_thread_outside_pgp: Boolean,
     is_thread_from_aster: Boolean,
+    block_external_images: Boolean,
+    allow_external_ids: Set<String>,
+    image_grant_allowed: Boolean,
     scope: kotlinx.coroutines.CoroutineScope,
     request_storage_access: (() -> Unit) -> Unit,
     save_as_pending: Array<ByteArray?>,
@@ -3148,6 +3190,7 @@ private fun detail_overlays(
     var show_category_sheet by flags.show_category_sheet
     var show_message_details by flags.show_message_details
     var show_raw_source_dialog by flags.show_raw_source_dialog
+    var details_target_id by flags.details_target_id
     var show_encryption_info by flags.show_encryption_info
     var preview_attachment by flags.preview_attachment
     var preview_bytes by flags.preview_bytes
@@ -3171,6 +3214,7 @@ private fun detail_overlays(
         } else {
             report_target
         }
+        val menu_message = messages.firstOrNull { it.id == action_target_id }
         val phishing_target = sheet_report_target
             ?.takeIf { offers_phishing_report(it) && item_target !in reported_phishing && email_id !in reported_phishing }
         val destructive_action = org.astermail.android.mail.destructive_action_for(
@@ -3305,6 +3349,29 @@ private fun detail_overlays(
                         translation_requests.request(id)
                     }
                 },
+            on_print = menu_message?.let { chosen ->
+                {
+                    show_action_sheet = false
+                    print_thread_message(
+                        context = context,
+                        scope = scope,
+                        msg = chosen,
+                        subject = email?.subject.orEmpty(),
+                        block_external_images = block_external_images,
+                        allow_external_ids = allow_external_ids,
+                        image_grant_allowed = image_grant_allowed,
+                        preferences = settings_state.preferences,
+                        show_toast = show_toast,
+                    )
+                }
+            },
+            on_message_details = menu_message?.let { chosen ->
+                {
+                    show_action_sheet = false
+                    details_target_id = chosen.id
+                    show_message_details = true
+                }
+            },
             on_snooze = {
                 show_action_sheet = false
                 show_snooze_sheet = true
@@ -3533,9 +3600,9 @@ private fun detail_overlays(
                 "spam" -> R.string.confirm_spam_message
                 else -> R.string.confirm_trash_message
             }),
-            confirm_label = stringResource(R.string.confirm),
+            confirm_label = stringResource(confirm_action_label(confirm_kind)),
             cancel_label = stringResource(R.string.cancel),
-            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            confirm_style = confirm_action_style(confirm_kind),
             on_confirm = {
                 flags.pending_confirm.value = null
                 pending_confirm_entry.second()
@@ -3694,7 +3761,7 @@ private fun detail_overlays(
 
     if (show_message_details) {
         message_details_dialog(
-            message = messages.lastOrNull(),
+            message = message_or_last(messages, details_target_id),
             subject = email?.subject.orEmpty(),
             on_close = { show_message_details = false },
         )
@@ -3861,6 +3928,7 @@ internal fun expanded_message(
     on_reply_all: () -> Unit,
     on_forward: () -> Unit,
     on_more: (IntRect) -> Unit,
+    opening_attachment_id: String? = null,
     on_attachment_tap: (MessageAttachment) -> Unit = {},
     on_attachment_download: (MessageAttachment) -> Unit = {},
     on_attachment_options: (MessageAttachment) -> Unit = {},
@@ -4775,6 +4843,7 @@ internal fun expanded_message(
                 on_tap = on_attachment_tap,
                 on_download = on_attachment_download,
                 on_options = on_attachment_options,
+                opening_attachment_id = opening_attachment_id,
             )
         } else if (attachments_loading && !attachments_failed) {
             attachment_section_placeholder()
@@ -5452,10 +5521,10 @@ internal fun compact_banner_summary(
                 color = colors.text_secondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.testTag("compact_banner_label"),
+                modifier = Modifier.banner_label_tap(on_icon_click).testTag("compact_banner_label"),
             )
             Text(
-                text = " · ",
+                text = ", ",
                 color = colors.text_secondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -5554,6 +5623,7 @@ internal fun compact_banner(
                             style = label_style,
                             modifier = Modifier
                                 .weight(1f)
+                                .banner_label_tap(on_icon_click)
                                 .testTag("compact_banner_label"),
                         )
                     }
@@ -5837,6 +5907,17 @@ internal fun tracker_details_dialog(
 }
 
 @Composable
+private fun blocked_content_label(counts: ExternalContentCounts, parts: List<String>): String =
+    if (parts.size == 1 && counts.image_count > 0) {
+        pluralStringResource(R.plurals.n_images_blocked, counts.image_count, counts.image_count)
+    } else {
+        stringResource(R.string.detail_external_blocked_list, parts.joinToString(", "))
+    }
+
+private fun Modifier.banner_label_tap(on_click: (() -> Unit)?): Modifier =
+    if (on_click == null) this else clip(SquircleShape(6.dp)).clickable(role = Role.Button, onClick = on_click)
+
+@Composable
 internal fun external_content_banner(
     counts: ExternalContentCounts,
     on_allow_once: (() -> Unit)?,
@@ -5860,7 +5941,7 @@ internal fun external_content_banner(
         summary_parts.add(pluralStringResource(R.plurals.n_stylesheets, n, n))
     }
     val label = when {
-        summary_parts.isNotEmpty() -> summary_parts.joinToString(", ")
+        summary_parts.isNotEmpty() -> blocked_content_label(counts, summary_parts)
         counts.tracker_count > 0 -> ""
         else -> stringResource(R.string.detail_external_images_blocked)
     }
@@ -5975,7 +6056,7 @@ internal fun traffic_saver_banner(
         val n = counts.font_count
         summary_parts.add(pluralStringResource(R.plurals.n_fonts, n, n))
     }
-    val label = if (summary_parts.isNotEmpty()) summary_parts.joinToString(", ")
+    val label = if (summary_parts.isNotEmpty()) blocked_content_label(counts, summary_parts)
         else stringResource(R.string.detail_external_images_traffic_blocked)
     compact_banner(icon = TablerIcons.PhotoOff, label = label) {
         compact_banner_action(
@@ -6098,6 +6179,9 @@ private fun message_detail_row(label: String, value: String) {
         )
     }
 }
+
+internal fun message_or_last(messages: List<ThreadMessage>, target_id: String?): ThreadMessage? =
+    messages.firstOrNull { it.id == target_id } ?: messages.lastOrNull()
 
 internal fun message_date_label(item_type: String?): Int = when (item_type) {
     "sent" -> R.string.sent
@@ -6424,7 +6508,7 @@ private fun security_details_dialog(
         } else {
             null
         },
-    ).joinToString(" · ")
+    ).joinToString(", ")
     val dialog_context = LocalContext.current
     val dialog_haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val dialog_haptics_enabled = org.astermail.android.ui.theme.local_accessibility.current.haptic_enabled
@@ -6876,6 +6960,8 @@ internal fun action_menu_sheet(
     on_report_phishing: (() -> Unit)? = null,
     on_block_sender: (() -> Unit)? = null,
     on_translate: (() -> Unit)? = null,
+    on_print: (() -> Unit)? = null,
+    on_message_details: (() -> Unit)? = null,
     on_snooze: () -> Unit = {},
     on_label: () -> Unit = {},
     on_customize_toolbar: () -> Unit = {},
@@ -6955,6 +7041,16 @@ internal fun action_menu_sheet(
                         aster_menu_item(stringResource(R.string.mark_as_unread), on_mark_unread, icon = mail_unread_icon)
                         aster_menu_item(stringResource(R.string.label), on_label, icon = TablerIcons.Tag)
                         aster_menu_item(stringResource(R.string.snooze), on_snooze, icon = TablerIcons.Moon)
+                        if (on_print != null) {
+                            aster_menu_item(stringResource(R.string.print), on_print, icon = TablerIcons.Printer)
+                        }
+                        if (on_message_details != null) {
+                            aster_menu_item(
+                                stringResource(R.string.message_details),
+                                on_message_details,
+                                icon = TablerIcons.InfoCircle,
+                            )
+                        }
                         if (on_translate != null) {
                             aster_menu_item(
                                 stringResource(R.string.translation_offer_action),
@@ -7140,12 +7236,13 @@ internal fun snooze_sheet(
                 ),
             )
             options.forEach { (label, iso) ->
+                val detail = snooze_detail_label(iso)
                 snooze_row(
                     label = label,
-                    detail = snooze_detail_label(iso),
+                    detail = detail,
                     tint = colors.text_primary,
                     detail_tint = colors.text_secondary,
-                ) { on_pick(iso, label) }
+                ) { on_pick(iso, detail) }
             }
             snooze_row(
                 label = stringResource(R.string.snooze_pick_date_time),
@@ -7505,6 +7602,38 @@ internal fun snooze_options(
     }
     val later_today_is_today = targets[0].toLocalDate() == now.toLocalDate()
     return if (later_today_is_today) paired else paired.drop(1)
+}
+
+private fun print_thread_message(
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    msg: ThreadMessage,
+    subject: String,
+    block_external_images: Boolean,
+    allow_external_ids: Set<String>,
+    image_grant_allowed: Boolean,
+    preferences: org.astermail.android.api.preferences.UserPreferences?,
+    show_toast: (String) -> Unit,
+) {
+    val allow_external = message_loads_remote_content(
+        blocked = block_external_images,
+        granted = msg.id in allow_external_ids,
+        grant_allowed = image_grant_allowed,
+        is_system_sender = is_aster_system_sender(msg),
+        lockdown = LockdownStore.is_enabled(context),
+    )
+    val sanitize_options = remote_content_sanitize_options(preferences)
+    scope.launch {
+        print_email(
+            context = context,
+            msg = msg,
+            subject = subject,
+            allow_external = allow_external,
+            sanitize_options = sanitize_options,
+        ) {
+            show_toast(context.getString(R.string.print_failed))
+        }
+    }
 }
 
 private suspend fun print_email(
@@ -8365,12 +8494,7 @@ private fun translation_bar_line(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Text(
-            text = " \u00B7 ",
-            color = colors.text_tertiary,
-            fontSize = 13.sp,
-            maxLines = 1,
-        )
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = action,
             color = colors.accent_blue,
@@ -10057,11 +10181,12 @@ private fun attachment_section_placeholder() {
 }
 
 @Composable
-private fun attachment_section(
+internal fun attachment_section(
     attachments: List<MessageAttachment>,
     on_tap: (MessageAttachment) -> Unit,
     on_download: (MessageAttachment) -> Unit,
     on_options: (MessageAttachment) -> Unit = {},
+    opening_attachment_id: String? = null,
 ) {
     val colors = AsterMaterial.colors
 
@@ -10136,6 +10261,7 @@ private fun attachment_section(
                                 on_tap = { on_tap(att) },
                                 on_download = { on_download(att) },
                                 on_long_press = { on_options(att) },
+                                is_opening = att.id == opening_attachment_id,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -10157,6 +10283,7 @@ private fun attachment_chip(
     on_download: () -> Unit,
     modifier: Modifier = Modifier,
     on_long_press: () -> Unit = {},
+    is_opening: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val type_color = attachment_type_color(attachment.content_type)
@@ -10171,7 +10298,11 @@ private fun attachment_chip(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .combinedClickable(enabled = !pending, onClick = on_tap, onLongClick = on_long_press),
+                .combinedClickable(
+                    enabled = !pending,
+                    onClick = { if (!is_opening) on_tap() },
+                    onLongClick = on_long_press,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -10217,15 +10348,25 @@ private fun attachment_chip(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .clickable(enabled = !pending, onClick = on_download),
+                .clickable(enabled = !pending && !is_opening, onClick = on_download),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = TablerIcons.Download,
-                contentDescription = stringResource(R.string.download),
-                tint = if (pending) colors.text_muted.copy(alpha = 0.4f) else colors.text_secondary,
-                modifier = Modifier.size(20.dp),
-            )
+            if (is_opening) {
+                org.astermail.android.design.components.aster_spinner(
+                    color = colors.accent_blue,
+                    stroke_width = 2.dp,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .testTag("attachment_opening"),
+                )
+            } else {
+                Icon(
+                    imageVector = TablerIcons.Download,
+                    contentDescription = stringResource(R.string.download),
+                    tint = if (pending) colors.text_muted.copy(alpha = 0.4f) else colors.text_secondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

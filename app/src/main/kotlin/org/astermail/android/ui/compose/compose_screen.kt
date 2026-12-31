@@ -966,9 +966,10 @@ private fun compose_screen_content(
         reply_to.isNullOrBlank() && mode.isNullOrBlank() && draft_id.isNullOrBlank() &&
             prefill_to.isNullOrBlank() && to_chips.isEmpty()
     }
+    val initial_focus = remember { compose_initial_focus(mode, is_blank_new_message, to_chips.isNotEmpty()) }
     LaunchedEffect(Unit) {
-        if (is_blank_new_message) {
-            kotlinx.coroutines.delay(250)
+        if (initial_focus == compose_focus_target.recipients) {
+            kotlinx.coroutines.delay(COMPOSE_FOCUS_DELAY_MS)
             runCatching { to_focus_requester.requestFocus() }
         }
     }
@@ -1062,6 +1063,17 @@ private fun compose_screen_content(
         )
     }
     val body_editor_ref = remember { androidx.compose.runtime.mutableStateOf<RichBodyEditText?>(null) }
+    var body_focus_given by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(body_editor_ref.value) {
+        val editor = body_editor_ref.value ?: return@LaunchedEffect
+        if (initial_focus != compose_focus_target.body || body_focus_given) return@LaunchedEffect
+        kotlinx.coroutines.delay(COMPOSE_FOCUS_DELAY_MS)
+        body_focus_given = true
+        if (editor.requestFocus()) {
+            val input = editor.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            input?.showSoftInput(editor, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
     fun body_editor_copy(): android.text.SpannableStringBuilder? {
         val live = body_editor_ref.value?.text ?: return null
         val editable = android.text.SpannableStringBuilder(live)
@@ -1436,6 +1448,7 @@ private fun compose_screen_content(
     var observed_attachments by remember { mutableStateOf<List<AttachmentItem>?>(null) }
     val draft_attachment_cache = remember { DraftAttachmentCache() }
     var inline_images by remember { mutableStateOf(listOf<AttachmentItem>()) }
+    var pending_styled_body by remember { mutableStateOf<android.text.Spanned?>(null) }
     val format_bold = remember { mutableStateOf(false) }
     val format_italic = remember { mutableStateOf(false) }
     val format_underline = remember { mutableStateOf(false) }
@@ -1482,6 +1495,21 @@ private fun compose_screen_content(
     LaunchedEffect(compose_default_size_px, compose_default_color_argb, compose_display_color_argb, body_editor_ref.value) {
         val editable = body_editor_ref.value?.text ?: return@LaunchedEffect
         apply_compose_defaults(editable)
+    }
+
+    LaunchedEffect(pending_styled_body, body_editor_ref.value) {
+        val styled = pending_styled_body ?: return@LaunchedEffect
+        val et = body_editor_ref.value ?: return@LaunchedEffect
+        val caret = et.selectionStart
+        et.suspend_text_watcher = true
+        et.setText(styled, android.widget.TextView.BufferType.EDITABLE)
+        et.text?.let { editable ->
+            if (!body.contentEquals(editable)) replace_changed_text(editable, body)
+            apply_compose_defaults(editable)
+        }
+        et.suspend_text_watcher = false
+        et.setSelection(caret.coerceIn(0, et.text?.length ?: 0))
+        pending_styled_body = null
     }
 
     val insert_image_inline: (Uri, AttachmentItem?) -> Boolean = insert@{ uri, img ->
@@ -1552,6 +1580,10 @@ private fun compose_screen_content(
     var draft_status by remember { mutableStateOf(draft_save_status.idle) }
     var draft_save_job by remember { mutableStateOf<Job?>(null) }
     val pending_images = remember { PendingImageInserts() }
+    val pending_forward_files = remember { PendingImageInserts() }
+    var forward_files_loading by remember { mutableStateOf(false) }
+    var send_awaits_list by remember { mutableStateOf(false) }
+    var send_awaits_files by remember { mutableStateOf(false) }
     var preparing_draft_exit by remember { mutableStateOf(false) }
     var current_draft_id by rememberSaveable { mutableStateOf(if (mode == "draft") draft_id.orEmpty() else "") }
     val draft_session_id = rememberSaveable { java.util.UUID.randomUUID().toString() }
@@ -1572,9 +1604,11 @@ private fun compose_screen_content(
                     initial_subject = subject
                 }
                 val stored = msg.body_html ?: msg.body_text
-                val draft_body = withContext(Dispatchers.Default) { editable_draft_text(stored) }
+                val rule_color = colors.border_secondary.toArgb()
+                val draft_body = withContext(Dispatchers.Default) { editable_draft_body(stored, rule_color) }
                 if (body.isBlank() || body == initial_body) {
-                    body = draft_body
+                    body = draft_body.toString()
+                    pending_styled_body = draft_body
                     initial_body = body
                 }
                 if (to_chips.isEmpty()) {
@@ -1761,8 +1795,17 @@ private fun compose_screen_content(
     val forward_listed = forward_source?.let { thread_state.attachments[it.id] }.orEmpty()
     var forward_loaded_for by rememberSaveable { mutableStateOf<String?>(null) }
     var forwarded_uri_list by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var forward_run by remember { mutableStateOf(0) }
+    var forward_failure_shown by remember(forward_source?.id) { mutableStateOf(false) }
+    val forward_state = if (effective_mode != "forward" || original_withheld) {
+        forward_files_state.ready
+    } else {
+        forward_files_state_for(forward_source, thread_state)
+    }
     LaunchedEffect(original_withheld) {
         if (original_withheld) {
+            forward_run++
+            forward_files_loading = false
             attachments = attachments.filterNot { it.uri.toString() in forwarded_uri_list }
             forwarded_uri_list = emptyList()
             forward_loaded_for = null
@@ -1782,42 +1825,54 @@ private fun compose_screen_content(
             max_file_bytes = AttachmentLimits.max_bytes(),
             max_total_bytes = AttachmentLimits.total_max_bytes(),
         )
-        var failed_name: String? = null
-        for (listed in not_yet_attached(plan.carried, already_forwarded) { it.filename }) {
-            val downloaded = kotlinx.coroutines.suspendCancellableCoroutine<Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>>> { continuation ->
-                mail_vm.download_attachment(listed, source.id) { result ->
-                    if (continuation.isActive) continuation.resumeWith(Result.success(result))
+        forward_run++
+        val run = forward_run
+        forward_files_loading = true
+        pending_forward_files.start(scope) {
+            val failed = carry_forward_files(not_yet_attached(plan.carried, already_forwarded) { it.filename }, still_wanted = { forward_run == run }) { listed ->
+                val downloaded = kotlinx.coroutines.suspendCancellableCoroutine<Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>>> { continuation ->
+                    mail_vm.download_attachment(listed, source.id) { result ->
+                        if (continuation.isActive) continuation.resumeWith(Result.success(result))
+                    }
                 }
-            }
-            val bytes = downloaded.getOrNull()?.second
-            if (bytes != null && is_embedded_in_quote(listed.content_type, listed.content_id, bytes, quoted_html.orEmpty())) {
-                continue
-            }
-            val stored = bytes?.let {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    org.astermail.android.share.store_forwarded_attachment(
-                        context,
-                        listed.filename,
-                        listed.content_type,
-                        it,
-                    )
+                val bytes = downloaded.getOrNull()?.second
+                if (bytes != null && is_embedded_in_quote(listed.content_type, listed.content_id, bytes, quoted_html.orEmpty())) {
+                    return@carry_forward_files true
                 }
+                val stored = bytes?.let {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        org.astermail.android.share.store_forwarded_attachment(
+                            context,
+                            listed.filename,
+                            listed.content_type,
+                            it,
+                        )
+                    }
+                }
+                if (stored != null) {
+                    if (forward_run == run) {
+                        forwarded_uri_list = forwarded_uri_list + stored.uri.toString()
+                        attachments = attachments + AttachmentItem(stored.uri, stored.name, stored.size, stored.mime_type)
+                    } else {
+                        org.astermail.android.share.release_share_imports(listOf(stored.uri))
+                    }
+                }
+                stored != null
             }
-            if (stored == null) {
-                failed_name = listed.filename
-                continue
+            if (forward_run != run) return@start true
+            forward_loaded_for = source.id
+            forward_files_loading = false
+            if (failed != null) {
+                send_awaits_files = false
+                send_error = context.getString(R.string.attachment_read_failed, failed.filename)
+            } else if (plan.dropped.isNotEmpty()) {
+                send_awaits_files = false
+                send_error = context.getString(
+                    R.string.attachment_total_too_large,
+                    format_file_size(AttachmentLimits.total_max_bytes()),
+                )
             }
-            forwarded_uri_list = forwarded_uri_list + stored.uri.toString()
-            attachments = attachments + AttachmentItem(stored.uri, stored.name, stored.size, stored.mime_type)
-        }
-        forward_loaded_for = source.id
-        if (failed_name != null) {
-            send_error = context.getString(R.string.attachment_read_failed, failed_name)
-        } else if (plan.dropped.isNotEmpty()) {
-            send_error = context.getString(
-                R.string.attachment_total_too_large,
-                format_file_size(AttachmentLimits.total_max_bytes()),
-            )
+            failed == null && plan.dropped.isEmpty()
         }
     }
 
@@ -1975,7 +2030,7 @@ private fun compose_screen_content(
         val save_cc = cc_chips
         val save_bcc = bcc_chips
         val save_draft_id = current_draft_id.takeIf { it.isNotBlank() }
-        val save_attachments = attachments
+        val save_attachments = draft_files(attachments, inline_images)
         val save_send_options = send_options_for_save()
         launch_draft_handoff(scope, { draft_body_for_save_off_main() }) { draft_body_html ->
             on_handed_off()
@@ -2004,7 +2059,8 @@ private fun compose_screen_content(
     fun save_draft_and_leave() {
         if (preparing_draft_exit) return
         preparing_draft_exit = true
-        val exit_attachments = attachments
+        draft_status = draft_save_status.saving
+        val exit_attachments = draft_files(attachments, inline_images)
         start_draft_save(on_handed_off = { preparing_draft_exit = false }) { ok, problem ->
             if (ok && problem != null) {
                 if (!show_draft_attachment_problem(problem, exit_attachments)) {
@@ -2040,6 +2096,9 @@ private fun compose_screen_content(
 
     val try_back: () -> Unit = {
         dismiss_keyboard()
+        send_awaits_list = false
+        send_awaits_files = false
+        pending_forward_files.stop_waiting()
         pending_images.then(scope, BACK_IMAGE_WAIT_MS) { leave_compose() }
     }
 
@@ -2077,7 +2136,7 @@ private fun compose_screen_content(
             if (!autosave_allowed()) return@launch
             if (is_empty_new_draft()) return@launch
             draft_status = draft_save_status.saving
-            val save_attachments = attachments
+            val save_attachments = draft_files(attachments, inline_images)
             val loaded_attachments = draft_attachment_payloads(context, save_attachments, draft_attachment_cache, mail_vm::open_draft_file)
             var attachment_problem = loaded_attachments.problem
             if (!autosave_allowed()) return@launch
@@ -2172,9 +2231,8 @@ private fun compose_screen_content(
         val s = minOf(et.selectionStart, et.selectionEnd).coerceAtLeast(0)
         val e = maxOf(et.selectionStart, et.selectionEnd).coerceAtMost(editable.length)
         if (s >= e) return
-        val span_class = make_span()::class.java
         if (is_active) {
-            editable.getSpans(s, e, span_class).forEach { editable.removeSpan(it) }
+            remove_inline_span(editable, s, e, make_span)
         } else {
             editable.setSpan(make_span(), s, e, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -2361,7 +2419,7 @@ private fun compose_screen_content(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
                 if (autosave_allowed() && !is_empty_new_draft()) {
-                    val paused_attachments = attachments
+                    val paused_attachments = draft_files(attachments, inline_images)
                     start_draft_save { ok, problem ->
                         if (ok && problem != null) show_draft_attachment_problem(problem, paused_attachments)
                     }
@@ -2687,9 +2745,9 @@ private fun compose_screen_content(
         }
         if (org.astermail.android.api.SendingLimitBus.block_send()) return
         if (!send_lock.compareAndSet(false, true)) return
-        to_input.trim().let { if (it.isNotEmpty() && is_valid_email_chip(it)) { to_chips = to_chips + extract_chip_address(it); to_input = "" } }
-        cc_input.trim().let { if (it.isNotEmpty() && is_valid_email_chip(it)) { cc_chips = cc_chips + extract_chip_address(it); cc_input = "" } }
-        bcc_input.trim().let { if (it.isNotEmpty() && is_valid_email_chip(it)) { bcc_chips = bcc_chips + extract_chip_address(it); bcc_input = "" } }
+        commit_chips(to_input).let { if (it.new_chips.isNotEmpty()) { to_chips = to_chips + it.new_chips; to_input = it.remaining } }
+        commit_chips(cc_input).let { if (it.new_chips.isNotEmpty()) { cc_chips = cc_chips + it.new_chips; cc_input = it.remaining } }
+        commit_chips(bcc_input).let { if (it.new_chips.isNotEmpty()) { bcc_chips = bcc_chips + it.new_chips; bcc_input = it.remaining } }
         val uncommitted_recipient = listOf(to_input, cc_input, bcc_input)
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() }
@@ -3167,13 +3225,46 @@ private fun compose_screen_content(
         allow_key_change: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
     ) {
+        if (forward_state == forward_files_state.listing) {
+            send_awaits_list = true
+            return
+        }
+        if (forward_state == forward_files_state.failed && !forward_failure_shown) {
+            forward_failure_shown = true
+            send_error = context.getString(R.string.compose_forward_files_failed)
+            return
+        }
         pending_images.then(scope) {
-            send_prepared_message(
-                skip_from_guard = skip_from_guard,
-                allow_non_post_quantum = allow_non_post_quantum,
-                allow_key_change = allow_key_change,
-                post_quantum_consent = post_quantum_consent,
-            )
+            send_awaits_files = forward_files_loading
+            pending_forward_files.then(scope) {
+                send_awaits_files = false
+                send_prepared_message(
+                    skip_from_guard = skip_from_guard,
+                    allow_non_post_quantum = allow_non_post_quantum,
+                    allow_key_change = allow_key_change,
+                    post_quantum_consent = post_quantum_consent,
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(effective_mode) {
+        send_awaits_list = false
+        send_awaits_files = false
+        pending_images.stop_waiting()
+        pending_forward_files.stop_waiting()
+        if (effective_mode != "forward" && forward_files_loading) {
+            forward_run++
+            forward_files_loading = false
+            attachments = attachments.filterNot { it.uri.toString() in forwarded_uri_list }
+            forwarded_uri_list = emptyList()
+            forward_loaded_for = null
+        }
+    }
+    LaunchedEffect(send_awaits_list, forward_state) {
+        if (send_awaits_list && forward_state != forward_files_state.listing) {
+            send_awaits_list = false
+            do_send()
         }
     }
 
@@ -3312,7 +3403,8 @@ private fun compose_screen_content(
             )
             Spacer(Modifier.width(AsterSpacing.xs))
             androidx.compose.animation.Crossfade(
-                targetState = is_sending || send_queued_at != null,
+                targetState = is_sending || send_queued_at != null || send_awaits_list || send_awaits_files ||
+                    pending_images.is_waiting,
                 animationSpec = tween(AsterMotionSpec.color_ms, easing = AsterEasing.standard),
                 label = "send_state",
             ) { sending ->
@@ -3338,6 +3430,21 @@ private fun compose_screen_content(
         }
 
         AsterDivider()
+
+        val last_send_error = remember { arrayOf<String?>(null) }
+        if (send_error != null) last_send_error[0] = send_error
+        AnimatedVisibility(
+            visible = send_error != null,
+            enter = aster_expand_in(compose_reduce_motion),
+            exit = aster_collapse_out(compose_reduce_motion),
+        ) {
+            compose_send_error_bar(
+                message = send_error ?: last_send_error[0].orEmpty(),
+                show_upgrade = send_error_upgrade,
+                on_upgrade = { org.astermail.android.billing.open_billing_in_app(context) },
+                on_dismiss = { send_error = null },
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -3450,15 +3557,19 @@ private fun compose_screen_content(
                 )
             }
 
+            val cc_open = cc_rows_visible(cc_expanded, cc_chips, bcc_chips, cc_input, bcc_input)
+            val toggle_cc_rows: () -> Unit = {
+                cc_expanded = cc_rows_after_toggle(cc_expanded, cc_chips, bcc_chips, cc_input, bcc_input)
+            }
             compose_field_row(
                 label = stringResource(R.string.to),
-                on_label_click = { cc_expanded = !cc_expanded },
+                on_label_click = toggle_cc_rows,
                 label_click_description = stringResource(R.string.toggle_cc_bcc),
                 label_test_tag = "to_label",
                 trailing = {
                     compose_cc_caret(
-                        expanded = cc_expanded,
-                        on_toggle = { cc_expanded = !cc_expanded },
+                        expanded = cc_open,
+                        on_toggle = toggle_cc_rows,
                     )
                 },
             ) {
@@ -3482,10 +3593,10 @@ private fun compose_screen_content(
                         schedule_draft_save()
                     },
                     on_commit = {
-                        val trimmed = to_input.trim()
-                        if (trimmed.isNotEmpty() && is_valid_email_chip(trimmed)) {
-                            to_chips = to_chips + extract_chip_address(trimmed)
-                            to_input = ""
+                        val result = commit_chips(to_input)
+                        if (result.new_chips.isNotEmpty()) {
+                            to_chips = to_chips + result.new_chips
+                            to_input = result.remaining
                             schedule_draft_save()
                         }
                     },
@@ -3503,7 +3614,7 @@ private fun compose_screen_content(
             }
 
             AnimatedVisibility(
-                visible = cc_expanded,
+                visible = cc_open,
                 enter = aster_expand_in(compose_reduce_motion),
                 exit = aster_collapse_out(compose_reduce_motion),
             ) {
@@ -3528,10 +3639,10 @@ private fun compose_screen_content(
                             if (result.new_chips.isNotEmpty()) schedule_draft_save()
                         },
                         on_commit = {
-                            val trimmed = cc_input.trim()
-                            if (trimmed.isNotEmpty() && is_valid_email_chip(trimmed)) {
-                                cc_chips = cc_chips + extract_chip_address(trimmed)
-                                cc_input = ""
+                            val result = commit_chips(cc_input)
+                            if (result.new_chips.isNotEmpty()) {
+                                cc_chips = cc_chips + result.new_chips
+                                cc_input = result.remaining
                                 schedule_draft_save()
                             }
                         },
@@ -3567,10 +3678,10 @@ private fun compose_screen_content(
                             if (result.new_chips.isNotEmpty()) schedule_draft_save()
                         },
                         on_commit = {
-                            val trimmed = bcc_input.trim()
-                            if (trimmed.isNotEmpty() && is_valid_email_chip(trimmed)) {
-                                bcc_chips = bcc_chips + extract_chip_address(trimmed)
-                                bcc_input = ""
+                            val result = commit_chips(bcc_input)
+                            if (result.new_chips.isNotEmpty()) {
+                                bcc_chips = bcc_chips + result.new_chips
+                                bcc_input = result.remaining
                                 schedule_draft_save()
                             }
                         },
@@ -3607,6 +3718,11 @@ private fun compose_screen_content(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     cursorBrush = SolidColor(colors.accent_blue),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(onNext = { body_editor_ref.value?.requestFocus() }),
                     modifier = Modifier.fillMaxWidth().no_autofill(),
                     decorationBox = { inner ->
                         if (subject.isEmpty()) {
@@ -3621,21 +3737,6 @@ private fun compose_screen_content(
                 )
             }
             AsterDivider()
-
-            val last_send_error = remember { arrayOf<String?>(null) }
-            if (send_error != null) last_send_error[0] = send_error
-            AnimatedVisibility(
-                visible = send_error != null,
-                enter = aster_expand_in(compose_reduce_motion),
-                exit = aster_collapse_out(compose_reduce_motion),
-            ) {
-                compose_send_error_bar(
-                    message = send_error ?: last_send_error[0].orEmpty(),
-                    show_upgrade = send_error_upgrade,
-                    on_upgrade = { org.astermail.android.billing.open_billing_in_app(context) },
-                    on_dismiss = { send_error = null },
-                )
-            }
 
             Column(
                 modifier = Modifier
@@ -3713,7 +3814,7 @@ private fun compose_screen_content(
                         if (!body.contentEquals(et.text ?: "")) {
                             val sel = et.selectionStart.coerceIn(0, body.length)
                             et.suspend_text_watcher = true
-                            et.setText(body)
+                            et.text?.let { replace_changed_text(it, body) } ?: et.setText(body)
                             et.suspend_text_watcher = false
                             et.text?.let { apply_compose_defaults(it) }
                             et.setSelection(sel)
@@ -3844,8 +3945,11 @@ private fun compose_screen_content(
 
             Spacer(Modifier.height(AsterSpacing.lg))
 
+            val forward_files_pending = forward_files_loading ||
+                (forward_source != null && forward_state == forward_files_state.listing)
             AnimatedVisibility(
-                visible = attachments.isNotEmpty() || inline_images.isNotEmpty() || public_key_state.shown != null,
+                visible = attachments.isNotEmpty() || inline_images.isNotEmpty() ||
+                    public_key_state.shown != null || forward_files_pending,
                 enter = aster_expand_in(compose_reduce_motion),
                 exit = aster_collapse_out(compose_reduce_motion),
             ) {
@@ -3855,6 +3959,7 @@ private fun compose_screen_content(
                     attachments = attachments.filterIndexed { i, _ -> i != idx }
                     org.astermail.android.share.release_share_imports(listOf(att.uri))
                 }
+                if (forward_files_pending) forward_files_loading_row()
                 public_key_attachment_row(public_key_state, on_change = { schedule_draft_save() })
                 compose_total_size_row(attachments, inline_images)
                 }
@@ -4018,208 +4123,216 @@ private fun compose_screen_content(
 
     compose_screen_option_sheets()
 
-    if (show_priority_sheet) {
-        PrioritySheet(
-            state = priority_sheet_state,
-            selected = priority,
-            on_close = { show_priority_sheet = false },
-            on_pick = { picked ->
-                priority = picked
-                close_priority_sheet()
-            },
-        )
-    }
-
-    if (show_template_sheet) {
-        TemplatePickerSheet(
-            state = template_sheet_state,
-            items = templates_state.items,
-            is_loading = templates_state.is_loading && templates_state.items.isEmpty(),
-            on_close = { show_template_sheet = false },
-            on_pick = { tpl ->
-                close_template_sheet()
-                body = insert_template_body(
-                    body = body,
-                    template = tpl.content,
-                    signature = applied_signature,
-                    watermark = context.getString(R.string.compose_footer_secured_by_plain),
-                )
-                app_toast.show(context.getString(R.string.template_inserted))
-            },
-        )
-    }
-
-    if (show_signature_sheet) {
-        SignaturePickerSheet(
-            state = signature_sheet_state,
-            signatures = signatures_for_sender(signatures_list, signature_key, from_is_ghost),
-            current_id = manual_signature_id,
-            on_close = { show_signature_sheet = false },
-            on_pick = { picked_id ->
-                close_signature_sheet()
-                val picked = if (picked_id == null) null
-                    else signatures_list.firstOrNull { it.id == picked_id }
-                val new_content = plain_signature_with_separator(
-                    picked?.takeIf { !it.is_html }?.content.orEmpty(),
-                    signature_separator_enabled,
-                )
-                val next_html = html_signature_with_separator(
-                    picked?.takeIf { it.is_html }?.content.orEmpty(),
-                    signature_separator_enabled,
-                )
-                active_signature_placement = picked?.placement
-                active_signature_id = picked?.id
-                val watermark_suffix = "\n\n" + context.getString(R.string.compose_footer_secured_by_plain)
-                val swap = swap_signature(
-                    body = body,
-                    watermark_suffix = watermark_suffix,
-                    applied = applied_signature.takeIf {
-                        find_signature_block(body.removeSuffix(watermark_suffix), it) != null
-                    }.orEmpty(),
-                    next_plain = new_content,
-                    next_html = next_html,
-                    removed = false,
-                )
-                body = swap.body
-                signature_html = swap.html
-                applied_signature = swap.applied
-                signature_removed = false
-                manual_signature_id = picked_id
-            },
-        )
-    }
-
-    if (show_ghost_alias_sheet) {
-        GhostAliasSheet(
-            state = ghost_alias_sheet_state,
-            on_close = { show_ghost_alias_sheet = false },
-            on_pick = { days ->
-                close_ghost_alias_sheet()
-                scope.launch {
-                    when (val result = settings_vm.create_ghost_alias_now(expires_in_days = days)) {
-                        is SettingsViewModel.GhostAliasResult.Success -> {
-                            from_alias = result.address
-                            from_manually_selected = true
-                            sender_picked = true
-                            settings_vm.load_aliases()
-                            app_toast.show(context.getString(R.string.ghost_alias_created, result.address))
-                        }
-                        is SettingsViewModel.GhostAliasResult.Failure -> {
-                            send_error = result.message
-                        }
-                    }
-                }
-            },
-        )
-    }
-
-    if (show_expiring_sheet) {
-        val expiry_recipients = to_chips.toList() + cc_chips.toList() + bcc_chips.toList()
-        ExpiringSheet(
-            state = expiring_sheet_state,
-            password_mode = expiry_password_mode_for(
-                recipients = expiry_recipients,
-                password_locked = plan_vm.is_feature_locked("has_password_protected_messages") && !plan_state.is_loading,
-            ),
-            on_password_locked = {
-                close_expiring_sheet()
-                org.astermail.android.ui.upgrade.UpgradeStore.show_plan_limit(null, null)
-            },
-            on_close = close_expiring_sheet,
-            on_pick = { expires_epoch_ms, label, password ->
-                close_expiring_sheet()
-                expires_at_iso = java.time.Instant.ofEpochMilli(expires_epoch_ms).toString()
-                expiry_password = password
-                expiring = true
-                send_options_review = false
-                schedule_draft_save()
-                app_toast.show(context.getString(R.string.message_expires_in, label))
-            },
-        )
-    }
-
-    if (show_schedule_sheet) {
-        ScheduleSheet(
-            state = schedule_sheet_state,
-            on_close = {
-                show_schedule_sheet = false
-                if (scheduled_at_iso == null) scheduled_send = false
-            },
-            on_select = { target ->
-                close_schedule_sheet()
-                scheduled_at_iso = target.toInstant().toString()
-                scheduled_send = true
-            },
-            on_pick_custom = {
-                close_schedule_sheet()
-                show_schedule_picker = true
-            },
-        )
-    }
-
-    if (show_schedule_picker) {
-        val picker_context = LocalContext.current
-        val picker_theme = picker_theme_res()
-        LaunchedEffect(Unit) {
-            val limit_to_sealed_window = external_sender_tokens[from_alias] == null
-            val calendar = org.astermail.android.ui.mail.AsterTimePreferences.account_calendar()
-            val date_picker = android.app.DatePickerDialog(
-                picker_context,
-                picker_theme,
-                { _, year, month, day ->
-                    val time_picker = android.app.TimePickerDialog(
-                        picker_context,
-                        picker_theme,
-                        { _, hour, minute ->
-                            val cal = org.astermail.android.ui.mail.AsterTimePreferences.account_calendar()
-                            cal.set(year, month, day, hour, minute, 0)
-                            cal.set(java.util.Calendar.MILLISECOND, 0)
-                            if (cal.timeInMillis < System.currentTimeMillis() + minimum_schedule_lead_ms) {
-                                show_schedule_picker = false
-                                send_error = context.getString(R.string.schedule_time_in_past)
-                            } else if (
-                                limit_to_sealed_window &&
-                                org.astermail.android.mail.exceeds_sealed_schedule_window(
-                                    cal.timeInMillis,
-                                    System.currentTimeMillis(),
-                                )
-                            ) {
-                                show_schedule_picker = false
-                                if (scheduled_at_iso == null) scheduled_send = false
-                                send_error = context.getString(R.string.scheduled_too_far_ahead)
-                            } else {
-                                scheduled_at_iso = java.time.Instant.ofEpochMilli(cal.timeInMillis).toString()
-                                scheduled_send = true
-                                show_schedule_picker = false
-                            }
-                        },
-                        calendar.get(java.util.Calendar.HOUR_OF_DAY),
-                        calendar.get(java.util.Calendar.MINUTE),
-                        org.astermail.android.ui.mail.AsterTimePreferences.use_24h,
-                    )
-                    time_picker.setOnCancelListener {
-                        show_schedule_picker = false
-                        if (scheduled_at_iso == null) scheduled_send = false
-                    }
-                    time_picker.aster_show()
+    @Composable
+    fun compose_screen_picker_sheets() {
+        if (show_priority_sheet) {
+            PrioritySheet(
+                state = priority_sheet_state,
+                selected = priority,
+                on_close = { show_priority_sheet = false },
+                on_pick = { picked ->
+                    priority = picked
+                    close_priority_sheet()
                 },
-                calendar.get(java.util.Calendar.YEAR),
-                calendar.get(java.util.Calendar.MONTH),
-                calendar.get(java.util.Calendar.DAY_OF_MONTH),
             )
-            date_picker.datePicker.minDate = System.currentTimeMillis()
-            if (limit_to_sealed_window) {
-                date_picker.datePicker.maxDate =
-                    org.astermail.android.mail.latest_sealed_schedule_ms(System.currentTimeMillis())
+        }
+
+        if (show_template_sheet) {
+            TemplatePickerSheet(
+                state = template_sheet_state,
+                items = templates_state.items,
+                is_loading = templates_state.is_loading && templates_state.items.isEmpty(),
+                on_close = { show_template_sheet = false },
+                on_pick = { tpl ->
+                    close_template_sheet()
+                    body = insert_template_body(
+                        body = body,
+                        template = tpl.content,
+                        signature = applied_signature,
+                        watermark = context.getString(R.string.compose_footer_secured_by_plain),
+                    )
+                    app_toast.show(context.getString(R.string.template_inserted))
+                },
+            )
+        }
+
+        if (show_signature_sheet) {
+            SignaturePickerSheet(
+                state = signature_sheet_state,
+                signatures = signatures_for_sender(signatures_list, signature_key, from_is_ghost),
+                current_id = manual_signature_id,
+                on_close = { show_signature_sheet = false },
+                on_pick = { picked_id ->
+                    close_signature_sheet()
+                    val picked = if (picked_id == null) null
+                        else signatures_list.firstOrNull { it.id == picked_id }
+                    val new_content = plain_signature_with_separator(
+                        picked?.takeIf { !it.is_html }?.content.orEmpty(),
+                        signature_separator_enabled,
+                    )
+                    val next_html = html_signature_with_separator(
+                        picked?.takeIf { it.is_html }?.content.orEmpty(),
+                        signature_separator_enabled,
+                    )
+                    active_signature_placement = picked?.placement
+                    active_signature_id = picked?.id
+                    val watermark_suffix = "\n\n" + context.getString(R.string.compose_footer_secured_by_plain)
+                    val swap = swap_signature(
+                        body = body,
+                        watermark_suffix = watermark_suffix,
+                        applied = applied_signature.takeIf {
+                            find_signature_block(body.removeSuffix(watermark_suffix), it) != null
+                        }.orEmpty(),
+                        next_plain = new_content,
+                        next_html = next_html,
+                        removed = false,
+                    )
+                    body = swap.body
+                    signature_html = swap.html
+                    applied_signature = swap.applied
+                    signature_removed = false
+                    manual_signature_id = picked_id
+                },
+            )
+        }
+
+        if (show_ghost_alias_sheet) {
+            GhostAliasSheet(
+                state = ghost_alias_sheet_state,
+                on_close = { show_ghost_alias_sheet = false },
+                on_pick = { days ->
+                    close_ghost_alias_sheet()
+                    scope.launch {
+                        when (val result = settings_vm.create_ghost_alias_now(expires_in_days = days)) {
+                            is SettingsViewModel.GhostAliasResult.Success -> {
+                                from_alias = result.address
+                                from_manually_selected = true
+                                sender_picked = true
+                                settings_vm.load_aliases()
+                                app_toast.show(context.getString(R.string.ghost_alias_created, result.address))
+                            }
+                            is SettingsViewModel.GhostAliasResult.Failure -> {
+                                send_error = result.message
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        if (show_expiring_sheet) {
+            val expiry_recipients = to_chips.toList() + cc_chips.toList() + bcc_chips.toList()
+            ExpiringSheet(
+                state = expiring_sheet_state,
+                password_mode = expiry_password_mode_for(
+                    recipients = expiry_recipients,
+                    password_locked = plan_vm.is_feature_locked("has_password_protected_messages") && !plan_state.is_loading,
+                ),
+                on_password_locked = {
+                    close_expiring_sheet()
+                    org.astermail.android.ui.upgrade.UpgradeStore.show_plan_limit(null, null)
+                },
+                initial_expires_ms = iso_to_epoch_ms(expires_at_iso),
+                initial_password = expiry_password.orEmpty(),
+                on_close = close_expiring_sheet,
+                on_pick = { expires_epoch_ms, label, password ->
+                    close_expiring_sheet()
+                    expires_at_iso = java.time.Instant.ofEpochMilli(expires_epoch_ms).toString()
+                    expiry_password = password
+                    expiring = true
+                    send_options_review = false
+                    schedule_draft_save()
+                    app_toast.show(context.getString(R.string.message_expires_in, label))
+                },
+            )
+        }
+
+        if (show_schedule_sheet) {
+            ScheduleSheet(
+                state = schedule_sheet_state,
+                on_close = {
+                    show_schedule_sheet = false
+                    scheduled_send = schedule_kept_after_cancel(scheduled_at_iso, scheduled_send)
+                },
+                on_select = { target ->
+                    close_schedule_sheet()
+                    scheduled_at_iso = target.toInstant().toString()
+                    scheduled_send = true
+                },
+                on_pick_custom = {
+                    close_schedule_sheet()
+                    show_schedule_picker = true
+                },
+            )
+        }
+
+        if (show_schedule_picker) {
+            val picker_context = LocalContext.current
+            val picker_theme = picker_theme_res()
+            LaunchedEffect(Unit) {
+                val limit_to_sealed_window = external_sender_tokens[from_alias] == null
+                val calendar = org.astermail.android.ui.mail.AsterTimePreferences.account_calendar()
+                calendar.timeInMillis = schedule_picker_start_ms(scheduled_at_iso)
+                val date_picker = android.app.DatePickerDialog(
+                    picker_context,
+                    picker_theme,
+                    { _, year, month, day ->
+                        val time_picker = android.app.TimePickerDialog(
+                            picker_context,
+                            picker_theme,
+                            { _, hour, minute ->
+                                val cal = org.astermail.android.ui.mail.AsterTimePreferences.account_calendar()
+                                cal.set(year, month, day, hour, minute, 0)
+                                cal.set(java.util.Calendar.MILLISECOND, 0)
+                                if (cal.timeInMillis < System.currentTimeMillis() + minimum_schedule_lead_ms) {
+                                    show_schedule_picker = false
+                                    send_error = context.getString(R.string.schedule_time_in_past)
+                                } else if (
+                                    limit_to_sealed_window &&
+                                    org.astermail.android.mail.exceeds_sealed_schedule_window(
+                                        cal.timeInMillis,
+                                        System.currentTimeMillis(),
+                                    )
+                                ) {
+                                    show_schedule_picker = false
+                                    scheduled_send = schedule_kept_after_cancel(scheduled_at_iso, scheduled_send)
+                                    send_error = context.getString(R.string.scheduled_too_far_ahead)
+                                } else {
+                                    scheduled_at_iso = java.time.Instant.ofEpochMilli(cal.timeInMillis).toString()
+                                    scheduled_send = true
+                                    show_schedule_picker = false
+                                }
+                            },
+                            calendar.get(java.util.Calendar.HOUR_OF_DAY),
+                            calendar.get(java.util.Calendar.MINUTE),
+                            org.astermail.android.ui.mail.AsterTimePreferences.use_24h,
+                        )
+                        time_picker.setOnCancelListener {
+                            show_schedule_picker = false
+                            scheduled_send = schedule_kept_after_cancel(scheduled_at_iso, scheduled_send)
+                        }
+                        time_picker.aster_show()
+                    },
+                    calendar.get(java.util.Calendar.YEAR),
+                    calendar.get(java.util.Calendar.MONTH),
+                    calendar.get(java.util.Calendar.DAY_OF_MONTH),
+                )
+                date_picker.datePicker.minDate = System.currentTimeMillis()
+                if (limit_to_sealed_window) {
+                    date_picker.datePicker.maxDate =
+                        org.astermail.android.mail.latest_sealed_schedule_ms(System.currentTimeMillis())
+                }
+                date_picker.with_account_week_start()
+                date_picker.setOnCancelListener {
+                    show_schedule_picker = false
+                    scheduled_send = schedule_kept_after_cancel(scheduled_at_iso, scheduled_send)
+                }
+                date_picker.aster_show()
             }
-            date_picker.with_account_week_start()
-            date_picker.setOnCancelListener {
-                show_schedule_picker = false
-                scheduled_send = false
-            }
-            date_picker.aster_show()
         }
     }
+
+    compose_screen_picker_sheets()
 
     @Composable
     fun compose_screen_dialogs() {
@@ -4662,6 +4775,22 @@ private fun send_fab(active: Boolean, enabled: Boolean, on_click: () -> Unit) {
 
 internal data class chip_parse_result(val new_chips: List<String>, val remaining: String)
 
+internal fun cc_rows_visible(
+    expanded: Boolean,
+    cc: List<String>,
+    bcc: List<String>,
+    cc_text: String,
+    bcc_text: String,
+): Boolean = expanded || cc.isNotEmpty() || bcc.isNotEmpty() || cc_text.isNotBlank() || bcc_text.isNotBlank()
+
+internal fun cc_rows_after_toggle(
+    expanded: Boolean,
+    cc: List<String>,
+    bcc: List<String>,
+    cc_text: String,
+    bcc_text: String,
+): Boolean = !expanded || cc_rows_visible(false, cc, bcc, cc_text, bcc_text)
+
 private val compose_mode_options = listOf(
     "reply" to Pair(TablerIcons.ArrowBackUp.auto_mirrored(), R.string.reply),
     "reply_all" to Pair(TablerIcons.ArrowsLeft, R.string.reply_all),
@@ -4674,11 +4803,39 @@ private val email_chip_regex = Regex("^[^\\s@<>,;]+@[^\\s@<>,;]+\\.[^\\s@<>,;]+$
 
 private val angle_address_regex = Regex("<([^>]+)>")
 
+private val single_named_address_regex = Regex("[^<>@]*<[^<>]+>")
+
 private fun extract_chip_address(value: String): String =
     (angle_address_regex.find(value)?.groupValues?.get(1) ?: value).trim()
 
 private fun is_valid_email_chip(value: String): Boolean =
     email_chip_regex.matches(extract_chip_address(value))
+
+private const val COMPOSE_FOCUS_DELAY_MS = 250L
+
+internal enum class compose_focus_target { none, recipients, body }
+
+internal fun compose_initial_focus(
+    mode: String?,
+    is_blank_new_message: Boolean,
+    has_recipient: Boolean,
+): compose_focus_target = when {
+    is_blank_new_message -> compose_focus_target.recipients
+    mode == "reply" || mode == "reply_all" -> compose_focus_target.body
+    mode == "forward" && !has_recipient -> compose_focus_target.recipients
+    else -> compose_focus_target.none
+}
+
+internal fun commit_chips(text: String): chip_parse_result {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return chip_parse_result(emptyList(), text)
+    val listed = parse_chips("$trimmed,", trimmed)
+    if (single_named_address_regex.matches(trimmed) && is_valid_email_chip(trimmed)) {
+        return chip_parse_result(listOf(extract_chip_address(trimmed)), "")
+    }
+    if (listed.new_chips.isEmpty()) return chip_parse_result(emptyList(), text)
+    return listed
+}
 
 internal fun parse_chips(value: String, previous: String): chip_parse_result {
     if (value.isEmpty()) return chip_parse_result(emptyList(), "")
@@ -4796,7 +4953,7 @@ private fun chip_input(
                     imeAction = ImeAction.Next,
                 ),
                 keyboardActions = KeyboardActions(
-                    onNext = { on_commit() },
+                    onNext = { if (input.isBlank()) defaultKeyboardAction(ImeAction.Next) else on_commit() },
                     onDone = { on_commit() },
                     onSend = { on_commit() },
                 ),
@@ -5289,8 +5446,107 @@ internal fun marked_draft_signature(stored: String): String? {
 internal fun editable_draft_text(stored: String): String {
     val raw = split_draft_quote(stored)?.body_html ?: stored
     if (!raw.contains("<") || !raw.contains(">")) return raw
-    return android.text.Html.fromHtml(STYLE_SCRIPT_TAG_RE.replace(raw, ""), android.text.Html.FROM_HTML_MODE_LEGACY)
-        .toString().trimEnd()
+    return editable_draft_body(raw, 0).toString().trimEnd()
+}
+
+private const val DRAFT_HTML_FLAGS = android.text.Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST_ITEM or
+    android.text.Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST or
+    android.text.Html.FROM_HTML_SEPARATOR_LINE_BREAK_BLOCKQUOTE
+
+private const val DRAFT_BULLET_GAP = 24
+
+internal fun draft_files(attachments: List<AttachmentItem>, inline_images: List<AttachmentItem>): List<AttachmentItem> =
+    attachments + inline_images
+
+internal fun editable_draft_body(stored: String, rule_color: Int): android.text.Spanned {
+    val raw = split_draft_quote(stored)?.body_html ?: stored
+    if (!raw.contains("<") || !raw.contains(">")) return android.text.SpannableStringBuilder(raw)
+    val rule_handler = android.text.Html.TagHandler { opening, tag, output, _ ->
+        if (opening && tag.equals("hr", ignoreCase = true)) {
+            if (output.isNotEmpty() && output.last() != '\n') output.append("\n")
+            val start = output.length
+            output.append(" \n")
+            output.setSpan(
+                android.text.Annotation("aster", "hr"),
+                start,
+                start + 1,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+    }
+    val styled = android.text.SpannableStringBuilder(
+        android.text.Html.fromHtml(STYLE_SCRIPT_TAG_RE.replace(raw, ""), DRAFT_HTML_FLAGS, null, rule_handler),
+    )
+    styled.getSpans(0, styled.length, android.text.style.ImageSpan::class.java).forEach { image ->
+        val start = styled.getSpanStart(image)
+        val end = styled.getSpanEnd(image)
+        styled.removeSpan(image)
+        styled.delete(start, end)
+    }
+    styled.getSpans(0, styled.length, android.text.style.BulletSpan::class.java).forEach { bullet ->
+        val start = styled.getSpanStart(bullet)
+        val end = styled.getSpanEnd(bullet)
+        styled.removeSpan(bullet)
+        styled.setSpan(
+            android.text.style.BulletSpan(DRAFT_BULLET_GAP),
+            start,
+            end,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+    styled.getSpans(0, styled.length, android.text.style.ParagraphStyle::class.java).forEach { paragraph ->
+        styled.setSpan(
+            paragraph,
+            styled.getSpanStart(paragraph),
+            styled.getSpanEnd(paragraph),
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+    val rules = styled.getSpans(0, styled.length, android.text.Annotation::class.java)
+        .filter { it.key == "aster" && it.value == "hr" }
+    rules.forEach { rule ->
+        styled.setSpan(
+            horizontal_rule_span(rule_color),
+            styled.getSpanStart(rule),
+            styled.getSpanEnd(rule),
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+    val last_rule_end = rules.maxOfOrNull { (styled.getSpanEnd(it) + 1).coerceAtMost(styled.length) } ?: 0
+    val kept = maxOf(styled.toString().trimEnd().length, last_rule_end)
+    styled.delete(kept, styled.length)
+    return styled
+}
+
+internal data class text_change(val start: Int, val old_end: Int, val new_end: Int)
+
+internal fun changed_text_range(old: CharSequence, new: CharSequence): text_change {
+    val shared = minOf(old.length, new.length)
+    var prefix = 0
+    while (prefix < shared && old[prefix] == new[prefix]) prefix++
+    var suffix = 0
+    while (suffix < shared - prefix && old[old.length - 1 - suffix] == new[new.length - 1 - suffix]) suffix++
+    return text_change(prefix, old.length - suffix, new.length - suffix)
+}
+
+internal fun replace_changed_text(editable: android.text.Editable, target: String) {
+    val change = changed_text_range(editable, target)
+    val styles = editable.getSpans(0, editable.length, Any::class.java).filter {
+        it is android.text.style.CharacterStyle || it is android.text.style.ParagraphStyle
+    }
+    val before = styles.filter {
+        editable.getSpanStart(it) < change.start && editable.getSpanEnd(it) == change.start
+    }
+    val after = styles.filter {
+        editable.getSpanStart(it) == change.old_end && editable.getSpanEnd(it) > change.old_end
+    }
+    editable.replace(change.start, change.old_end, target, change.start, change.new_end)
+    before.forEach {
+        editable.setSpan(it, editable.getSpanStart(it), change.start, editable.getSpanFlags(it))
+    }
+    after.forEach {
+        editable.setSpan(it, change.new_end, editable.getSpanEnd(it), editable.getSpanFlags(it))
+    }
 }
 
 internal fun image_clip_uris(uris: List<Uri>, described_as_image: Boolean, type_of: (Uri) -> String?): List<Uri> =
@@ -6528,14 +6784,18 @@ internal fun ExpiringSheet(
     on_pick: (expires_epoch_ms: Long, label: String, password: String?) -> Unit,
     password_mode: ExpiryPasswordMode = ExpiryPasswordMode.AVAILABLE,
     on_password_locked: () -> Unit = {},
+    initial_expires_ms: Long? = null,
+    initial_password: String = "",
 ) {
     val colors = AsterMaterial.colors
     val sheet_context = LocalContext.current
     val sheet_picker_theme = picker_theme_res()
-    var password by remember { mutableStateOf("") }
+    val opened_expires_ms = remember { initial_expires_ms?.takeIf { it > System.currentTimeMillis() } }
+    val opened_password = remember { initial_password }
+    var password by remember { mutableStateOf(opened_password) }
     var password_visible by remember { mutableStateOf(false) }
     var selected_hours by remember { mutableStateOf<Int?>(null) }
-    var custom_epoch_ms by remember { mutableStateOf<Long?>(null) }
+    var custom_epoch_ms by remember { mutableStateOf(opened_expires_ms) }
     val password_arg = password.trim().ifBlank { null }
         ?.takeIf { password_mode == ExpiryPasswordMode.AVAILABLE }
     val password_weak = password_arg != null && !org.astermail.android.mail.is_strong_message_password(password_arg)
@@ -6607,9 +6867,16 @@ internal fun ExpiringSheet(
             on_pick(custom, format_custom_label(custom), password_arg)
         }
     }
+    val dismiss_sheet: () -> Unit = {
+        if (selected_hours == null && custom_epoch_ms == opened_expires_ms && password == opened_password) {
+            on_close()
+        } else {
+            commit_or_close()
+        }
+    }
     aster_modal_sheet(
         shape = org.astermail.android.ui.common.aster_sheet_shape,
-        on_dismiss_request = commit_or_close,
+        on_dismiss_request = dismiss_sheet,
         sheet_state = state,
         container_color = sheet_container_color(colors),
         drag_handle = { AsterDragHandle() },
@@ -6828,6 +7095,37 @@ private const val minimum_schedule_lead_ms = 60_000L
 
 private const val DEFAULT_SCHEDULE_DELAY_MS = 60 * 60 * 1000L
 
+internal fun schedule_kept_after_cancel(scheduled_at_iso: String?, scheduled_send: Boolean): Boolean =
+    scheduled_send && scheduled_at_iso != null
+
+internal fun schedule_picker_start_ms(
+    scheduled_at_iso: String?,
+    now_ms: Long = System.currentTimeMillis(),
+): Long = iso_to_epoch_ms(scheduled_at_iso)?.takeIf { it > now_ms } ?: (now_ms + DEFAULT_SCHEDULE_DELAY_MS)
+
+internal fun remove_inline_span(
+    editable: android.text.Spannable,
+    start: Int,
+    end: Int,
+    make_span: () -> Any,
+) {
+    val wanted = make_span()
+    val wanted_style = (wanted as? android.text.style.StyleSpan)?.style
+    for (span in editable.getSpans(start, end, wanted::class.java)) {
+        if ((span as? android.text.style.StyleSpan)?.style != wanted_style) continue
+        if (editable.getSpanFlags(span) and android.text.Spanned.SPAN_COMPOSING != 0) continue
+        val span_start = editable.getSpanStart(span)
+        val span_end = editable.getSpanEnd(span)
+        editable.removeSpan(span)
+        if (span_start < start) {
+            editable.setSpan(make_span(), span_start, start, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (span_end > end) {
+            editable.setSpan(make_span(), end, span_end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+}
+
 internal fun is_scheduled_time_passed(
     scheduled_at_iso: String,
     now_ms: Long = System.currentTimeMillis(),
@@ -6925,7 +7223,7 @@ private fun has_rich_spans(editable: android.text.Spanned): Boolean {
         editable.getSpans(0, end, android.text.Annotation::class.java).any { it.key == "aster" && it.value == "hr" }
 }
 
-private fun formatted_body_from(editable: android.text.SpannableStringBuilder?, plain_body: String): String {
+internal fun formatted_body_from(editable: android.text.SpannableStringBuilder?, plain_body: String): String {
     if (editable == null || !has_rich_spans(editable)) return plain_body
     return render_spanned_html(editable)
 }
@@ -7095,7 +7393,7 @@ private fun load_image_span_async(et: android.widget.EditText, uri: Uri) {
     coil.Coil.imageLoader(ctx).enqueue(request)
 }
 
-private const val format_menu_item_id = 0x00A57E01
+internal const val format_menu_item_id = 0x00A57E01
 
 internal class RichBodyEditText(context: android.content.Context) : android.widget.EditText(context) {
     var on_image_received: ((Uri) -> Unit)? = null
@@ -7123,8 +7421,12 @@ internal class RichBodyEditText(context: android.content.Context) : android.widg
 
             override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean {
                 if (item.itemId != format_menu_item_id) return false
+                val picked_start = selectionStart
+                val picked_end = selectionEnd
                 on_format_requested?.invoke()
                 mode.finish()
+                val length = text?.length ?: 0
+                if (picked_start in 0..length && picked_end in 0..length) setSelection(picked_start, picked_end)
                 return true
             }
 

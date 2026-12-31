@@ -23,7 +23,7 @@
     <string name="alias_receive_mail_off">In pausa. La nuova posta inviata a questo indirizzo non viene recapitata.</string>
     <string name="alias_pin_subtitle">Mantieni questo alias in cima all\'elenco.</string>
     <string name="alias_danger_zone">Zona pericolosa</string>
-    <string name="alias_delete_row_subtitle">Rimuovi definitivamente questo indirizzo.</string>
+    <string name="alias_delete_row_subtitle">Smetti di ricevere posta a questo indirizzo</string>
     <string name="alias_protection_section">Protezione</string>
     <string name="alias_automation_section">Automazione</string>
     <string name="alias_pin_mode_title">Modalità</string>

@@ -337,7 +337,7 @@
     <string name="guard_status_on_body">New sign-ins need approval from one of your devices.</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">Turn on</string>
-    <string name="guard_status_off_summary">Off · Approve new sign-ins from your phone</string>
+    <string name="guard_status_off_summary">Off. Approve new sign-ins from your phone</string>
     <string name="guard_setup_intro_title">Set up Guard</string>
     <string name="guard_setup_failed_title">Aster Guard isn\'t on yet</string>
     <string name="guard_join_denied_title">This phone wasn\'t added</string>

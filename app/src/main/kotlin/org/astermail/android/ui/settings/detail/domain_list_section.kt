@@ -54,6 +54,7 @@ import org.astermail.android.api.settings.DomainHealth
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterCard
+import org.astermail.android.design.mirror_in_rtl
 import org.astermail.android.settings.domains.domain_tone
 import org.astermail.android.settings.domains.domain_tone_res
 
@@ -135,7 +136,7 @@ private fun domain_list_row(
             imageVector = TablerIcons.ChevronRight,
             contentDescription = null,
             tint = colors.text_tertiary,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(18.dp).mirror_in_rtl(),
         )
     }
 }

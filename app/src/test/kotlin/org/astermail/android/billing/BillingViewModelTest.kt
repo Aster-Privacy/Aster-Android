@@ -100,6 +100,27 @@ class BillingViewModelTest {
     }
 
     @Test
+    fun `credits and academic count as failed only after their request fails`() = runTest {
+        assertFalse(vm.state.value.credits_load_failed)
+        assertFalse(vm.state.value.academic_load_failed)
+
+        coEvery { billing_api.get_credit_balance() } throws java.io.IOException("offline")
+        coEvery { billing_api.get_academic_discount_status() } throws java.io.IOException("offline")
+        vm.load_credits_and_discounts()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.credits_load_failed)
+        assertTrue(vm.state.value.academic_load_failed)
+
+        coEvery { billing_api.get_credit_balance() } returns org.astermail.android.api.billing.CreditBalanceResponse()
+        coEvery { billing_api.get_academic_discount_status() } returns
+            org.astermail.android.api.billing.AcademicDiscountStatusResponse()
+        vm.load_credits_and_discounts()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.credits_load_failed)
+        assertFalse(vm.state.value.academic_load_failed)
+    }
+
+    @Test
     fun `change plan posts the plan and reloads the subscription`() = runTest {
         coEvery { billing_api.get_subscription() } returns paid_sub
         coEvery { billing_api.change_plan(any()) } returns ChangePlanResponse(plan_code = "star", billing_interval = "year")

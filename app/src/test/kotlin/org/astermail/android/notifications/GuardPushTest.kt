@@ -558,7 +558,7 @@ class GuardPushTest {
         )
         val view = open_guard_context(DeviceEnvelope.base64url_encode(sealed), request_id, device_id, box)
         assertNotNull(view)
-        assertEquals("Linux · Firefox", view!!.device_summary())
+        assertEquals("Linux, Firefox", view!!.device_summary())
         assertEquals("Berlin, Germany", view.place())
     }
 

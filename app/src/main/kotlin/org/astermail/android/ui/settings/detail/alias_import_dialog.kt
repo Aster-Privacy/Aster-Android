@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -65,7 +67,6 @@ import compose.icons.tablericons.FileText
 import compose.icons.tablericons.ChevronDown
 import compose.icons.tablericons.Square
 import compose.icons.tablericons.SquareCheck
-import compose.icons.tablericons.Upload
 import compose.icons.tablericons.X
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -144,31 +145,12 @@ private fun read_import_file(context: Context, uri: Uri): ImportFileContent? {
 
 @Composable
 private fun import_drop_area(on_choose: () -> Unit) {
-    val colors = AsterMaterial.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AsterShapes.island)
-            .background(island_surface_color(colors), AsterShapes.island)
-            .clickable(onClick = on_choose)
-            .padding(vertical = AsterSpacing.lg, horizontal = AsterSpacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
-    ) {
-        Icon(
-            imageVector = TablerIcons.Upload,
-            contentDescription = null,
-            tint = colors.text_muted,
-            modifier = Modifier.size(28.dp),
-        )
-        Text(
-            text = stringResource(R.string.alias_import_file_hint),
-            color = colors.text_secondary,
-            fontSize = 13.sp,
-        )
-        AsterSecondaryButton(
-            label = stringResource(R.string.alias_import_choose_file),
-            onClick = on_choose,
+    settings_group {
+        detail_row(
+            title = stringResource(R.string.alias_import_choose_file),
+            subtitle = "CSV, TXT, JSON",
+            icon = Icons.Filled.UploadFile,
+            on_click = on_choose,
         )
     }
 }

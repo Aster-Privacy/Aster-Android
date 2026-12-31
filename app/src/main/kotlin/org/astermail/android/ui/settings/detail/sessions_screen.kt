@@ -81,7 +81,7 @@ fun SessionsScreen(
     LaunchedEffect(Unit) { vm.load_sessions() }
     val sessions_load_settled = remember_load_settled(state.is_loading)
 
-    var pending_revoke_id by remember { mutableStateOf<String?>(null) }
+    var pending_revoke by remember { mutableStateOf<SessionInfo?>(null) }
     var show_logout_others_confirm by remember { mutableStateOf(false) }
 
     val scroll_state = rememberScrollState()
@@ -136,7 +136,7 @@ fun SessionsScreen(
                     other_sessions.forEachIndexed { idx, s ->
                         session_row(
                             session = s,
-                            on_revoke = { pending_revoke_id = s.id },
+                            on_revoke = { pending_revoke = s },
                         )
                         if (idx < other_sessions.lastIndex) settings_row_gap()
                     }
@@ -152,24 +152,13 @@ fun SessionsScreen(
         v_gap(AsterSpacing.xxl)
     }
 
-    if (pending_revoke_id != null) {
-        val rid = pending_revoke_id
-        org.astermail.android.design.components.AsterDialog(
-            on_dismiss = { pending_revoke_id = null },
-            title = stringResource(R.string.sign_out),
-            message = stringResource(R.string.revoke_session_confirm_message),
-            footer = {
-                org.astermail.android.design.components.AsterDialogOutlineButton(
-                    label = stringResource(R.string.cancel),
-                    onClick = { pending_revoke_id = null },
-                )
-                org.astermail.android.design.components.AsterDialogDestructiveButton(
-                    label = stringResource(R.string.sign_out),
-                    onClick = {
-                        rid?.let { vm.revoke_session(it) }
-                        pending_revoke_id = null
-                    },
-                )
+    pending_revoke?.let { session ->
+        revoke_session_dialog(
+            session = session,
+            on_dismiss = { pending_revoke = null },
+            on_confirm = {
+                vm.revoke_session(session.id)
+                pending_revoke = null
             },
         )
     }
@@ -194,6 +183,29 @@ fun SessionsScreen(
             },
         )
     }
+}
+
+@Composable
+internal fun revoke_session_dialog(
+    session: SessionInfo,
+    on_dismiss: () -> Unit,
+    on_confirm: () -> Unit,
+) {
+    org.astermail.android.design.components.AsterDialog(
+        on_dismiss = on_dismiss,
+        title = stringResource(R.string.sign_out),
+        message = stringResource(R.string.revoke_session_confirm_message, parse_device_label(session)),
+        footer = {
+            org.astermail.android.design.components.AsterDialogOutlineButton(
+                label = stringResource(R.string.cancel),
+                onClick = on_dismiss,
+            )
+            org.astermail.android.design.components.AsterDialogDestructiveButton(
+                label = stringResource(R.string.sign_out),
+                onClick = on_confirm,
+            )
+        },
+    )
 }
 
 @Composable

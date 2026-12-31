@@ -22,6 +22,8 @@
 package org.astermail.android.ui.contacts
 
 import org.astermail.android.contacts.ContactRelation
+import org.astermail.android.contacts.ContactsTab
+import org.astermail.android.contacts.ContactsUiState
 import org.astermail.android.contacts.relation_matches
 import org.astermail.android.contacts.social_matches
 import org.astermail.android.ui.search.fold_text
@@ -61,6 +63,15 @@ internal fun contacts_empty_reason(query: String, favorites_only: Boolean): Cont
     favorites_only -> ContactsEmptyReason.no_favorites_match
     query.isBlank() -> ContactsEmptyReason.no_contacts
     else -> ContactsEmptyReason.no_match
+}
+
+internal fun contacts_load_failed(state: ContactsUiState): Boolean =
+    state.contacts.isEmpty() && state.contacts_settled && !state.contacts_loaded && !state.is_loading
+
+internal fun shows_contacts_load_failure(state: ContactsUiState): Boolean = contacts_load_failed(state) && when (state.tab) {
+    ContactsTab.GROUPS -> false
+    ContactsTab.TRASH -> state.trashed_contacts.isEmpty()
+    else -> true
 }
 
 internal fun contact_sort_key(contact: Contact): String =

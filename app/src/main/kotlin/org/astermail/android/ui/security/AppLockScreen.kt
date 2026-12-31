@@ -109,7 +109,9 @@ import org.astermail.android.design.aster_error_shake
 import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.SquircleShape
+import org.astermail.android.design.components.AsterAlertDialog
 import org.astermail.android.design.components.AsterButton
+import org.astermail.android.design.components.DialogConfirmStyle
 import org.astermail.android.security.AppLockMode
 import org.astermail.android.security.AppLockStore
 import org.astermail.android.security.DeviceCredentialResult
@@ -624,19 +626,49 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(SquircleShape(10.dp))
-                    .clickable(onClick = on_sign_out)
-                    .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
-            ) {
-                Text(
-                    text = stringResource(R.string.sign_out),
-                    color = colors.text_tertiary,
-                    fontSize = 13.sp,
-                )
-            }
+            lock_sign_out_link(
+                label = stringResource(
+                    if (state_loaded && !device_mode && pin_type == "numeric") {
+                        R.string.app_lock_forgot_pin
+                    } else {
+                        R.string.sign_out
+                    },
+                ),
+                on_sign_out = on_sign_out,
+            )
         }
+    }
+}
+
+@Composable
+internal fun lock_sign_out_link(label: String, on_sign_out: () -> Unit) {
+    var confirm_sign_out by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .clip(SquircleShape(10.dp))
+            .clickable(role = Role.Button) { confirm_sign_out = true }
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
+    ) {
+        Text(
+            text = label,
+            color = AsterMaterial.colors.text_tertiary,
+            fontSize = 13.sp,
+        )
+    }
+    if (confirm_sign_out) {
+        AsterAlertDialog(
+            on_dismiss = { confirm_sign_out = false },
+            title = stringResource(R.string.sign_out),
+            message = stringResource(R.string.app_lock_sign_out_message),
+            confirm_label = stringResource(R.string.sign_out),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = DialogConfirmStyle.destructive,
+            on_confirm = {
+                confirm_sign_out = false
+                on_sign_out()
+            },
+            secure = true,
+        )
     }
 }
 

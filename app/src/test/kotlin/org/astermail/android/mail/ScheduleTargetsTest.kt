@@ -103,6 +103,19 @@ class ScheduleTargetsTest {
     }
 
     @Test
+    fun `a sunday lists tomorrow morning only once`() {
+        val sunday = ZonedDateTime.of(2026, 8, 30, 10, 0, 0, 0, zone)
+        val saturday = sunday.minusDays(1)
+
+        val targets = schedule_targets(sunday)
+        assertEquals(targets.distinct(), targets)
+        assertEquals(targets.size, schedule_target_labels(sunday).size)
+        assert(SCHEDULE_LABEL_MONDAY_MORNING !in schedule_target_labels(sunday))
+        assert(SCHEDULE_LABEL_TOMORROW_MORNING in schedule_target_labels(sunday))
+        assert(SCHEDULE_LABEL_MONDAY_MORNING in schedule_target_labels(saturday))
+    }
+
+    @Test
     fun `every target is in the future`() {
         val now = ZonedDateTime.of(2026, 8, 24, 23, 59, 0, 0, zone)
 

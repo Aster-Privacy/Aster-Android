@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="sessions_other_devices_section">其他设备</string>
-    <string name="session_meta_line">%1$s · %2$s</string>
+    <string name="session_meta_line">%1$s，%2$s</string>
     <string name="session_client_browser">网页浏览器</string>
     <string name="session_client_phone">手机</string>
     <string name="session_client_tablet">平板电脑</string>
@@ -14,6 +14,6 @@
     <string name="link_device_hero_title">输入设备代码</string>
     <string name="link_device_confirm_title">确认此设备</string>
     <string name="link_device_pending_badge">待处理</string>
-    <string name="link_device_step_progress">第 %1$d 步，共 %2$d 步 · %3$s</string>
+    <string name="link_device_step_progress">第 %1$d 步，共 %2$d 步：%3$s</string>
     <string name="link_device_error_title">无法关联设备</string>
 </resources>

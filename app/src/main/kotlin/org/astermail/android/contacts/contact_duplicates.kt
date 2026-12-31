@@ -36,6 +36,11 @@ data class DuplicateCluster(
     val score: Int,
 )
 
+fun duplicate_cluster_ids(cluster: DuplicateCluster): Set<String> = cluster.contacts.map { it.id }.toSet()
+
+fun next_duplicate_cluster(clusters: List<DuplicateCluster>, skipped: Set<Set<String>>): DuplicateCluster? =
+    clusters.firstOrNull { duplicate_cluster_ids(it) !in skipped }
+
 fun normalize_text(value: String?): String =
     (value ?: "").trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 

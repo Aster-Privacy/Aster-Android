@@ -214,7 +214,7 @@ fun AliasesScreen(
     var selected_tab by remember { mutableStateOf(0) }
     var pending_delete_alias by remember { mutableStateOf<Pair<String, String>?>(null) }
     var show_create_alias by remember { mutableStateOf(false) }
-    var create_alias_prefill by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var create_alias_prefill by remember { mutableStateOf<alias_form_values?>(null) }
     var show_alias_import by remember { mutableStateOf(false) }
     var show_alias_export by remember { mutableStateOf(false) }
     var alias_actions_open by remember { mutableStateOf(false) }
@@ -392,7 +392,7 @@ fun AliasesScreen(
                         show_create_alias = true
                     },
                     on_claim_twin = { local_part, domain ->
-                        create_alias_prefill = local_part to domain
+                        create_alias_prefill = alias_form_values(local_part, domain)
                         show_create_alias = true
                     },
                     restore_locked = alias_restore_locked,
@@ -458,21 +458,29 @@ fun AliasesScreen(
                 show_create_alias = false
                 create_alias_prefill = null
             },
-            on_create = { local_part, domain, token, display_name, note ->
-                show_create_alias = false
-                create_alias_prefill = null
+            on_create = { local_part, domain, token, display_name, note, on_failure ->
                 scope.launch {
                     val domain_id = domain.domain_id
-                    if (domain_id == null) {
+                    val created = if (domain_id == null) {
                         vm.create_alias_now(local_part, domain.domain_name, token, display_name, note)
                     } else {
                         vm.create_domain_address_now(local_part, domain_id, domain.domain_name, token, display_name)
                     }
+                    if (created) {
+                        show_create_alias = false
+                        create_alias_prefill = null
+                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.alias_created_toast))
+                    } else if (vm.alias_blocked_by_plan) {
+                        show_create_alias = false
+                        create_alias_prefill = null
+                    } else {
+                        on_failure(vm.take_action_result())
+                    }
                     vm.load_twin_address()
                 }
             },
-            initial_local_part = create_alias_prefill?.first.orEmpty(),
-            initial_domain = create_alias_prefill?.second,
+            initial_local_part = create_alias_prefill?.local_part.orEmpty(),
+            initial_domain = create_alias_prefill?.domain_name,
             vm = vm,
             premium_domains_allowed = premium_domains_allowed,
             display_name_locked = alias_avatars_locked,
@@ -484,7 +492,7 @@ fun AliasesScreen(
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { pending_delete_alias = null },
             title = stringResource(R.string.delete_alias),
-            message = address_delete_message(vm, stringResource(R.string.alias_delete_confirm_message, address), id),
+            message = address_delete_message(vm, stringResource(alias_delete_message(state.alias_preferences), address), id),
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
                     label = stringResource(R.string.cancel),
@@ -500,6 +508,11 @@ fun AliasesScreen(
     }
     }
 }
+
+private data class alias_form_values(
+    val local_part: String,
+    val domain_name: String,
+)
 
 @Composable
 private fun tab_scroll(
@@ -606,9 +619,10 @@ private fun aliases_tab(
     var pending_delete by remember { mutableStateOf<Pair<String, String>?>(null) }
     var alias_too_new_date by remember { mutableStateOf<String?>(null) }
     var pending_domain_address_delete by remember { mutableStateOf<Triple<String, String, String>?>(null) }
-    var alias_query by remember { mutableStateOf("") }
-    var alias_filter by remember { mutableStateOf(AliasFilter.All) }
-    var alias_domain_filter by remember { mutableStateOf<String?>(null) }
+    val list_search = remember_alias_list_search()
+    var alias_query by list_search.query
+    var alias_filter by list_search.filter
+    var alias_domain_filter by list_search.domain
     val sort_context = androidx.compose.ui.platform.LocalContext.current
     val sort_prefs = remember {
         sort_context.getSharedPreferences(
@@ -638,7 +652,9 @@ private fun aliases_tab(
     }
     LaunchedEffect(alias_domains) {
         val current = alias_domain_filter
-        if (current != null && !alias_domains.contains(current)) alias_domain_filter = null
+        if (current != null && alias_domains.isNotEmpty() && !alias_domains.contains(current)) {
+            alias_domain_filter = null
+        }
     }
     val counted_alias_total = remember(state.aliases) {
         state.aliases.count { !it.is_retained_primary }
@@ -1042,7 +1058,7 @@ private fun aliases_tab(
             org.astermail.android.design.components.AsterDialog(
                 on_dismiss = { pending_delete = null },
                 title = stringResource(R.string.delete_alias),
-                message = address_delete_message(vm, stringResource(R.string.alias_delete_confirm_message, address), id),
+                message = address_delete_message(vm, stringResource(alias_delete_message(state.alias_preferences), address), id),
                 footer = {
                     org.astermail.android.design.components.AsterDialogOutlineButton(
                         label = stringResource(R.string.cancel),
@@ -1128,6 +1144,19 @@ private fun aliases_tab(
 }
 
 internal enum class AliasFilter { All, Active, Disabled }
+
+internal class alias_list_search(
+    val query: androidx.compose.runtime.MutableState<String>,
+    val filter: androidx.compose.runtime.MutableState<AliasFilter>,
+    val domain: androidx.compose.runtime.MutableState<String?>,
+)
+
+@Composable
+internal fun remember_alias_list_search(): alias_list_search = alias_list_search(
+    query = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") },
+    filter = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(AliasFilter.All) },
+    domain = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) },
+)
 
 internal fun matches_alias_state(is_enabled: Boolean, filter: AliasFilter): Boolean = when (filter) {
     AliasFilter.All -> true
@@ -1305,6 +1334,13 @@ internal fun alias_status_icon(status: alias_status, test_tag: String) {
 
 internal enum class alias_menu_action { settings, copy, compose, pin, note, toggle, delete }
 
+internal fun alias_delete_message(preferences: org.astermail.android.api.settings.AliasPreferences?): Int =
+    if (preferences == null || preferences.alias_delete_action == "immediate") {
+        R.string.alias_delete_confirm_message
+    } else {
+        R.string.alias_delete_confirm_trash
+    }
+
 internal fun alias_can_toggle(alias: org.astermail.android.api.settings.AliasInfo, in_grace: Boolean): Boolean =
     !in_grace && !alias.is_retained_primary && !alias.decryption_failed && !alias.removed_for_safety
 
@@ -1451,7 +1487,7 @@ internal fun alias_list_row(
                             text = if (alias.removed_for_safety) {
                                 status_text
                             } else {
-                                status_text + " · " + alias_last_received_text(alias.last_received_at)
+                                status_text + ", " + alias_last_received_text(alias.last_received_at)
                             },
                             color = if (alias.removed_for_safety) colors.danger else colors.text_tertiary,
                             fontSize = 13.sp,
@@ -1733,6 +1769,7 @@ private fun alias_restore_section(
         label = stringResource(R.string.alias_restore_placeholder),
         placeholder = "name@${alias.domain}",
         singleLine = true,
+        keyboard_options = alias_address_keyboard,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("alias_restore_input_${alias.id}"),
@@ -2295,6 +2332,7 @@ private fun directories_tab(
             onValueChange = { dir_key = it.trim().lowercase().filter { c -> c.isLetterOrDigit() || c == '-' } },
             label = stringResource(R.string.alias_directory_key_label),
             placeholder = stringResource(R.string.alias_directory_key_placeholder),
+            keyboard_options = alias_address_keyboard,
             modifier = Modifier.weight(1f),
         )
         Box {
@@ -3792,7 +3830,7 @@ private fun twin_address_card(
 @Composable
 private fun create_alias_dialog(
     on_dismiss: () -> Unit,
-    on_create: (String, AliasDomainOption, String, String?, String?) -> Unit,
+    on_create: (String, AliasDomainOption, String, String?, String?, (String) -> Unit) -> Unit,
     vm: SettingsViewModel,
     initial_local_part: String = "",
     initial_domain: String? = null,
@@ -3803,6 +3841,8 @@ private fun create_alias_dialog(
     var local_part by remember { mutableStateOf(initial_local_part) }
     var display_name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var error_message by remember { mutableStateOf<String?>(null) }
     var selected_domain by remember { mutableStateOf<AliasDomainOption?>(null) }
     var captcha_token by remember { mutableStateOf<String?>(null) }
     var captcha_reset by remember { mutableStateOf(0) }
@@ -3856,14 +3896,19 @@ private fun create_alias_dialog(
 
     org.astermail.android.design.components.AsterDialog(
         on_dismiss = on_dismiss,
+        is_busy = submitting,
         title = stringResource(R.string.create_alias_dialog_title),
         body = {
             Column(verticalArrangement = Arrangement.spacedBy(AsterSpacing.md)) {
                 AsterTextField(
                     value = local_part,
-                    onValueChange = { local_part = it.trim().lowercase() },
+                    onValueChange = {
+                        local_part = it.trim().lowercase()
+                        error_message = null
+                    },
                     label = stringResource(R.string.create_alias_username_label),
                     placeholder = stringResource(R.string.create_alias_placeholder),
+                    keyboard_options = alias_address_keyboard,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     error_text = local_part_error
@@ -3982,6 +4027,9 @@ private fun create_alias_dialog(
                 ) {
                     Text(stringResource(R.string.create_alias_generate_random), color = colors.text_secondary, fontSize = 13.sp)
                 }
+                error_message?.let { message ->
+                    Text(text = message, color = colors.danger, fontSize = 12.sp)
+                }
                 TurnstileWidget(
                     on_token = { token -> captcha_token = token },
                     on_error = { captcha_token = null; captcha_reset++ },
@@ -3998,21 +4046,29 @@ private fun create_alias_dialog(
                 availability !is SettingsViewModel.AliasAvailability.Taken
             org.astermail.android.design.components.AsterDialogOutlineButton(
                 label = stringResource(R.string.cancel),
-                onClick = on_dismiss,
+                onClick = { if (!submitting) on_dismiss() },
             )
             org.astermail.android.design.components.AsterDialogPrimaryButton(
                 label = stringResource(R.string.create),
-                enabled = can_create,
+                enabled = can_create || submitting,
+                is_loading = submitting,
                 onClick = {
                     val t = captcha_token
-                    if (can_create && t != null) {
+                    if (can_create && t != null && !submitting) {
+                        submitting = true
+                        error_message = null
                         on_create(
                             local_part,
                             active_domain,
                             t,
                             display_name.trim().takeUnless { display_name_locked || it.isBlank() },
                             note.replace(Regex("[\\x00-\\x08\\x0B-\\x1F\\x7F]"), "").trim().ifBlank { null },
-                        )
+                        ) { failure ->
+                            submitting = false
+                            error_message = failure
+                            captcha_token = null
+                            captcha_reset++
+                        }
                     }
                 },
             )
@@ -4049,6 +4105,7 @@ internal fun add_domain_dialog(
                     },
                     label = stringResource(R.string.domain_name_label),
                     placeholder = stringResource(R.string.domain_placeholder),
+                    keyboard_options = alias_address_keyboard.copy(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

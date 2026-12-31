@@ -23,7 +23,7 @@
     <string name="alias_receive_mail_off">रोका गया। इस पते पर नया मेल डिलीवर नहीं होता।</string>
     <string name="alias_pin_subtitle">इस उपनाम को अपनी सूची में सबसे ऊपर रखें।</string>
     <string name="alias_danger_zone">खतरा क्षेत्र</string>
-    <string name="alias_delete_row_subtitle">इस पते को स्थायी रूप से हटाएं।</string>
+    <string name="alias_delete_row_subtitle">इस पते पर मेल पाना बंद करें</string>
     <string name="alias_protection_section">सुरक्षा</string>
     <string name="alias_automation_section">स्वचालन</string>
     <string name="alias_pin_mode_title">मोड</string>

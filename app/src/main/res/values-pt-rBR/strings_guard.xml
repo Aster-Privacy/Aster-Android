@@ -316,7 +316,7 @@
     <string name="guard_status_on_body">Novos logins precisam da aprovação de um dos seus dispositivos.</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">Ativar</string>
-    <string name="guard_status_off_summary">Desativado · Aprove novos logins pelo seu celular</string>
+    <string name="guard_status_off_summary">Desativado. Aprove novos logins pelo seu celular</string>
     <string name="guard_setup_intro_title">Configurar o Guard</string>
     <string name="guard_setup_failed_title">O Aster Guard ainda não está ativado</string>
     <string name="guard_join_denied_title">Este celular não foi adicionado</string>

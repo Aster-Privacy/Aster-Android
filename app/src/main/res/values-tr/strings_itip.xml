@@ -15,6 +15,7 @@
     <string name="itip_invite_card_add">Takvime ekle</string>
     <string name="itip_invite_card_cancel">İptal edilen etkinlik</string>
     <string name="itip_invite_card_canceled_chip">İptal edildi</string>
+    <string name="itip_invite_card_mark_canceled">İptal edildi olarak işaretle</string>
     <string name="itip_invite_card_guests">Konuklar</string>
     <string name="itip_invite_card_in_calendar">Takviminizde</string>
     <string name="itip_invite_card_loading">Davet okunuyor...</string>

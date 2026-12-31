@@ -21,10 +21,13 @@
 
 package org.astermail.android.ui.auth
 
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.Icons
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ArrowLeft
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,9 +39,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,10 +99,12 @@ internal fun onboarding_header(
 internal fun onboarding_title(
     title: String,
     subtitle: String? = null,
+    error: String? = null,
+    is_success: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics { paneTitle = title },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
@@ -100,25 +113,40 @@ internal fun onboarding_title(
             modifier = Modifier.height(auth_logo_height),
         )
         Spacer(Modifier.height(AsterSpacing.xxxl))
+        if (is_success) {
+            Icon(Icons.Filled.CheckCircle, null, Modifier.size(40.dp), colors.success)
+            Spacer(Modifier.height(AsterSpacing.md))
+        }
         Text(
             text = title,
-            color = colors.text_primary,
+            color = if (is_success) colors.success else colors.text_primary,
             fontSize = 24.sp,
             lineHeight = 30.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.3).sp,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
+            modifier = Modifier.fillMaxWidth().semantics { heading() },
         )
-        if (!subtitle.isNullOrBlank()) {
+        val line = error ?: subtitle
+        if (!line.isNullOrBlank()) {
             Spacer(Modifier.height(AsterSpacing.sm))
             Text(
-                text = subtitle,
-                color = colors.text_secondary,
+                text = line,
+                color = if (error != null) colors.danger else colors.text_secondary,
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (error != null) {
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
         Spacer(Modifier.height(AsterSpacing.xl))
@@ -127,10 +155,12 @@ internal fun onboarding_title(
 
 @Composable
 internal fun onboarding_column(
+    scroll_state: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     auth_centered_column(
         vertical_padding = AsterSpacing.lg,
+        scroll_state = scroll_state,
         horizontal_alignment = Alignment.Start,
         vertical_arrangement = Arrangement.Center,
         content = content,
@@ -154,7 +184,7 @@ internal fun onboarding_note(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = colors.text_secondary,
+            tint = colors.warning,
             modifier = Modifier.padding(top = 2.dp).size(16.dp),
         )
         Spacer(Modifier.width(AsterSpacing.md))

@@ -110,6 +110,7 @@ internal fun gmail_setup_wizard(
     on_dismiss: () -> Unit,
     on_connect: () -> Unit,
     is_submitting: Boolean,
+    error: String? = null,
 ) {
     val colors = AsterMaterial.colors
     val context = LocalContext.current
@@ -243,6 +244,7 @@ internal fun gmail_setup_wizard(
                             value = password,
                             onValueChange = on_password_change,
                             label = stringResource(R.string.ext_gmail_wizard_password_label),
+                            error_text = error,
                             keyboard_options = KeyboardOptions(keyboardType = KeyboardType.Password),
                             visual_transformation = if (password_visible) {
                                 VisualTransformation.None

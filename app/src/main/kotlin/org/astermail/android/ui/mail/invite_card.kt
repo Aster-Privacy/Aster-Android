@@ -38,8 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ChevronDown
 import org.astermail.android.R
 import org.astermail.android.billing.PlanLimitsViewModel
 import org.astermail.android.design.AsterMaterial
@@ -71,6 +72,8 @@ import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.acrylic
 import org.astermail.android.design.components.AsterCompactButton
+import org.astermail.android.design.components.aster_menu
+import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.mail.invite.attendee_response
 import org.astermail.android.mail.invite.build_invite_identity
 import org.astermail.android.mail.invite.event_status
@@ -426,7 +429,7 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
                 Row(horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm)) {
                     if (show_sync) {
                         AsterCompactButton(
-                            label = stringResource(R.string.itip_invite_card_canceled_chip),
+                            label = stringResource(R.string.itip_invite_card_mark_canceled),
                             onClick = { vm.cancel_sync() },
                             enabled = !busy,
                             fill = colors.bg_primary,
@@ -457,7 +460,7 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
 }
 
 @Composable
-private fun invite_reply_from_row(
+internal fun invite_reply_from_row(
     address: String?,
     options: List<String>,
     enabled: Boolean,
@@ -466,29 +469,45 @@ private fun invite_reply_from_row(
     val colors = AsterMaterial.colors
     var expanded by remember { mutableStateOf(false) }
     val selectable = options.size > 1 || address == null
+    val text_color = if (address == null) colors.warning else colors.text_secondary
     Box {
-        Text(
-            text = if (address == null) {
-                stringResource(R.string.itip_invite_card_choose_from)
-            } else {
-                stringResource(R.string.itip_invite_card_reply_from, address)
-            },
-            color = if (address == null) colors.warning else colors.text_secondary,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .clickable(enabled = enabled && selectable) { expanded = true }
                 .padding(vertical = 4.dp)
                 .testTag("invite_card_reply_from"),
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ) {
+            Text(
+                text = if (address == null) {
+                    stringResource(R.string.itip_invite_card_choose_from)
+                } else {
+                    stringResource(R.string.itip_invite_card_reply_from, address)
+                },
+                color = text_color,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (selectable) {
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = TablerIcons.ChevronDown,
+                    contentDescription = null,
+                    tint = text_color,
+                    modifier = Modifier.size(16.dp).testTag("invite_card_reply_from_chevron"),
+                )
+            }
+        }
+        aster_menu(expanded = expanded, on_dismiss = { expanded = false }) {
             options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = {
+                aster_menu_item(
+                    label = option,
+                    on_click = {
                         expanded = false
                         on_choose(option)
                     },
+                    selected = option == address,
                 )
             }
         }

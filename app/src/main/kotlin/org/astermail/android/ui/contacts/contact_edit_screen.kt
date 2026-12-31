@@ -316,9 +316,7 @@ fun ContactEditScreen(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            val has_content = name.isNotBlank() ||
-                emails.any { it.value.isNotBlank() } ||
-                phones.any { it.value.isNotBlank() }
+            val has_content = contact_has_content(name, company, emails, phones)
             val can_save = has_content && (contact_id == null || is_dirty)
             AsterGhostButton(
                 label = stringResource(R.string.save),
@@ -327,6 +325,7 @@ fun ContactEditScreen(
                     if (save_requested) return@AsterGhostButton
                     if (emails.any { !is_valid_contact_email(it.value) }) {
                         show_email_errors = true
+                        org.astermail.android.ui.common.app_toast.show(invalid_email_text)
                         return@AsterGhostButton
                     }
                     val contact = Contact(
@@ -637,6 +636,16 @@ private fun contact_edit_fingerprint(
     socials.map { it.to_social() }.filter { it.value.isNotBlank() },
     avatar_url,
 )
+
+internal fun contact_has_content(
+    name: String,
+    company: String,
+    emails: List<EditableEntry>,
+    phones: List<EditableEntry>,
+): Boolean = name.isNotBlank() ||
+    company.isNotBlank() ||
+    emails.any { it.value.isNotBlank() } ||
+    phones.any { it.value.isNotBlank() }
 
 private fun initial_email_rows(source: Contact?): List<EditableEntry> =
     source?.email_entries()?.map { EditableEntry.of(it) }?.ifEmpty { null }

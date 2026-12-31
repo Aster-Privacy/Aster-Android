@@ -23,7 +23,7 @@ package org.astermail.android.auth
 
 const val NEW_SIGNUP_DOMAIN = "aster.me"
 
-val CURRENT_SIGNUP_DOMAINS = listOf("astermail.org", "aster.cx")
+val CURRENT_SIGNUP_DOMAINS = listOf("astermail.org")
 
 private val NEW_SIGNUP_DOMAINS = listOf(NEW_SIGNUP_DOMAIN, "astermail.org")
 

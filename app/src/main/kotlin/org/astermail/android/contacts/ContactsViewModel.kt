@@ -91,6 +91,7 @@ data class ContactsUiState(
     val pending_ids: Set<String> = emptySet(),
     val contacts_loaded: Boolean = false,
     val contacts_settled: Boolean = false,
+    val contacts_load_error: String? = null,
     val groups_loaded: Boolean = false,
     val groups_load_failed: Boolean = false,
     val group_memberships: Map<String, Set<String>>? = null,
@@ -196,6 +197,7 @@ class ContactsViewModel @Inject constructor(
                         is_loading = false,
                         contacts_loaded = true,
                         contacts_settled = true,
+                        contacts_load_error = null,
                     )
                     if (expired_ids.isNotEmpty()) {
                         remember_deleted(expired)
@@ -203,14 +205,16 @@ class ContactsViewModel @Inject constructor(
                     }
                 },
                 onFailure = { t ->
+                    val reason = friendly_error(t)
                     if (!quiet) {
                         _state.value = _state.value.copy(
                             is_loading = false,
                             contacts_settled = true,
-                            error = friendly_error(t),
+                            contacts_load_error = reason,
+                            error = reason,
                         )
                     } else {
-                        _state.value = _state.value.copy(contacts_settled = true)
+                        _state.value = _state.value.copy(contacts_settled = true, contacts_load_error = reason)
                     }
                 },
             )

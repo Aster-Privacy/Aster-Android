@@ -121,13 +121,13 @@ class BlockedContentBannerTest {
         Rect(it.left.value, it.top.value, it.right.value, it.bottom.value)
     }
 
-    private val images get() = plural(R.plurals.n_images, 3)
+    private val images get() = plural(R.plurals.n_images_blocked, 3)
     private val tracker get() = plural(R.plurals.n_tracking_pixels, 1)
     private val load get() = string(R.string.detail_external_load)
 
     @Test
-    fun summary_and_actions_share_one_line_at_phone_width() {
-        show()
+    fun summary_and_actions_share_one_line_when_they_fit() {
+        show(font_scale = 0.7f)
         compose_rule.onAllNodesWithTag("banner_trackers").assertCountEquals(1)
         val text = bounds(images)
         val trackers = tag_bounds("banner_trackers")
@@ -141,7 +141,7 @@ class BlockedContentBannerTest {
 
     @Test
     fun summary_takes_two_rows_beside_the_actions_at_larger_text() {
-        show(font_scale = 1.3f)
+        show(font_scale = 1.2f)
         val text = bounds(images)
         val trackers = tag_bounds("banner_trackers")
         val pill = bounds(load)

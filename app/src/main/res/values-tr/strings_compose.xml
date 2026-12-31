@@ -23,4 +23,5 @@
     <string name="schedule_pick_date_time">Tarih ve saat seçin</string>
     <string name="too_many_recipients_in_field">Kime, Bilgi ve Gizli alanlarının her biri en fazla %1$d adres alır. Bu iletiyi göndermek için bazı adresleri ikinci bir iletiye taşıyın.</string>
     <string name="too_many_recipients_in_message">Bir ileti Kime, Bilgi ve Gizli alanlarında toplam en fazla %1$d adrese ulaşabilir. Göndermek için listeyi daha küçük iletilere bölün.</string>
+    <string name="compose_forward_files_failed">Orijinal dosyalar yüklenemedi. Dosyalar olmadan göndermek için yeniden gönderin.</string>
 </resources>

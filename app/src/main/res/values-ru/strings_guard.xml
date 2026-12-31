@@ -324,7 +324,7 @@
     <string name="guard_status_on_body">Новые входы нужно подтвердить на одном из ваших устройств.</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">Включить</string>
-    <string name="guard_status_off_summary">Выключен · Подтверждайте новые входы на телефоне</string>
+    <string name="guard_status_off_summary">Выключен. Подтверждайте новые входы на телефоне</string>
     <string name="guard_setup_intro_title">Настройка Guard</string>
     <string name="guard_setup_failed_title">Aster Guard еще не включен</string>
     <string name="guard_join_denied_title">Этот телефон не добавлен</string>

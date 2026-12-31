@@ -56,6 +56,22 @@
         <item quantity="many">%1$d صورة</item>
         <item quantity="other">%1$d صورة</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="zero">لم تُحظر أي صورة (%1$d)</item>
+        <item quantity="one">تم حظر صورة واحدة (%1$d)</item>
+        <item quantity="two">تم حظر صورتين (%1$d)</item>
+        <item quantity="few">تم حظر %1$d صور</item>
+        <item quantity="many">تم حظر %1$d صورة</item>
+        <item quantity="other">تم حظر %1$d صورة</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="zero">تسمح خطتك بما يصل إلى %1$d حساب مسجل الدخول. قم بالترقية لإضافة المزيد.</item>
+        <item quantity="one">تسمح خطتك بما يصل إلى %1$d حساب مسجل الدخول. قم بالترقية لإضافة المزيد.</item>
+        <item quantity="two">تسمح خطتك بما يصل إلى %1$d حساب مسجل الدخول. قم بالترقية لإضافة المزيد.</item>
+        <item quantity="few">تسمح خطتك بما يصل إلى %1$d حسابات مسجلة الدخول. قم بالترقية لإضافة المزيد.</item>
+        <item quantity="many">تسمح خطتك بما يصل إلى %1$d حسابًا مسجل الدخول. قم بالترقية لإضافة المزيد.</item>
+        <item quantity="other">تسمح خطتك بما يصل إلى %1$d حساب مسجل الدخول. قم بالترقية لإضافة المزيد.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="zero">%1$d بكسل تتبع</item>
         <item quantity="one">بكسل تتبع واحد</item>

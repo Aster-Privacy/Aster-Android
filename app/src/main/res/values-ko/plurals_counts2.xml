@@ -22,6 +22,14 @@
         <item quantity="one">이미지 %1$d개</item>
         <item quantity="other">이미지 %1$d개</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">이미지 %1$d개 차단됨</item>
+        <item quantity="other">이미지 %1$d개 차단됨</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">현재 요금제는 최대 %1$d개의 로그인 계정을 허용합니다. 더 추가하려면 업그레이드하세요.</item>
+        <item quantity="other">현재 요금제는 최대 %1$d개의 로그인 계정을 허용합니다. 더 추가하려면 업그레이드하세요.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="other">추적 픽셀 %1$d개</item>
     </plurals>

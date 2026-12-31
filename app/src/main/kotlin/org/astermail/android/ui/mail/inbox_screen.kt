@@ -510,6 +510,7 @@ fun InboxScreen(
     on_compose_draft: (String) -> Unit = {},
     on_view_pending_send: () -> Unit = {},
     on_open_email: (String) -> Unit,
+    on_open_scheduled: (String) -> Unit = {},
     on_open_settings: () -> Unit = {},
     on_open_account: () -> Unit = on_open_settings,
     stored_account: org.astermail.android.storage.StoredAccount? = null,
@@ -1616,7 +1617,7 @@ fun InboxScreen(
     fun do_refresh() {
         refresh_top_key_before[0] = top_thread_key
         refresh_scroll_pending = list_near_top(list_state.firstVisibleItemIndex)
-        mail_vm.refresh()
+        mail_vm.refresh(announce_failure = true)
     }
 
     fun mark_all_read(target_read: Boolean) {
@@ -2086,7 +2087,9 @@ fun InboxScreen(
         val to_remove = selected_ids.toSet()
         with_selection_ids { ids ->
             mail_vm.snooze_bulk(ids, iso, label)
-            emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
+            if (!org.astermail.android.mail.snooze_keeps_row(current_folder)) {
+                emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
+            }
         }
         exit_select_mode()
     }
@@ -2102,8 +2105,24 @@ fun InboxScreen(
         exit_select_mode()
     }
 
+    val alias_move_offered = !categories_enabled && offers_category_move(
+        current_folder,
+        settings_state.preferences?.inbox_categories_enabled ?: true,
+    )
+    val alias_move by remember(alias_move_offered, active_tabs, current_folder, grouping_enabled) {
+        derivedStateOf {
+            if (!alias_move_offered || selected_ids.isEmpty()) {
+                CategoryMoveSelection(emptyList(), null)
+            } else {
+                val ids = selected_email_ids().toHashSet()
+                category_move_selection(inbox_state.items.filter { it.id in ids }, active_tabs)
+            }
+        }
+    }
+    val can_move_category = categories_enabled || alias_move.ids.isNotEmpty()
+
     fun move_selected_to_category(category: String) {
-        val ids = selected_email_ids()
+        val ids = if (categories_enabled) selected_email_ids() else alias_move.ids
         mail_vm.move_to_category_bulk(ids, category)
         notify_if_scope_incomplete(ids.size)
         exit_select_mode()
@@ -2142,7 +2161,7 @@ fun InboxScreen(
                 show_bulk_folder_sheet = true
             }
             "label" -> show_bulk_label_sheet = true
-            "category" -> if (categories_enabled) show_bulk_category_sheet = true
+            "category" -> if (can_move_category) show_bulk_category_sheet = true
             "star" -> star_selected()
             "snooze" -> show_bulk_snooze_sheet = true
             "unsnooze" -> unsnooze_selected()
@@ -2182,6 +2201,11 @@ fun InboxScreen(
         val resolved_action = org.astermail.android.mail.list_destructive_action(action_id, selection_all_trashed)
         if (current_folder == "drafts" && resolved_action == "trash") {
             show_discard_drafts_dialog = true
+            return
+        }
+        if (current_folder == "scheduled" && resolved_action == "trash") {
+            bulk_delete_permanent_is_scope = false
+            show_bulk_delete_permanent_dialog = true
             return
         }
         if (selection_action_needs_confirm(settings_state.preferences, resolved_action)) {
@@ -2551,10 +2575,11 @@ fun InboxScreen(
                         empty_category_state(
                             category_label = active_category_label,
                             on_load_more = if (inbox_state.has_more) {
-                                { mail_vm.load_more(current_tab_filter) }
+                                { mail_vm.load_older_on_tap(current_tab_filter) }
                             } else {
                                 null
                             },
+                            is_loading_more = inbox_state.is_loading_more,
                         )
                     }
                 } else if (threads.isEmpty() &&
@@ -2573,11 +2598,12 @@ fun InboxScreen(
                     ) {
                         empty_filter_state(
                             on_clear = { active_filter = inbox_filter_all },
-                            on_load_more = if (inbox_filter_can_load_more(inbox_state.has_more, inbox_state.is_loading, inbox_state.is_loading_more)) {
-                                { mail_vm.load_more(current_tab_filter) }
+                            on_load_more = if (inbox_filter_can_load_more(inbox_state.has_more, inbox_state.is_loading)) {
+                                { mail_vm.load_older_on_tap(current_tab_filter) }
                             } else {
                                 null
                             },
+                            is_loading_more = inbox_state.is_loading_more,
                         )
                     }
                 } else {
@@ -2666,7 +2692,7 @@ fun InboxScreen(
                         if (select_mode) {
                             toggle_selection(thread.thread_id)
                         } else if (current_folder == "scheduled") {
-                            scheduled_sheet_item = inbox_state.items.find { it.id == thread.newest.id }
+                            on_open_scheduled(thread.newest.id)
                         } else {
                             on_open_email(thread_open_target_id(thread))
                         }
@@ -2674,7 +2700,9 @@ fun InboxScreen(
                     val row_long_click_handler = rememberUpdatedState<(ThreadRow) -> Unit>({ thread ->
                         if (select_mode) {
                             toggle_selection(thread.thread_id)
-                        } else if (current_folder != "scheduled") {
+                        } else if (current_folder == "scheduled") {
+                            scheduled_sheet_item = inbox_state.items.find { it.id == thread.newest.id }
+                        } else {
                             select_mode = true
                             selected_ids.clear()
                             selected_ids.add(thread.thread_id)
@@ -2689,18 +2717,23 @@ fun InboxScreen(
                     val row_swipe_handler = rememberUpdatedState<(ThreadRow, String) -> Unit>({ thread, action ->
                         val ids = emails.filter { (thread_row_covers(it, thread.thread_id, grouping_enabled)) }.map { it.id }
                         val prefs = settings_state.preferences
-                        val needs_confirm = (action == "archive" && prefs?.confirm_archive == true) ||
-                            (action == "delete" && prefs?.confirm_delete == true) ||
-                            (action == "spam" && prefs?.confirm_spam == true) ||
-                            action == "delete_permanent"
+                        val shown_action = if (current_folder == "scheduled" && (action == "delete" || action == "trash")) {
+                            "delete_permanent"
+                        } else {
+                            action
+                        }
+                        val needs_confirm = (shown_action == "archive" && prefs?.confirm_archive == true) ||
+                            (shown_action == "delete" && prefs?.confirm_delete == true) ||
+                            (shown_action == "spam" && prefs?.confirm_spam == true) ||
+                            shown_action == "delete_permanent"
                         if (needs_confirm) {
-                            confirm_action_pending = action
+                            confirm_action_pending = shown_action
                             confirm_item_ids_pending = ids
                             confirm_thread_id_pending = thread.thread_id
                         } else {
-                            action_feedback(action)
+                            action_feedback(shown_action)
                             execute_swipe_action(
-                                action, ids, mail_vm, emails, thread.thread_id, current_folder, grouping_enabled,
+                                shown_action, ids, mail_vm, emails, thread.thread_id, current_folder, grouping_enabled,
                                 on_read_mutation = { mutated -> mutated.forEach { note_read_mutation(it) } },
                                 on_star_mutation = { mutated -> mutated.forEach { note_star_mutation(it) } },
                                 on_snooze = { snooze_ids -> swipe_snooze_ids = snooze_ids },
@@ -3315,7 +3348,7 @@ fun InboxScreen(
                     current_folder = selection_folder,
                     selection_all_starred = selection_all_starred,
                     selection_all_read = selection_all_read,
-                    show_category = categories_enabled,
+                    show_category = can_move_category,
                     report_blocked = selection_all_system,
                 )
             },
@@ -3350,7 +3383,7 @@ fun InboxScreen(
                 show_unsnooze = current_folder == "snoozed",
                 current_folder = selection_folder,
                 selection_all_starred = selection_all_starred,
-                show_category = categories_enabled,
+                show_category = can_move_category,
                 report_blocked = selection_all_system,
                 on_customize = {
                     show_selection_overflow = false
@@ -3451,9 +3484,9 @@ fun InboxScreen(
             )
         }
 
-        if (show_bulk_category_sheet && categories_enabled) {
+        if (show_bulk_category_sheet && can_move_category) {
             move_to_category_sheet(
-                current_category = active_category,
+                current_category = if (categories_enabled) active_category else alias_move.shared_category,
                 active_tabs = active_tabs,
                 custom_categories = settings_state.preferences?.custom_categories.orEmpty(),
                 on_pick = { picked -> move_selected_to_category(picked) },
@@ -3490,7 +3523,9 @@ fun InboxScreen(
                 on_pick = { iso, label ->
                     swipe_snooze_ids = emptyList()
                     mail_vm.snooze_bulk(pending_snooze_ids, iso, label)
-                    emails.removeAll { pending_snooze_ids.contains(it.id) }
+                    if (!org.astermail.android.mail.snooze_keeps_row(current_folder)) {
+                        emails.removeAll { pending_snooze_ids.contains(it.id) }
+                    }
                 },
             )
         }
@@ -3502,7 +3537,9 @@ fun InboxScreen(
                 on_dismiss = { show_bulk_delete_permanent_dialog = false },
                 on_confirm = {
                     show_bulk_delete_permanent_dialog = false
-                    if (bulk_delete_permanent_is_scope) {
+                    if (current_folder == "scheduled") {
+                        delete_selected()
+                    } else if (bulk_delete_permanent_is_scope) {
                         mail_vm.empty_trash()
                         exit_select_mode()
                     } else {
@@ -4026,12 +4063,14 @@ internal fun inbox_top_bar(
                             }
                         }
                     }
-                    overflow_menu_item(
-                        label = stringResource(if (has_unread) R.string.mark_all_read else R.string.mark_all_unread),
-                        icon = read_toggle_icon(is_read = !has_unread),
-                    ) {
-                        overflow_menu_open = false
-                        on_mark_all_read(has_unread)
+                    if (current_folder != "scheduled" && current_folder != "drafts") {
+                        overflow_menu_item(
+                            label = stringResource(if (has_unread) R.string.mark_all_read else R.string.mark_all_unread),
+                            icon = read_toggle_icon(is_read = !has_unread),
+                        ) {
+                            overflow_menu_open = false
+                            on_mark_all_read(has_unread)
+                        }
                     }
                     overflow_menu_item(
                         label = stringResource(R.string.select),
@@ -4635,6 +4674,7 @@ internal fun scheduled_actions_sheet(
     on_send_now: () -> Unit,
     on_reschedule: () -> Unit,
     on_delete: () -> Unit,
+    show_message_details: Boolean = true,
 ) {
     val colors = AsterMaterial.colors
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -4656,15 +4696,17 @@ internal fun scheduled_actions_sheet(
                     .fillMaxWidth()
                     .padding(horizontal = AsterSpacing.xl, vertical = AsterSpacing.sm),
             ) {
-                Text(
-                    text = item.subject.ifBlank { stringResource(R.string.scheduled_no_subject) },
-                    color = colors.text_primary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.to_addresses.isNotEmpty()) {
+                if (show_message_details) {
+                    Text(
+                        text = item.subject.ifBlank { stringResource(R.string.scheduled_no_subject) },
+                        color = colors.text_primary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (show_message_details && item.to_addresses.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.scheduled_to, item.to_addresses.joinToString(", ")),
@@ -4680,7 +4722,7 @@ internal fun scheduled_actions_sheet(
                     color = colors.text_secondary,
                     fontSize = 13.sp,
                 )
-                if (item.raw_item.send_status == "failed") {
+                if (show_message_details && item.raw_item.send_status == "failed") {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = stringResource(org.astermail.android.scheduled_failure_string_res(item.raw_item.send_error)),
@@ -5108,7 +5150,7 @@ internal fun inbox_error_state(message: String, on_retry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(R.string.something_went_wrong),
+            text = stringResource(R.string.inbox_load_failed_title),
             color = colors.text_primary,
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
@@ -5172,6 +5214,7 @@ private fun folder_retention_banner(days: Int, trash: Boolean) {
 internal fun empty_category_state(
     category_label: String? = null,
     on_load_more: (() -> Unit)? = null,
+    is_loading_more: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     Column(
@@ -5187,7 +5230,7 @@ internal fun empty_category_state(
             verticalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
         ) {
             Icon(
-                imageVector = TablerIcons.Inbox,
+                imageVector = org.astermail.android.ui.common.empty_folder_icon("inbox"),
                 contentDescription = null,
                 tint = colors.text_muted,
                 modifier = Modifier.size(48.dp),
@@ -5209,29 +5252,45 @@ internal fun empty_category_state(
                 color = colors.text_muted,
             )
             if (on_load_more != null) {
-                TextButton(
-                    onClick = on_load_more,
-                    modifier = Modifier.testTag("category_load_more"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.check_for_older_messages),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.accent_blue,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                load_older_button(on_click = on_load_more, is_loading = is_loading_more, test_tag = "category_load_more")
             }
         }
     }
 }
 
-internal fun inbox_filter_can_load_more(has_more: Boolean, is_loading: Boolean, is_loading_more: Boolean): Boolean =
-    has_more && !is_loading && !is_loading_more
+@Composable
+private fun load_older_button(on_click: () -> Unit, is_loading: Boolean, test_tag: String) {
+    val accent = AsterMaterial.colors.accent_blue
+    TextButton(
+        onClick = on_click,
+        enabled = !is_loading,
+        modifier = Modifier.testTag(test_tag),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.check_for_older_messages),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (is_loading) Color.Transparent else accent,
+                fontWeight = FontWeight.Medium,
+            )
+            if (is_loading) {
+                org.astermail.android.design.components.aster_spinner(
+                    modifier = Modifier.size(18.dp),
+                    color = accent,
+                    stroke_width = 2.dp,
+                )
+            }
+        }
+    }
+}
+
+internal fun inbox_filter_can_load_more(has_more: Boolean, is_loading: Boolean): Boolean = has_more && !is_loading
 
 @Composable
-private fun empty_filter_state(
+internal fun empty_filter_state(
     on_clear: () -> Unit,
     on_load_more: (() -> Unit)?,
+    is_loading_more: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     Column(
@@ -5265,17 +5324,7 @@ private fun empty_filter_state(
                 )
             }
             if (on_load_more != null) {
-                TextButton(
-                    onClick = on_load_more,
-                    modifier = Modifier.testTag("filter_load_more"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.check_for_older_messages),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.accent_blue,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
+                load_older_button(on_click = on_load_more, is_loading = is_loading_more, test_tag = "filter_load_more")
             }
         }
     }
@@ -5284,20 +5333,7 @@ private fun empty_filter_state(
 @Composable
 internal fun empty_inbox_state(folder: String = "inbox") {
     val colors = AsterMaterial.colors
-    val icon = remember(folder) {
-        when (folder) {
-            "inbox" -> TablerIcons.Inbox
-            "sent" -> TablerIcons.Send.auto_mirrored()
-            "drafts" -> TablerIcons.Edit
-            "starred" -> TablerIcons.Star
-            "trash" -> TablerIcons.Trash
-            "spam" -> TablerIcons.Ban
-            "archive" -> TablerIcons.Archive
-            "scheduled" -> TablerIcons.Clock
-            "snoozed" -> TablerIcons.BellOff
-            else -> TablerIcons.Inbox
-        }
-    }
+    val icon = org.astermail.android.ui.common.empty_folder_icon(folder)
     val title = when (folder) {
         "inbox" -> stringResource(R.string.all_caught_up)
         "sent" -> stringResource(R.string.nothing_sent_yet)
@@ -5632,9 +5668,9 @@ private fun confirm_action_dialog(
             "delete_permanent" -> R.string.confirm_delete_permanent_message
             else -> R.string.confirm
         }),
-        confirm_label = stringResource(R.string.confirm),
+        confirm_label = stringResource(confirm_action_label(action)),
         cancel_label = stringResource(R.string.cancel),
-        confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+        confirm_style = confirm_action_style(action),
         on_confirm = on_confirm,
     )
 }

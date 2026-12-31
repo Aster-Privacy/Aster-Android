@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.settings.detail
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -124,15 +125,19 @@ fun SignatureScreen(
             ghosts = state.ghost_aliases,
         )
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val save_scope = androidx.compose.runtime.rememberCoroutineScope()
+    var fitting_signature by remember { mutableStateOf(false) }
+    var saving_signature by remember { mutableStateOf(false) }
+    var editor_session by remember { mutableStateOf(0) }
     fun close_editor() {
+        editor_session++
+        saving_signature = false
         editing = null
         editing_id = null
         creating = false
         duplicate_of = null
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val save_scope = androidx.compose.runtime.rememberCoroutineScope()
-    var fitting_signature by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.save_status) {
         if (state.save_status == org.astermail.android.settings.SaveStatus.ERROR) {
@@ -174,23 +179,34 @@ fun SignatureScreen(
             initial = held_initial,
             seed = held_initial ?: duplicate_source,
             seed_name = copy_name ?: held_initial?.name.orEmpty(),
+            is_open = editing != null || creating,
             addresses = addresses,
             all_signatures = signatures,
             multi = multi,
+            is_saving = saving_signature,
             on_cancel = { close_editor() },
             on_save = save@{ draft, chosen_default ->
-                if (fitting_signature) return@save
+                if (fitting_signature || saving_signature) return@save
                 val target = editing
                 if (editing_id != null && target == null) return@save
                 fitting_signature = true
+                saving_signature = true
+                val session = editor_session
+                val on_result: (Boolean) -> Unit = { saved ->
+                    if (session == editor_session) {
+                        if (saved) close_editor() else saving_signature = false
+                    }
+                }
                 save_scope.launch {
                     val content = if (draft.is_html) {
                         vm.fit_signature_for_save(draft.content)
                     } else {
                         draft.content.takeIf { org.astermail.android.settings.signature_fits(it) }
                     }
+                    fitting_signature = false
+                    if (session != editor_session) return@launch
                     if (content == null) {
-                        fitting_signature = false
+                        saving_signature = false
                         org.astermail.android.ui.common.app_toast.show(org.astermail.android.ui.common.TopToastState(message = context.getString(R.string.signature_too_large).toString(), duration_ms = org.astermail.android.ui.common.toast_action_duration_ms))
                         return@launch
                     }
@@ -202,10 +218,6 @@ fun SignatureScreen(
                         multi = multi,
                         duplicate = duplicate_of != null,
                     )
-                    val finish = { saved: Boolean ->
-                        fitting_signature = false
-                        if (saved) close_editor()
-                    }
                     if (target != null) {
                         vm.update_signature(
                             id = target.id,
@@ -217,7 +229,7 @@ fun SignatureScreen(
                             clear_alias = assignment.send_alias && assignment.alias_id == null,
                             address_ids = assignment.address_ids,
                             make_default = assignment.make_default,
-                            on_result = finish,
+                            on_result = on_result,
                         )
                     } else {
                         vm.create_signature(
@@ -228,12 +240,12 @@ fun SignatureScreen(
                             alias_id = assignment.alias_id,
                             placement = draft.placement,
                             address_ids = assignment.address_ids,
-                            on_result = finish,
+                            on_result = on_result,
                         )
                     }
                 }
             },
-            on_delete = { pending_delete = editing },
+            on_delete = { if (!saving_signature) pending_delete = editing },
         )
     } else {
     detail_scaffold(
@@ -565,17 +577,30 @@ private val signature_content_saver = Saver<MutableState<String>, String>(
     restore = { mutableStateOf(it) },
 )
 
+internal fun same_signature_content(current: String, saved: String, is_html: Boolean): Boolean {
+    if (current == saved) return true
+    if (!is_html) return false
+    fun comparable(html: String): String =
+        org.jsoup.Jsoup.parseBodyFragment(sanitize_signature_html(html).replace(signature_filler_char, ""))
+            .apply { outputSettings().prettyPrint(false) }
+            .body()
+            .html()
+    return comparable(current) == comparable(saved)
+}
+
 @Composable
-private fun signature_edit_modal(
+internal fun signature_edit_modal(
     initial: DecryptedSignature?,
     seed: DecryptedSignature?,
     seed_name: String,
+    is_open: Boolean,
     addresses: List<SignatureAddress>,
     all_signatures: List<DecryptedSignature>,
     multi: Boolean,
     on_cancel: () -> Unit,
     on_save: (draft: SignatureDraft, chosen_default: Boolean?) -> Unit,
     on_delete: () -> Unit,
+    is_saving: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     var name by rememberSaveable { mutableStateOf(seed_name) }
@@ -585,6 +610,31 @@ private fun signature_edit_modal(
     var placement by rememberSaveable { mutableStateOf(seed?.placement) }
     var is_html by rememberSaveable { mutableStateOf(seed?.is_html ?: false) }
     val editor_controller = remember { signature_editor_controller() }
+    var show_discard by rememberSaveable { mutableStateOf(false) }
+
+    fun has_changes(): Boolean =
+        name != seed_name ||
+            selected != initial?.address_ids.orEmpty() ||
+            chosen_default != null ||
+            placement != seed?.placement ||
+            is_html != (seed?.is_html ?: false) ||
+            !same_signature_content(content, seed?.content.orEmpty(), is_html)
+
+    val request_close: () -> Unit = {
+        if (has_changes()) show_discard = true else on_cancel()
+    }
+
+    BackHandler(enabled = is_open) { request_close() }
+
+    if (show_discard && is_open) {
+        discard_changes_dialog(
+            on_keep = { show_discard = false },
+            on_discard = {
+                show_discard = false
+                on_cancel()
+            },
+        )
+    }
 
     fun commit(latest_content: String) {
         val prepared = if (is_html) {
@@ -601,7 +651,7 @@ private fun signature_edit_modal(
 
     detail_scaffold(
         title = if (initial == null) stringResource(R.string.add_signature) else stringResource(R.string.signature),
-        on_back = on_cancel,
+        on_back = request_close,
     ) {
         section_label(stringResource(R.string.signature_name))
         AsterTextField(
@@ -702,13 +752,14 @@ private fun signature_edit_modal(
             Box(modifier = Modifier.weight(1f)) {
                 AsterSecondaryButton(
                     label = stringResource(R.string.cancel),
-                    onClick = on_cancel,
+                    onClick = request_close,
                 )
             }
             Box(modifier = Modifier.weight(1f)) {
                 AsterButton(
                     label = stringResource(R.string.save),
                     enabled = can_save,
+                    is_loading = is_saving,
                     onClick = {
                         if (is_html) {
                             editor_controller.request_html { latest ->

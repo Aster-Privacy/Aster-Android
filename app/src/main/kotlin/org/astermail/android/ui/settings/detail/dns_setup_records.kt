@@ -67,6 +67,7 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterCard
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.field_surface_color
+import org.astermail.android.design.mirror_in_rtl
 import org.astermail.android.settings.domains.DnsProvider
 import org.astermail.android.settings.domains.dns_provider_dashboard_url
 import org.astermail.android.settings.domains.domain_record_caveat_res
@@ -129,7 +130,7 @@ internal fun dns_provider_row(
                     imageVector = TablerIcons.ChevronRight,
                     contentDescription = null,
                     tint = AsterMaterial.colors.text_tertiary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(18.dp).mirror_in_rtl(),
                 )
             },
         )

@@ -28,7 +28,7 @@ class SignupDomainsTest {
 
     @Test
     fun sign_up_offers_the_current_domains_until_the_new_one_is_live() {
-        assertEquals(listOf("astermail.org", "aster.cx"), signup_domains_for(new_domain_live = false))
+        assertEquals(listOf("astermail.org"), signup_domains_for(new_domain_live = false))
     }
 
     @Test

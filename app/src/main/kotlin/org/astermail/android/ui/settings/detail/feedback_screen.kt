@@ -102,7 +102,7 @@ private fun category_chip(label: String, icon: ImageVector, selected: Boolean, o
 }
 
 private const val MAX_FEEDBACK_LENGTH = 2000
-private const val SUPPORT_ADDRESS = "hello@astermail.org"
+private const val SUPPORT_ADDRESS = "hello@aster.me"
 private const val NOTICE_EMAIL_TOKEN = "\u0000"
 
 @Composable

@@ -405,12 +405,12 @@ fun SecurityScreen(
         sec == null -> stringResource(R.string.backup_email_short)
         recovery_email_verified -> {
             val addr = state.recovery_email_address
-            if (!addr.isNullOrBlank()) "$addr · ${stringResource(R.string.recovery_email_status_verified)}"
+            if (!addr.isNullOrBlank()) "$addr, ${stringResource(R.string.recovery_email_status_verified)}"
             else stringResource(R.string.recovery_email_status_verified)
         }
         state.recovery_email_set -> {
             val addr = state.recovery_email_address
-            if (!addr.isNullOrBlank()) "$addr · ${stringResource(R.string.recovery_email_status_unverified)}"
+            if (!addr.isNullOrBlank()) "$addr, ${stringResource(R.string.recovery_email_status_unverified)}"
             else stringResource(R.string.recovery_email_status_unverified)
         }
         else -> stringResource(R.string.backup_email_short)
@@ -1284,11 +1284,10 @@ private fun protection_banner(
             if (pending.isNotEmpty()) {
                 v_gap(AsterSpacing.md)
                 Text(
-                    text = stringResource(R.string.security_center_recommended).uppercase(),
+                    text = stringResource(R.string.security_center_recommended),
                     color = colors.text_tertiary,
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
                 )
                 v_gap(AsterSpacing.xs)
                 pending.forEach { protection_item_row(it) }
@@ -1711,9 +1710,9 @@ private fun recent_activity_section(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.section_recent_activity).uppercase(),
+            text = stringResource(R.string.section_recent_activity),
             color = colors.text_tertiary,
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )

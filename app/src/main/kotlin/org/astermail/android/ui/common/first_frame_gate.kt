@@ -26,13 +26,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 const val first_frame_hold_cap_ms = 600L
 const val first_frame_inset_cap_ms = 1000L
 
-enum class launch_start { inbox, sign_in, onboarding, welcome }
+enum class launch_start { inbox, setup, sign_in, onboarding, welcome }
 
 fun launch_start_for(
     is_signed_in: Boolean,
     pending_guard_sign_in: Boolean,
     onboarding_seen: Boolean,
+    has_unfinished_setup: Boolean = false,
 ): launch_start = when {
+    is_signed_in && has_unfinished_setup -> launch_start.setup
     is_signed_in -> launch_start.inbox
     pending_guard_sign_in -> launch_start.sign_in
     !onboarding_seen -> launch_start.onboarding

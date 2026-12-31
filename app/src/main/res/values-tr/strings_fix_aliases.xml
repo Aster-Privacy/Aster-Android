@@ -23,7 +23,7 @@
     <string name="alias_receive_mail_off">Duraklatıldı. Bu adrese gelen yeni postalar teslim edilmez.</string>
     <string name="alias_pin_subtitle">Bu takma adı listenizin en üstünde tutun.</string>
     <string name="alias_danger_zone">Tehlikeli bölge</string>
-    <string name="alias_delete_row_subtitle">Bu adresi kalıcı olarak kaldırın.</string>
+    <string name="alias_delete_row_subtitle">Bu adrese gelen postaları almayı durdur</string>
     <string name="alias_protection_section">Koruma</string>
     <string name="alias_automation_section">Otomasyon</string>
     <string name="alias_pin_mode_title">Mod</string>

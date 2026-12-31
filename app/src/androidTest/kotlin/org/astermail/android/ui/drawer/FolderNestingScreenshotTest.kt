@@ -92,7 +92,7 @@ class FolderNestingScreenshotTest {
                     ),
                     folder_parent_options = listOf(
                         folder_parent_option(token = "t1", label = "Test 1", depth = 0, path_label = "Test 1"),
-                        folder_parent_option(token = "boy", label = "Boy", depth = 1, path_label = "Test 1 · Boy"),
+                        folder_parent_option(token = "boy", label = "Boy", depth = 1, path_label = "Test 1 / Boy"),
                         folder_parent_option(token = "zoo", label = "Zoo", depth = 0, path_label = "Zoo"),
                     ),
                 )

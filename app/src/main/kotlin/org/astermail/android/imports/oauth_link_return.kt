@@ -45,6 +45,7 @@ data class pending_oauth_link(
     val provider: String,
     val account_token: String,
     val expires_at: Long,
+    val only_new: Boolean = false,
 ) {
     fun is_expired(now: Long = System.currentTimeMillis()): Boolean = expires_at <= now
 }
@@ -91,6 +92,7 @@ class PendingOAuthLinks @Inject constructor(@ApplicationContext context: Context
             .putString("provider", link.provider)
             .putString("account_token", link.account_token)
             .putLong("expires_at", link.expires_at)
+            .putBoolean("only_new", link.only_new)
             .commit()
     }
 
@@ -103,6 +105,7 @@ class PendingOAuthLinks @Inject constructor(@ApplicationContext context: Context
             provider = prefs.getString("provider", null).orEmpty(),
             account_token = prefs.getString("account_token", null).orEmpty(),
             expires_at = prefs.getLong("expires_at", 0L),
+            only_new = prefs.getBoolean("only_new", false),
         )
     }
 

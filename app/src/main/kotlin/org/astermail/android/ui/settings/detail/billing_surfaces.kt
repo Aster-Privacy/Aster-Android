@@ -337,6 +337,7 @@ internal fun billing_option_row(
     enabled: Boolean = true,
     title_note: String? = null,
     title_note_color: Color? = null,
+    title_badge: String? = null,
     overline: String? = null,
     tint_selected: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
@@ -394,6 +395,10 @@ internal fun billing_option_row(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
+                    }
+                    if (title_badge != null) {
+                        Spacer(Modifier.width(AsterSpacing.sm))
+                        galaxy_badge(text = title_badge)
                     }
                 }
                 if (subtitle != null) {

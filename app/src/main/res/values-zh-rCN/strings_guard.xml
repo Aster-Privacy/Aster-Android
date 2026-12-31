@@ -300,7 +300,7 @@
     <string name="guard_status_on_body">新登录需要你的一台设备批准。</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">开启</string>
-    <string name="guard_status_off_summary">已关闭 · 在您的手机上批准新的登录</string>
+    <string name="guard_status_off_summary">已关闭。在您的手机上批准新的登录</string>
     <string name="guard_setup_intro_title">设置 Guard</string>
     <string name="guard_setup_failed_title">Aster Guard 尚未开启</string>
     <string name="guard_join_denied_title">未添加此手机</string>

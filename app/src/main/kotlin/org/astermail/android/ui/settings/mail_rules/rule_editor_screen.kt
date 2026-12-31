@@ -280,7 +280,7 @@ fun RuleEditorScreen(
                     depth = node.depth,
                     path_label = folder_path(settings_state.labels, node.label.label_token)
                         .filter { it.isNotBlank() }
-                        .joinToString(" · "),
+                        .joinToString(", "),
                 )
             }
     }

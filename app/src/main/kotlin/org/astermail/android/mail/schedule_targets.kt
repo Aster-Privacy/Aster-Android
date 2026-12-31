@@ -56,6 +56,8 @@ fun schedule_next_monday_morning(now: ZonedDateTime): ZonedDateTime {
     return at_hour(now.plusDays(days_ahead.toLong()), SCHEDULE_MORNING_HOUR)
 }
 
+private fun offers_monday_morning(now: ZonedDateTime): Boolean = now.dayOfWeek != DayOfWeek.SUNDAY
+
 fun schedule_targets(now: ZonedDateTime): List<ZonedDateTime> {
     val tonight = schedule_tonight(now)
 
@@ -64,7 +66,7 @@ fun schedule_targets(now: ZonedDateTime): List<ZonedDateTime> {
         tonight.takeIf { it.isAfter(now) },
         schedule_tomorrow_morning(now),
         schedule_tomorrow_afternoon(now),
-        schedule_next_monday_morning(now),
+        schedule_next_monday_morning(now).takeIf { offers_monday_morning(now) },
     )
 }
 
@@ -76,7 +78,7 @@ fun schedule_target_labels(now: ZonedDateTime): List<String> {
         SCHEDULE_LABEL_TONIGHT.takeIf { tonight.isAfter(now) },
         SCHEDULE_LABEL_TOMORROW_MORNING,
         SCHEDULE_LABEL_TOMORROW_AFTERNOON,
-        SCHEDULE_LABEL_MONDAY_MORNING,
+        SCHEDULE_LABEL_MONDAY_MORNING.takeIf { offers_monday_morning(now) },
     )
 }
 

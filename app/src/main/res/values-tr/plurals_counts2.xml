@@ -28,6 +28,14 @@
         <item quantity="one">%1$d görsel</item>
         <item quantity="other">%1$d görsel</item>
     </plurals>
+    <plurals name="n_images_blocked">
+        <item quantity="one">%1$d görsel engellendi</item>
+        <item quantity="other">%1$d görsel engellendi</item>
+    </plurals>
+    <plurals name="account_limit_for_plan">
+        <item quantity="one">Planınız en fazla %1$d oturum açık hesaba izin verir. Daha fazlasını eklemek için yükseltin.</item>
+        <item quantity="other">Planınız en fazla %1$d oturum açık hesaba izin verir. Daha fazlasını eklemek için yükseltin.</item>
+    </plurals>
     <plurals name="n_tracking_pixels">
         <item quantity="one">%1$d izleme pikseli</item>
         <item quantity="other">%1$d izleme pikseli</item>

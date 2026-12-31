@@ -82,7 +82,11 @@ internal fun build_quoted_preview_body(
 }
 
 @Composable
-internal fun quoted_html_preview(html: String, modifier: Modifier = Modifier) {
+internal fun quoted_html_preview(
+    html: String,
+    modifier: Modifier = Modifier,
+    full_height_limit_dp: Int? = null,
+) {
     if (!org.astermail.android.ui.common.remember_webview_usable()) {
         org.astermail.android.ui.common.webview_unavailable_notice(modifier)
         return
@@ -107,7 +111,7 @@ internal fun quoted_html_preview(html: String, modifier: Modifier = Modifier) {
         theme_dark = theme_dark,
     )
     val is_dark = theme_dark
-    val fg_hex = String.format(java.util.Locale.US, "#%06X", colors.text_secondary.toArgb() and 0xFFFFFF)
+    val fg_hex = String.format(java.util.Locale.US, "#%06X", (if (full_height_limit_dp != null) colors.text_primary else colors.text_secondary).toArgb() and 0xFFFFFF)
     val link_hex = String.format(java.util.Locale.US, "#%06X", colors.accent_blue.toArgb() and 0xFFFFFF)
     val forwarded_label = stringResource(R.string.forwarded_message_label)
     val blocked_image_labels = BlockedImageLabels(
@@ -122,7 +126,7 @@ internal fun quoted_html_preview(html: String, modifier: Modifier = Modifier) {
         preferences?.font_choice,
     )
     val screen_height_dp = LocalConfiguration.current.screenHeightDp
-    val max_height_dp = minOf(quoted_preview_max_height_dp, (screen_height_dp * 0.45f).toInt())
+    val max_height_dp = (full_height_limit_dp ?: minOf(quoted_preview_max_height_dp, (screen_height_dp * 0.45f).toInt()))
         .coerceAtLeast(quoted_preview_min_height_dp)
 
     val document by produceState<String?>(

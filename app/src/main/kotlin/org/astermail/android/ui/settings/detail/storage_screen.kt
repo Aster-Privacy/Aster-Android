@@ -82,6 +82,21 @@ internal fun format_bytes(bytes: Long): String {
     return "%.1f TB".format(tb)
 }
 
+internal fun open_storage_upgrade(over_limit: Boolean, almost_full_message: String) {
+    if (over_limit) UpgradeStore.show_storage_full(null) else UpgradeStore.show_feature(null, almost_full_message)
+}
+
+@Composable
+internal fun storage_browser_note(play_install: Boolean) {
+    if (play_install) return
+    Text(
+        text = stringResource(R.string.buy_more_storage_note),
+        color = AsterMaterial.colors.text_tertiary,
+        fontSize = 13.sp,
+    )
+    v_gap(AsterSpacing.sm)
+}
+
 @Composable
 private fun storage_skeleton() {
     skeleton_hero_card(lines = 1, bar = true)
@@ -294,9 +309,10 @@ fun StorageScreen(
                                 bottom = AsterSpacing.md,
                             ),
                     ) {
+                        val almost_full = stringResource(R.string.storage_almost_full_body)
                         AsterButton(
                             label = stringResource(R.string.upgrade),
-                            onClick = { UpgradeStore.show_storage_full(null) },
+                            onClick = { open_storage_upgrade(over_limit, almost_full) },
                         )
                     }
                 }
@@ -355,12 +371,7 @@ fun StorageScreen(
             }
             v_gap(AsterSpacing.lg)
             storage_mailbox_section(stats, used_bytes)
-            Text(
-                text = stringResource(R.string.buy_more_storage_note),
-                color = colors.text_tertiary,
-                fontSize = 13.sp,
-            )
-            v_gap(AsterSpacing.sm)
+            storage_browser_note(play_install = org.astermail.android.billing.remember_play_install())
             AsterButton(
                 label = stringResource(R.string.buy_more_storage),
                 onClick = { on_open("billing_addons") },

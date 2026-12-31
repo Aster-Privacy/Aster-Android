@@ -322,7 +322,26 @@ class FolderUnlockPinTest {
     private fun remove(salt: ByteArray, response: VerifyFolderPasswordResponse): Boolean? {
         coEvery { labels_api.get_label(folder_id) } returns protected_label(salt)
         coEvery { labels_api.verify_folder_password(folder_id, any()) } returns response
-        return await_result { done -> vm.remove_folder_lock(folder_id, "folder password", done) }
+        return await_result { done ->
+            vm.remove_folder_lock(folder_id, "folder password") { ok, wrong_password ->
+                removal_wrong_password = wrong_password
+                done(ok)
+            }
+        }
+    }
+
+    private var removal_wrong_password: Boolean? = null
+
+    @Test
+    fun a_wrong_password_when_removing_a_lock_is_told_apart_from_a_failure() {
+        read_vault_with_pin(1)
+
+        val removed = remove(random_bytes(32), VerifyFolderPasswordResponse(verified = false))
+
+        assertEquals(false, removed)
+        assertEquals(true, removal_wrong_password)
+        assertNull(vm.state.value.action_result)
+        coVerify(exactly = 0) { labels_api.remove_folder_password(folder_id, any()) }
     }
 
     @Test

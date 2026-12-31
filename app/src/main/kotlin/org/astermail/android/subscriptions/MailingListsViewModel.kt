@@ -680,7 +680,16 @@ class MailingListsViewModel @Inject constructor(
 
     fun confirm_manual_unsubscribe(prompt: ManualUnsubscribePrompt) {
         _state.update { current -> current.copy(manual_prompt = current.manual_prompt?.takeIf { it != prompt }) }
-        val item = _state.value.items.firstOrNull { it.id == prompt.subscription_id } ?: return
+        val item = _state.value.items.firstOrNull { it.id == prompt.subscription_id }
+        if (item == null) {
+            record_unsubscribed(
+                prompt.sender_email,
+                prompt.sender_name.ifBlank { null },
+                prompt.url,
+                prompt.list_unsubscribe_header,
+            )
+            return
+        }
         if (item.status != "active" || is_busy(item.id)) return
         record_success(item, list_unsubscribe_header = prompt.list_unsubscribe_header)
         viewModelScope.launch { settle_success(setOf(item.id)) }

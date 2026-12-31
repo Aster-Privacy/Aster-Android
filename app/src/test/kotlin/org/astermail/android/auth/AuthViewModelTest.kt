@@ -115,6 +115,8 @@ class AuthViewModelTest {
             "that email is already in use"
         io.mockk.every { app.getString(org.astermail.android.R.string.recovery_email_resend_cooldown) } returns
             "wait before requesting another email"
+        io.mockk.every { app.getString(org.astermail.android.R.string.recovery_email_outside_aster) } returns
+            "use an email outside Aster"
     }
 
     private fun fake_totp_challenge(): org.astermail.android.auth.TotpChallenge =
@@ -132,6 +134,22 @@ class AuthViewModelTest {
     fun `initial state is idle`() {
         assertEquals(AuthUiState.Idle, vm.ui_state.value)
         assertNull(vm.recovery_codes.value)
+    }
+
+    @Test
+    fun `sign-up shows aster me first before the server has answered`() {
+        assertEquals(listOf("aster.me", "astermail.org"), vm.signup_domains.value)
+    }
+
+    @Test
+    fun `sign-up falls back when the first answer refuses aster me`() = runTest {
+        coEvery { repository.check_username_availability(any(), "aster.me") } returns
+            Result.failure(ApiError.ValidationError(listOf("Invalid domain")))
+
+        vm.load_signup_domains()
+        advanceUntilIdle()
+
+        assertEquals(listOf("astermail.org"), vm.signup_domains.value)
     }
 
     @Test
@@ -157,7 +175,7 @@ class AuthViewModelTest {
         vm.load_signup_domains()
         advanceUntilIdle()
 
-        assertEquals(listOf("astermail.org", "aster.cx"), vm.signup_domains.value)
+        assertEquals(listOf("astermail.org"), vm.signup_domains.value)
     }
 
     @Test
@@ -630,6 +648,49 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun `missing recovery codes are reported instead of skipped`() = runTest {
+        coEvery { repository.sync_recovery_codes() } returns null
+
+        assertEquals(false, vm.restore_recovery_codes())
+        assertEquals(true, vm.recovery_codes_load_failed.value)
+        assertNull(vm.recovery_codes.value)
+    }
+
+    @Test
+    fun `an empty recovery code list is reported as a failed load`() = runTest {
+        coEvery { repository.sync_recovery_codes() } returns emptyList()
+
+        assertEquals(false, vm.restore_recovery_codes())
+        assertEquals(true, vm.recovery_codes_load_failed.value)
+        assertNull(vm.recovery_codes.value)
+    }
+
+    @Test
+    fun `a recovery code load that throws or times out is reported`() = runTest {
+        coEvery { repository.sync_recovery_codes() } throws java.io.IOException("offline")
+        assertEquals(false, vm.restore_recovery_codes())
+        assertEquals(true, vm.recovery_codes_load_failed.value)
+
+        coEvery { repository.sync_recovery_codes() } coAnswers {
+            kotlinx.coroutines.withTimeout(1_000L) { kotlinx.coroutines.awaitCancellation() }
+        }
+        assertEquals(false, vm.restore_recovery_codes())
+        assertEquals(true, vm.recovery_codes_load_failed.value)
+    }
+
+    @Test
+    fun `a later recovery code load clears the failure and shows the codes`() = runTest {
+        val codes = listOf("AAAA-BBBB", "CCCC-DDDD")
+        coEvery { repository.sync_recovery_codes() } returns null
+        vm.restore_recovery_codes()
+        coEvery { repository.sync_recovery_codes() } returns codes
+
+        assertEquals(true, vm.restore_recovery_codes())
+        assertEquals(false, vm.recovery_codes_load_failed.value)
+        assertEquals(codes, vm.recovery_codes.value)
+    }
+
+    @Test
     fun `reset_state returns to idle`() = runTest {
         coEvery { repository.login(any(), any(), any(), any()) } returns Result.success(LoginOutcome.Success)
 
@@ -768,6 +829,24 @@ class AuthViewModelTest {
         advanceUntilIdle()
 
         assertEquals("enter your authentication code", vm.recovery_email_error.value)
+    }
+
+    @Test
+    fun `save_recovery_email asks for an outside address when an aster one is refused`() = runTest {
+        coEvery { repository.save_recovery_email(any()) } returns Result.failure(
+            org.astermail.android.api.recovery_email.RecoveryEmailError(
+                code = org.astermail.android.api.recovery_email.RecoveryEmailApiImpl.INVALID_INPUT,
+                user_message = "Invalid request",
+            ),
+        )
+
+        vm.save_recovery_email("Jane@Aster.me ") {}
+        advanceUntilIdle()
+        assertEquals("use an email outside Aster", vm.recovery_email_error.value)
+
+        vm.save_recovery_email("jane@example.com") {}
+        advanceUntilIdle()
+        assertEquals("enter a valid email", vm.recovery_email_error.value)
     }
 
     @Test

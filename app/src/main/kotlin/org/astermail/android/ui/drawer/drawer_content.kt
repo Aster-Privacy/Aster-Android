@@ -172,7 +172,11 @@ data class folder_menu_actions(
     val on_move_order: (drawer_folder_item, Int) -> Unit = { _, _ -> },
     val on_toggle_mute: (drawer_folder_item) -> Unit = {},
     val on_set_lock: (drawer_folder_item, String) -> Unit = { _, _ -> },
-    val on_remove_lock: (drawer_folder_item, String) -> Unit = { _, _ -> },
+    val on_remove_lock: (
+        drawer_folder_item,
+        String,
+        (ok: Boolean, wrong_password: Boolean) -> Unit,
+    ) -> Unit = { _, _, _ -> },
     val on_lock_now: (drawer_folder_item) -> Unit = {},
     val on_lock_all: () -> Unit = {},
     val on_delete: (
@@ -206,7 +210,7 @@ fun tag_parent_options(
             depth = node.depth,
             path_label = index.path(node.tag.tag_token)
                 .filter { org.astermail.android.labels.tag_name_readable(it) }
-                .joinToString(" \u00b7 ") { it.encrypted_name },
+                .joinToString(" / ") { it.encrypted_name },
             color = node.tag.encrypted_color?.takeIf { it.startsWith("#") },
         )
     }
@@ -1101,8 +1105,10 @@ fun DrawerContent(
     pending_set_lock?.let { target ->
         folder_password_dialog(
             title = stringResource(R.string.lock_folder),
-            message = stringResource(R.string.lock_folder_message, target.label),
+            message = stringResource(R.string.lock_folder_message, target.label) +
+                " " + stringResource(R.string.lock_folder_no_recovery),
             confirm_label = stringResource(R.string.save),
+            needs_confirm = true,
             on_dismiss = { pending_set_lock = null },
             on_confirm = { password ->
                 folder_actions.on_set_lock(target, password)
@@ -1112,14 +1118,11 @@ fun DrawerContent(
     }
 
     pending_remove_lock?.let { target ->
-        folder_password_dialog(
-            title = stringResource(R.string.remove_folder_lock),
-            message = stringResource(R.string.remove_folder_lock_message, target.label),
-            confirm_label = stringResource(R.string.remove_folder_lock),
+        remove_folder_lock_dialog(
+            folder_name = target.label,
             on_dismiss = { pending_remove_lock = null },
-            on_confirm = { password ->
-                folder_actions.on_remove_lock(target, password)
-                pending_remove_lock = null
+            on_remove = { password, on_result ->
+                folder_actions.on_remove_lock(target, password, on_result)
             },
         )
     }
@@ -1127,7 +1130,7 @@ fun DrawerContent(
     pending_delete?.let { target ->
         if (target.password_set) {
             protected_folder_delete_dialog(
-                target = target,
+                folder_name = target.label,
                 totp_enabled = totp_enabled,
                 purge_default = purge_locked_folder_default,
                 on_dismiss = { pending_delete = null },
@@ -1752,38 +1755,95 @@ private fun label_move_dialog(
 }
 
 @Composable
-private fun folder_password_dialog(
+internal fun remove_folder_lock_dialog(
+    folder_name: String,
+    on_dismiss: () -> Unit,
+    on_remove: (String, (ok: Boolean, wrong_password: Boolean) -> Unit) -> Unit,
+) {
+    var busy by remember { mutableStateOf(false) }
+    var is_wrong by remember { mutableStateOf(false) }
+    folder_password_dialog(
+        title = stringResource(R.string.remove_folder_lock),
+        message = stringResource(R.string.remove_folder_lock_message, folder_name),
+        confirm_label = stringResource(R.string.remove_folder_lock),
+        on_dismiss = on_dismiss,
+        on_confirm = { password ->
+            busy = true
+            is_wrong = false
+            on_remove(password) { _, wrong_password ->
+                busy = false
+                if (wrong_password) is_wrong = true else on_dismiss()
+            }
+        },
+        busy = busy,
+        error_text = if (is_wrong) stringResource(R.string.folder_unlock_failed) else null,
+        on_edit = { is_wrong = false },
+        dismiss_on_confirm = false,
+    )
+}
+
+@Composable
+internal fun folder_password_dialog(
     title: String,
     message: String,
     confirm_label: String,
     on_dismiss: () -> Unit,
     on_confirm: (String) -> Unit,
+    needs_confirm: Boolean = false,
+    busy: Boolean = false,
+    error_text: String? = null,
+    on_edit: () -> Unit = {},
+    dismiss_on_confirm: Boolean = true,
 ) {
     var password_value by remember { mutableStateOf("") }
+    var repeated_value by remember { mutableStateOf("") }
+    val can_confirm = password_value.isNotBlank() && (!needs_confirm || repeated_value == password_value)
+    val password_keyboard = androidx.compose.foundation.text.KeyboardOptions(
+        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+    )
     org.astermail.android.design.components.AsterAlertDialog(
         on_dismiss = on_dismiss,
         title = title,
         message = message,
         confirm_label = confirm_label,
         cancel_label = stringResource(R.string.cancel),
-        confirm_enabled = password_value.isNotBlank(),
-        on_confirm = { if (password_value.isNotBlank()) on_confirm(password_value) },
+        confirm_enabled = can_confirm,
+        is_busy = busy,
+        dismiss_on_confirm = dismiss_on_confirm,
+        on_confirm = { if (can_confirm && !busy) on_confirm(password_value) },
         extra_content = {
             org.astermail.android.design.components.AsterTextField(
                 value = password_value,
-                onValueChange = { password_value = it },
+                onValueChange = {
+                    password_value = it
+                    on_edit()
+                },
                 placeholder = stringResource(R.string.password),
+                error_text = error_text,
                 singleLine = true,
+                keyboard_options = password_keyboard,
                 visual_transformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().testTag("folder_password_input"),
             )
+            if (needs_confirm) {
+                Spacer(Modifier.height(12.dp))
+                org.astermail.android.design.components.AsterTextField(
+                    value = repeated_value,
+                    onValueChange = { repeated_value = it },
+                    placeholder = stringResource(R.string.confirm_password_label),
+                    singleLine = true,
+                    keyboard_options = password_keyboard,
+                    visual_transformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().testTag("folder_password_confirm_input"),
+                )
+            }
         },
     )
 }
 
 @Composable
-private fun protected_folder_delete_dialog(
-    target: drawer_folder_item,
+internal fun protected_folder_delete_dialog(
+    folder_name: String,
     totp_enabled: Boolean,
     purge_default: Boolean,
     on_dismiss: () -> Unit,
@@ -1810,7 +1870,7 @@ private fun protected_folder_delete_dialog(
     org.astermail.android.design.components.AsterAlertDialog(
         on_dismiss = on_dismiss,
         title = stringResource(R.string.delete_protected_folder_title),
-        message = stringResource(R.string.delete_protected_folder_message, target.label),
+        message = stringResource(R.string.delete_protected_folder_message, folder_name),
         confirm_label = stringResource(R.string.delete),
         cancel_label = stringResource(R.string.cancel),
         confirm_enabled = can_confirm,
@@ -2419,6 +2479,21 @@ internal fun workspace_switcher_sheet(
         )
     }
 
+    var confirm_sign_out_all by remember { mutableStateOf(false) }
+    if (confirm_sign_out_all) {
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = { confirm_sign_out_all = false },
+            title = stringResource(R.string.profile_menu_sign_out_all),
+            confirm_label = stringResource(R.string.sign_out),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = {
+                confirm_sign_out_all = false
+                on_logout_all()
+            },
+        )
+    }
+
     val accounts = all_accounts.filter { it.id !in removed_account_ids }
     val other_accounts = accounts.filter { it.id != current_account_id }
     val personal_count = accounts.size.coerceAtLeast(1)
@@ -2752,7 +2827,7 @@ internal fun workspace_switcher_sheet(
                         label_color = colors.danger,
                         background = card,
                         modifier = Modifier.width(54.dp).testTag("profile_menu_sign_out_all"),
-                        on_click = on_logout_all,
+                        on_click = { confirm_sign_out_all = true },
                     )
                 }
             }
@@ -2864,11 +2939,10 @@ private fun collapsible_section_header(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = text.uppercase(),
+            text = text,
             color = colors.text_muted.copy(alpha = 0.75f),
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
             modifier = Modifier.weight(1f),
         )
         Icon(

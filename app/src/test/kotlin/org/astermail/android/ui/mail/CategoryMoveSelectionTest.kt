@@ -61,6 +61,16 @@ class CategoryMoveSelectionTest {
     )
 
     @Test
+    fun `alias views offer the move only while categories are on`() {
+        assertTrue(offers_category_move("inbox", true))
+        assertTrue(offers_category_move("routing:alias-token", true))
+        assertEquals(false, offers_category_move("routing:alias-token", false))
+        assertEquals(false, offers_category_move("inbox", false))
+        assertEquals(false, offers_category_move("sent", true))
+        assertEquals(false, offers_category_move("trash", true))
+    }
+
+    @Test
     fun `only received inbox mail is eligible`() {
         val selection = category_move_selection(
             listOf(

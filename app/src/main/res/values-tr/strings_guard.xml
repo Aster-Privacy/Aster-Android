@@ -308,7 +308,7 @@
     <string name="guard_status_on_body">Yeni oturum açmalar cihazlarınızdan birinin onayını gerektirir.</string>
     <string name="guard_status_more_devices">+%1$d</string>
     <string name="guard_status_turn_on">Aç</string>
-    <string name="guard_status_off_summary">Kapalı · Yeni oturum açmaları telefonunuzdan onaylayın</string>
+    <string name="guard_status_off_summary">Kapalı. Yeni oturum açmaları telefonunuzdan onaylayın</string>
     <string name="guard_setup_intro_title">Guard\'ı kurun</string>
     <string name="guard_setup_failed_title">Aster Guard henüz açık değil</string>
     <string name="guard_join_denied_title">Bu telefon eklenmedi</string>

@@ -104,6 +104,8 @@ data class BillingUiState(
     val save_offer: org.astermail.android.api.billing.SaveOfferStatusResponse? = null,
     val credits: org.astermail.android.api.billing.CreditBalanceResponse? = null,
     val academic: org.astermail.android.api.billing.AcademicDiscountStatusResponse? = null,
+    val credits_load_failed: Boolean = false,
+    val academic_load_failed: Boolean = false,
     val credit_packages: List<org.astermail.android.api.billing.CreditPackageItem> = emptyList(),
     val credit_settings_saving: Boolean = false,
     val academic_submitting: Boolean = false,
@@ -1370,15 +1372,19 @@ class BillingViewModel @Inject constructor(
     fun load_credits_and_discounts() {
         viewModelScope.launch {
             try {
-                _state.update { it.copy(credits = billing_api.get_credit_balance()) }
+                val credits = billing_api.get_credit_balance()
+                _state.update { it.copy(credits = credits, credits_load_failed = false) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update { it.copy(credits_load_failed = true) }
                 if (BuildConfig.DEBUG) android.util.Log.w("BillingVM", "get_credit_balance failed", t)
             }
             try {
-                _state.update { it.copy(academic = billing_api.get_academic_discount_status()) }
+                val academic = billing_api.get_academic_discount_status()
+                _state.update { it.copy(academic = academic, academic_load_failed = false) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update { it.copy(academic_load_failed = true) }
                 if (BuildConfig.DEBUG) android.util.Log.w("BillingVM", "get_academic_discount_status failed", t)
             }
         }

@@ -23,4 +23,5 @@
     <string name="schedule_pick_date_time">Escolher data e hora</string>
     <string name="too_many_recipients_in_field">Cada um dos campos Para, Cc e Bcc comporta no máximo %1$d endereços. Para enviar esta mensagem, mova alguns endereços para uma segunda mensagem.</string>
     <string name="too_many_recipients_in_message">Uma mensagem pode ter no máximo %1$d endereços entre Para, Cc e Bcc. Para a enviar, divida a lista em mensagens mais pequenas.</string>
+    <string name="compose_forward_files_failed">Não foi possível carregar os ficheiros originais. Envie novamente para enviar sem eles.</string>
 </resources>

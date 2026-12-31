@@ -51,6 +51,9 @@ fun can_move_to_category(item: InboxItem?, categories_enabled: Boolean): Boolean
     return item.raw_item.item_type in category_move_item_types
 }
 
+fun offers_category_move(folder: String, categories_enabled: Boolean): Boolean =
+    categories_enabled && (folder == "inbox" || folder.startsWith("routing:"))
+
 fun category_move_tabs(
     enabled_categories: List<String>?,
     custom_categories: List<CustomCategoryRule>,

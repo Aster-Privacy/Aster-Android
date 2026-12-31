@@ -299,13 +299,13 @@ fun LinkDeviceScreen(
                     v_gap(AsterSpacing.lg)
                 }
                 AsterButton(
-                    label = stringResource(R.string.link_device_link_another),
-                    onClick = { vm.start_over() },
+                    label = stringResource(R.string.done),
+                    onClick = on_back,
                 )
                 v_gap(AsterSpacing.sm)
                 AsterGhostButton(
-                    label = stringResource(R.string.done),
-                    onClick = on_back,
+                    label = stringResource(R.string.link_device_link_another),
+                    onClick = { vm.start_over() },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

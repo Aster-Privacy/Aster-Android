@@ -530,11 +530,10 @@ private fun search_results_list(vm: DomainPurchaseViewModel, state: DomainPurcha
             v_gap(AsterSpacing.sm)
             if (state.suggestions.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.domain_purchase_try_instead).uppercase(),
+                    text = stringResource(R.string.domain_purchase_try_instead),
                     color = colors.text_muted,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.6.sp,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AsterSpacing.xs, bottom = 6.dp),
                 )
             }
@@ -928,11 +927,10 @@ private fun purchase_summary_card(
     ) {
         Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = AsterSpacing.lg)) {
             Text(
-                text = stringResource(R.string.domain_purchase_order_summary).uppercase(),
+                text = stringResource(R.string.domain_purchase_order_summary),
                 color = colors.text_muted,
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp,
             )
             v_gap(AsterSpacing.sm)
             Text(
