@@ -80,12 +80,12 @@ class VaultSaltLoginCheckTest {
     fun `a replaced login salt stays known`() {
         val old_salt = ByteArray(16) { 3 }
         val new_salt = ByteArray(32) { 4 }
-        val records = LoginSaltRule.put_records(emptyList(), listOf("h:account"), old_salt)
+        val records = LoginSaltRule.put_records(emptyList(), listOf("account_key"), old_salt)
         val seen = LoginSaltRule.remember_seen(
             emptyList(),
-            LoginSaltRule.replaced_salts(records, listOf("h:account")) + new_salt,
+            LoginSaltRule.replaced_salts(records, listOf("account_key")) + new_salt,
         )
-        val replaced = LoginSaltRule.put_records(records, listOf("h:account"), new_salt)
+        val replaced = LoginSaltRule.put_records(records, listOf("account_key"), new_salt)
 
         assertTrue(LoginSaltRule.contains_salt(replaced, seen, old_salt))
         assertFalse(LoginSaltRule.contains_salt(replaced, seen, ByteArray(16) { 5 }))
