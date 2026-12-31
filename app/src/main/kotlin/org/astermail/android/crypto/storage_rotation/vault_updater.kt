@@ -132,6 +132,20 @@ fun merge_set_aside_storage_keks(vault: JSONObject, sources: List<JSONObject>) {
     if (merged.length() > 0) vault.put(SET_ASIDE_STORAGE_KEKS_FIELD, merged)
 }
 
+const val UNSWEPT_SERVER_KNOWN_KEKS_FIELD = "unswept_server_known_keks"
+
+fun merge_unswept_server_known_keks(vault: JSONObject, sources: List<JSONObject>) {
+    val merged = LinkedHashSet<String>()
+    for (source in listOf(vault) + sources) {
+        val array = source.optJSONArray(UNSWEPT_SERVER_KNOWN_KEKS_FIELD) ?: continue
+        for (i in 0 until array.length()) {
+            val value = array.optString(i, "")
+            if (value.isNotBlank()) merged.add(value)
+        }
+    }
+    if (merged.isNotEmpty()) vault.put(UNSWEPT_SERVER_KNOWN_KEKS_FIELD, JSONArray(merged.toList()))
+}
+
 suspend fun VaultUpdater.set_aside_storage_keys(
     values: List<String>,
     retiring_hashes: Collection<String>,

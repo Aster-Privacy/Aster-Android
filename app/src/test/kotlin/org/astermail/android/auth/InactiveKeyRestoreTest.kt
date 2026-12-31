@@ -252,6 +252,7 @@ class InactiveKeyRestoreTest {
         return org.json.JSONObject()
             .put("previous_keys", texts("previous_keys"))
             .put("legacy_identity_keys", texts("legacy_identity_keys"))
+            .put("unswept_server_known_keks", texts("unswept_server_known_keks"))
             .put("ratchet_previous_keys", ratchet)
             .put("legacy_keks", keks("legacy_keks"))
             .put("set_aside_storage_keks", keks("set_aside_storage_keks"))
@@ -271,6 +272,7 @@ class InactiveKeyRestoreTest {
             "ratchet_previous_keys",
             "legacy_keks",
             "set_aside_storage_keks",
+            "unswept_server_known_keks",
         ).forEach { name ->
             org.junit.Assert.assertFalse(name, holds_recovered_keys(recovered_vault(name), recovered_vault()))
         }
