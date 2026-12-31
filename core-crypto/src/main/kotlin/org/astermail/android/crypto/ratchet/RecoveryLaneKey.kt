@@ -38,6 +38,7 @@ object RecoveryLaneKey {
 
     const val LABEL = "aster.ratchet.lane-key.v2"
     const val STORAGE_LABEL = "aster.ratchet.lane-key.storage.v2"
+    const val SEALED_STORAGE_LABEL = "aster.ratchet.lane-key.storage.v3"
     const val ROTATE_AFTER_SECONDS = 7L * 24 * 60 * 60
     const val LIFETIME_SECONDS = 14L * 24 * 60 * 60
     const val MAX_AHEAD_SECONDS = 30L * 24 * 60 * 60
@@ -49,6 +50,10 @@ object RecoveryLaneKey {
     private const val PQ_DK_PKE_LEN = 1152
     private const val SIGNATURE_LEN = 64
     private const val NONCE_LEN = 12
+    private const val GCM_TAG_LEN = 16
+    private const val SEAL_KEY_LEN = 32
+    private const val SEALED_V3_VERSION: Byte = 3
+    private const val SEALED_V3_LEN = 1 + NONCE_LEN + SCALAR_LEN + PQ_SECRET_LEN + GCM_TAG_LEN
     private const val MAX_U32 = 0xffffffffL
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
 
@@ -188,19 +193,32 @@ object RecoveryLaneKey {
         return scalar
     }
 
-    private fun storage_key(identity_jwk: String, message: ByteArray): ByteArray {
+    private fun storage_key(
+        identity_jwk: String,
+        message: ByteArray,
+        seal_key: ByteArray? = null,
+    ): ByteArray {
         val scalar = identity_scalar(identity_jwk)
+        val material = if (seal_key == null) scalar else scalar + seal_key
+        val label = if (seal_key == null) STORAGE_LABEL else SEALED_STORAGE_LABEL
         return try {
             RatchetCrypto.hkdf_sha256(
-                scalar,
-                RatchetCrypto.sha256(STORAGE_LABEL.toByteArray(Charsets.UTF_8)),
+                material,
+                RatchetCrypto.sha256(label.toByteArray(Charsets.UTF_8)),
                 RatchetCrypto.sha256(message),
                 32,
             )
         } finally {
+            material.fill(0)
             scalar.fill(0)
         }
     }
+
+    private fun is_seal_key_sealed(sealed: ByteArray): Boolean =
+        sealed.size == SEALED_V3_LEN && sealed[0] == SEALED_V3_VERSION
+
+    fun is_seal_key_sealed_private(sealed_private: String): Boolean =
+        runCatching { is_seal_key_sealed(RatchetCrypto.b64_decode(sealed_private)) }.getOrDefault(false)
 
     fun seal_private(
         identity_jwk: String,
@@ -221,19 +239,28 @@ object RecoveryLaneKey {
         }
     }
 
-    fun open_private(identity_jwk: String, record: String, sealed_private: String): Secret? {
+    fun open_private(
+        identity_jwk: String,
+        record: String,
+        sealed_private: String,
+        seal_key: ByteArray? = null,
+    ): Secret? {
         val parsed = parse_record(record) ?: return null
         var key: ByteArray? = null
         var opened: ByteArray? = null
         return try {
             val sealed = RatchetCrypto.b64_decode(sealed_private)
-            if (sealed.size <= NONCE_LEN) return null
-            key = storage_key(identity_jwk, parsed.message)
+            val keyed = is_seal_key_sealed(sealed)
+            if (keyed && seal_key?.size != SEAL_KEY_LEN) return null
+            val body = if (keyed) sealed.copyOfRange(1, sealed.size) else sealed
+            if (body.size <= NONCE_LEN) return null
+            val digest = RatchetCrypto.sha256(parsed.message)
+            key = storage_key(identity_jwk, parsed.message, seal_key.takeIf { keyed })
             opened = RatchetCrypto.aes_gcm_decrypt(
-                sealed.copyOfRange(NONCE_LEN, sealed.size),
+                body.copyOfRange(NONCE_LEN, body.size),
                 key,
-                sealed.copyOfRange(0, NONCE_LEN),
-                RatchetCrypto.sha256(parsed.message),
+                body.copyOfRange(0, NONCE_LEN),
+                if (keyed) byteArrayOf(SEALED_V3_VERSION) + digest else digest,
             )
             if (opened.size != SCALAR_LEN + PQ_SECRET_LEN) return null
             val ec_private = opened.copyOfRange(0, SCALAR_LEN)
