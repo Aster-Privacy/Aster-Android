@@ -3278,6 +3278,8 @@
     <string name="revoke_session_confirm">This device is signed out right away and has to sign in again.</string>
     <string name="scheduled_action_failed">Couldn\'t update the scheduled message</string>
     <string name="scheduled_cancelled">Scheduled message canceled</string>
+    <string name="scheduled_draft_copy_failed">Couldn\'t save a draft, so this email is still scheduled. Try again.</string>
+    <string name="scheduled_saved_to_drafts">Scheduled send canceled and saved to Drafts</string>
     <string name="scheduled_delete">Delete</string>
     <string name="scheduled_deleted">Scheduled message deleted</string>
     <string name="scheduled_no_subject">(No subject)</string>

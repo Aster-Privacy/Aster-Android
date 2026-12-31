@@ -3007,6 +3007,8 @@
     <string name="revoke_session_confirm">Dit apparaat wordt meteen uitgelogd en moet opnieuw inloggen.</string>
     <string name="scheduled_action_failed">Het geplande bericht kon niet worden bijgewerkt</string>
     <string name="scheduled_cancelled">Gepland bericht geannuleerd</string>
+    <string name="scheduled_draft_copy_failed">Er kan geen concept worden opgeslagen, dus deze e-mail blijft ingepland. Probeer het opnieuw.</string>
+    <string name="scheduled_saved_to_drafts">Geplande verzending geannuleerd en opgeslagen in Concepten</string>
     <string name="scheduled_delete">Verwijderen</string>
     <string name="scheduled_deleted">Gepland bericht verwijderd</string>
     <string name="scheduled_no_subject">(Geen onderwerp)</string>

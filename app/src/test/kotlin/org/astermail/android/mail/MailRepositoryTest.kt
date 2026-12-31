@@ -21,9 +21,11 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.api.ApiError
 import android.util.Base64
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -6630,6 +6632,67 @@ class MailRepositoryTest {
         repo.cancel_scheduled("s1").getOrThrow()
 
         assertFalse(vouchers.scheduled_write_vouched("s1", digest))
+    }
+
+    @Test
+    fun `canceling a scheduled item saves its text as a draft first`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        every { session_key_store.get_passphrase() } answers { "pass".toByteArray() }
+        val sent = schedule_under_placeholder("s1")
+        serve_scheduled_detail("s1", sent.encrypted_envelope, sent.envelope_nonce)
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "d1", version = 1, success = true)
+
+        assertTrue(repo.cancel_scheduled("s1").getOrThrow())
+
+        coVerifyOrder {
+            mail_api.create_draft(any())
+            scheduled_api.cancel_scheduled("s1")
+        }
+    }
+
+    @Test
+    fun `a scheduled item stays scheduled when the draft cannot be saved`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        every { session_key_store.get_passphrase() } answers { "pass".toByteArray() }
+        val sent = schedule_under_placeholder("s1")
+        serve_scheduled_detail("s1", sent.encrypted_envelope, sent.envelope_nonce)
+        coEvery { mail_api.create_draft(any()) } throws ApiError.ServerError(500)
+
+        val result = repo.cancel_scheduled("s1")
+
+        assertTrue(result.exceptionOrNull() is ScheduledDraftCopyException)
+        coVerify(exactly = 0) { scheduled_api.cancel_scheduled(any()) }
+    }
+
+    @Test
+    fun `a refused cancel removes the draft copy`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        every { session_key_store.get_passphrase() } answers { "pass".toByteArray() }
+        val sent = schedule_under_placeholder("s1")
+        serve_scheduled_detail("s1", sent.encrypted_envelope, sent.envelope_nonce)
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "d1", version = 1, success = true)
+        coEvery { scheduled_api.cancel_scheduled("s1") } throws ApiError.Conflict("sending")
+
+        assertTrue(repo.cancel_scheduled("s1").isFailure)
+
+        coVerify(exactly = 1) { mail_api.delete_draft("d1") }
+    }
+
+    @Test
+    fun `an unanswered cancel keeps the draft copy`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        every { session_key_store.get_passphrase() } answers { "pass".toByteArray() }
+        val sent = schedule_under_placeholder("s1")
+        serve_scheduled_detail("s1", sent.encrypted_envelope, sent.envelope_nonce)
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "d1", version = 1, success = true)
+        coEvery { scheduled_api.cancel_scheduled("s1") } throws ApiError.NetworkError
+
+        assertTrue(repo.cancel_scheduled("s1").isFailure)
+
+        coVerify(exactly = 0) { mail_api.delete_draft(any()) }
     }
 
     private fun digest_of_sent(sent: org.astermail.android.api.scheduled.CreateScheduledRequest): ByteArray =

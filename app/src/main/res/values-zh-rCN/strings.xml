@@ -2987,6 +2987,8 @@
     <string name="revoke_session_confirm">此设备会立即退出登录，并需要重新登录。</string>
     <string name="scheduled_action_failed">无法更新定时邮件</string>
     <string name="scheduled_cancelled">已取消定时发送</string>
+    <string name="scheduled_draft_copy_failed">无法保存草稿，因此此邮件仍处于定时发送状态。请重试。</string>
+    <string name="scheduled_saved_to_drafts">已取消定时发送并保存到草稿箱</string>
     <string name="scheduled_delete">删除</string>
     <string name="scheduled_deleted">已删除定时邮件</string>
     <string name="scheduled_no_subject">（无主题）</string>

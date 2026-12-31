@@ -3028,6 +3028,8 @@
     <string name="revoke_session_confirm">La sesión de este dispositivo se cierra de inmediato y tendrá que iniciarla de nuevo.</string>
     <string name="scheduled_action_failed">No se pudo actualizar el mensaje programado</string>
     <string name="scheduled_cancelled">Mensaje programado cancelado</string>
+    <string name="scheduled_draft_copy_failed">No se pudo guardar un borrador, así que este correo sigue programado. Inténtalo de nuevo.</string>
+    <string name="scheduled_saved_to_drafts">Envío programado cancelado y guardado en Borradores</string>
     <string name="scheduled_delete">Eliminar</string>
     <string name="scheduled_deleted">Mensaje programado eliminado</string>
     <string name="scheduled_no_subject">(Sin asunto)</string>

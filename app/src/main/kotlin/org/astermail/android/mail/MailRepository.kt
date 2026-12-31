@@ -635,6 +635,8 @@ data class ThreadMessageDecrypted(
     val send_options: DraftSendOptions = DraftSendOptions(),
 )
 
+class ScheduledDraftCopyException(cause: Throwable) : Exception(cause)
+
 @Singleton
 class MailRepository @Inject constructor(
     private val mail_api: MailApi,
@@ -4076,16 +4078,63 @@ class MailRepository @Inject constructor(
         plaintext.fill(0)
     }
 
-    suspend fun cancel_scheduled(id: String): Result<Unit> = runCatching {
-        scheduled_api.cancel_scheduled(id)
+    suspend fun cancel_scheduled(id: String): Result<Boolean> = runCatching {
+        val detail = scheduled_api.get_scheduled(id)
+        val draft_id = try {
+            save_scheduled_copy(detail)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            throw ScheduledDraftCopyException(error)
+        }
+        try {
+            scheduled_api.cancel_scheduled(id)
+        } catch (error: Throwable) {
+            if (draft_id != null && is_definite_refusal(error)) delete_draft(draft_id)
+            throw error
+        }
         session_key_store.drop_scheduled_voucher(id)
-        Unit
+        draft_id != null
     }
 
-    suspend fun delete_scheduled(id: String): Result<Unit> = runCatching {
-        scheduled_api.delete_scheduled(id)
-        session_key_store.drop_scheduled_voucher(id)
+    private suspend fun save_scheduled_copy(
+        detail: org.astermail.android.api.scheduled.ScheduledDetailResponse,
+    ): String? {
+        val untagged_snapshot = session_key_store.scheduled_untagged_snapshot()
+            ?: org.astermail.android.storage.ScheduledUntaggedSnapshot.EMPTY
+        val envelope = decrypt_scheduled_envelope(detail, untagged_snapshot) ?: return null
+        fun addresses(field: String): List<String> = envelope.optJSONArray(field)?.let { array ->
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
+        } ?: emptyList()
+        fun text(field: String): String = if (envelope.isNull(field)) "" else envelope.optString(field)
+        val body = text("body")
+        val reply_to = text("reply_to_id").ifBlank { text("in_reply_to") }
+        val thread = detail.thread_token?.takeIf { it.isNotBlank() } ?: text("thread_id").ifBlank { null }
+        return save_draft(
+            subject = text("subject"),
+            body_html = if (looks_like_html_body(body)) body else plain_body_as_html(body),
+            sender_email = envelope.optJSONObject("from")?.optString("email")?.ifBlank { null } ?: get_user_email(),
+            to = addresses("to_recipients"),
+            cc = addresses("cc_recipients"),
+            bcc = addresses("bcc_recipients"),
+            draft_type = if (reply_to.isNotBlank() || thread != null) "reply" else "new",
+            reply_to_id = reply_to.takeIf { is_uuid(it) },
+            thread_token = thread,
+        ).getOrThrow()
     }
+
+    private fun plain_body_as_html(body: String): String = body
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\r\n", "\n")
+        .replace("\n", "<br>")
+
+    private fun is_definite_refusal(error: Throwable): Boolean = error is ApiError &&
+        error !is ApiError.NetworkError &&
+        error !is ApiError.NotFoundError &&
+        error !is ApiError.ServerError &&
+        error !is ApiError.UnknownError
 
     suspend fun reschedule_scheduled(id: String, scheduled_at: String): Result<Unit> = runCatching {
         val scheduled_at_ms = java.time.Instant.parse(scheduled_at).toEpochMilli()

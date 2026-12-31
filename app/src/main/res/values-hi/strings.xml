@@ -2954,6 +2954,8 @@
     <string name="revoke_session_confirm">यह डिवाइस तुरंत साइन आउट हो जाता है और उसे फिर से साइन इन करना होगा।</string>
     <string name="scheduled_action_failed">तय समय वाला संदेश अपडेट नहीं हो सका</string>
     <string name="scheduled_cancelled">तय समय वाला संदेश रद्द हुआ</string>
+    <string name="scheduled_draft_copy_failed">ड्राफ़्ट सहेजा नहीं जा सका, इसलिए यह ईमेल अभी भी शेड्यूल है। फिर से कोशिश करें।</string>
+    <string name="scheduled_saved_to_drafts">शेड्यूल किया गया भेजना रद्द किया गया और ड्राफ़्ट में सहेजा गया</string>
     <string name="scheduled_delete">हटाएं</string>
     <string name="scheduled_deleted">तय समय वाला संदेश हटाया गया</string>
     <string name="scheduled_no_subject">(कोई विषय नहीं)</string>

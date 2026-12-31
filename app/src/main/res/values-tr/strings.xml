@@ -3007,6 +3007,8 @@
     <string name="revoke_session_confirm">Bu cihazın oturumu hemen kapanır ve yeniden oturum açması gerekir.</string>
     <string name="scheduled_action_failed">Planlanmış ileti güncellenemedi</string>
     <string name="scheduled_cancelled">Planlanmış gönderim iptal edildi</string>
+    <string name="scheduled_draft_copy_failed">Taslak kaydedilemediği için bu e-posta hâlâ zamanlanmış durumda. Tekrar deneyin.</string>
+    <string name="scheduled_saved_to_drafts">Zamanlanmış gönderim iptal edildi ve Taslaklar\'a kaydedildi</string>
     <string name="scheduled_delete">Sil</string>
     <string name="scheduled_deleted">Planlanmış ileti silindi</string>
     <string name="scheduled_no_subject">(Konu yok)</string>

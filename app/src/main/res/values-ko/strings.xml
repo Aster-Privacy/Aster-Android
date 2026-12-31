@@ -2987,6 +2987,8 @@
     <string name="revoke_session_confirm">이 기기는 즉시 로그아웃되며 다시 로그인해야 합니다.</string>
     <string name="scheduled_action_failed">예약 메일을 업데이트하지 못했습니다</string>
     <string name="scheduled_cancelled">예약 발송을 취소했습니다</string>
+    <string name="scheduled_draft_copy_failed">임시보관함에 저장하지 못해 이 메일은 계속 예약되어 있습니다. 다시 시도하세요.</string>
+    <string name="scheduled_saved_to_drafts">예약 전송을 취소하고 임시보관함에 저장했습니다</string>
     <string name="scheduled_delete">삭제</string>
     <string name="scheduled_deleted">예약 메일을 삭제했습니다</string>
     <string name="scheduled_no_subject">(제목 없음)</string>
