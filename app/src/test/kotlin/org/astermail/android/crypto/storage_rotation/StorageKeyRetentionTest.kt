@@ -60,14 +60,28 @@ class StorageKeyRetentionTest {
     }
 
     @Test
-    fun collected_ids_name_the_current_key_and_every_retained_key() {
+    fun collected_ids_name_only_the_current_random_key() {
         val ids = collect_storage_key_ids(rotated_vault())!!
         assertEquals(storage_key_retention_id(current_raw), ids.current)
-        assertEquals(
-            setOf(storage_key_retention_id(prior_raw), storage_key_retention_id(legacy_raw)),
-            ids.retained.toSet(),
-        )
-        assertFalse(ids.current in ids.retained)
+        assertTrue(ids.retained.isEmpty())
+    }
+
+    @Test
+    fun a_replaced_random_key_is_reported_as_retained() {
+        val replaced = JSONObject().put("data_kek", prior_kek).put("data_kek_random", true)
+        val ids = collect_storage_key_ids(rotated_vault(), replaced)!!
+        assertEquals(listOf(storage_key_retention_id(prior_raw)), ids.retained)
+    }
+
+    @Test
+    fun a_replaced_key_that_is_not_random_is_not_reported() {
+        val replaced = JSONObject().put("data_kek", prior_kek)
+        assertTrue(collect_storage_key_ids(rotated_vault(), replaced)!!.retained.isEmpty())
+    }
+
+    @Test
+    fun a_current_key_that_is_not_random_sends_no_ids() {
+        assertNull(collect_storage_key_ids(JSONObject().put("data_kek", current_kek)))
     }
 
     @Test
