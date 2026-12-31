@@ -357,12 +357,65 @@ class RatchetIdentityPinStore @Inject constructor(
     fun has_pending_change(email: String): Boolean {
         val contact = contact_of(email) ?: return false
         refresh_scope()
-        return synchronized(pending_guard) {
-            pending.value.any {
-                owner_change_contact_id(it.conversation_id) == contact.id ||
-                    (!it.conversation_id.startsWith(owner_change_prefix) && contact_of(it.sender_email)?.id == contact.id)
+        return synchronized(pending_guard) { pending.value.any { concerns(it, contact) } }
+    }
+
+    private fun concerns(change: IdentityChange, contact: PinContact): Boolean =
+        owner_change_contact_id(change.conversation_id) == contact.id ||
+            (!change.conversation_id.startsWith(owner_change_prefix) && contact_of(change.sender_email)?.id == contact.id)
+
+    suspend fun drop_reverted_changes(email: String): Unit = mutex.withLock {
+        val contact = contact_of(email) ?: return@withLock
+        val scope = refresh_scope()
+        synchronized(pending_guard) {
+            val updated = pending.value.filterNot { concerns(it, contact) }
+            if (updated.size != pending.value.size) {
+                prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
+                pending.value = updated
             }
         }
+    }
+
+    fun is_trusted_identity(email: String, identity_key_b64: String): Boolean = runCatching {
+        val contact = contact_of(email) ?: return@runCatching false
+        val identity = fingerprint(identity_key_b64) ?: return@runCatching false
+        val scope = refresh_scope()
+        synchronized(contact_guard) {
+            identity in current_identities_locked(scope, contact, email) || identity in contact_siblings(scope, contact)
+        }
+    }.getOrDefault(false)
+
+    suspend fun move_pin_to_sibling(email: String, identity_key_b64: String): Boolean = mutex.withLock {
+        val contact = contact_of(email) ?: return@withLock false
+        val identity = fingerprint(identity_key_b64) ?: return@withLock false
+        val scope = refresh_scope()
+        val moved = synchronized(contact_guard) {
+            val siblings = contact_siblings(scope, contact)
+            if (identity !in siblings || identity in contact_retired(scope, contact)) return@withLock false
+            val proofs = identity_proofs(scope, contact)
+            val unproven = current_identities_locked(scope, contact, email)
+                .filter { it != identity && proofs[it] == null }
+            if (unproven.isEmpty()) return@withLock false
+            val editor = prefs.edit()
+            contact_conversations(scope, contact, email)
+                .filter { read_string(scope, pin_key(it)) in unproven }
+                .forEach {
+                    editor.putString(scoped(scope, pin_key(it)), identity)
+                        .remove(scoped(scope, keys_key(it)))
+                }
+            write_contact_value(
+                editor,
+                scope,
+                sibling_contact_prefix,
+                contact,
+                (siblings + unproven).distinct().takeLast(max_sibling_identities).joinToString(separator),
+            )
+            val committed = editor.commit()
+            indexed_names = null
+            committed
+        }
+        if (moved) append_history(scope, contact, identity)
+        moved
     }
 
     suspend fun adopt_sibling_identity(peer_email: String, identity_key_b64: String): Boolean = mutex.withLock {
@@ -634,14 +687,18 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
-    private fun current_identities_locked(scope: String, contact: PinContact, email: String): List<String> {
+    private fun contact_conversations(scope: String, contact: PinContact, email: String): List<String> {
         val saved_addresses = checkNotNull(own_addresses(scope)) { "own address list unavailable" }
         val own_addresses = saved_addresses + listOfNotNull(session_key_store.get_user_email())
         val contact_forms = (address_forms(email) + address_forms(contact.id)).distinct()
-        val conversations = own_addresses.flatMap { address_forms(it) }
+        return own_addresses.flatMap { address_forms(it) }
             .distinct()
             .flatMap { own -> contact_forms.map { X3dh.derive_conversation_id(own, it) } }
             .distinct()
+    }
+
+    private fun current_identities_locked(scope: String, contact: PinContact, email: String): List<String> {
+        val conversations = contact_conversations(scope, contact, email)
         val retired = contact_retired(scope, contact)
         val pinned = conversations.mapNotNull { read_string(scope, pin_key(it))?.takeIf { pin -> pin.isNotBlank() } }
             .distinct()

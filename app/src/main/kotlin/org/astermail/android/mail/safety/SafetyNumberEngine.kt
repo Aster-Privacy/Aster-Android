@@ -105,8 +105,9 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
     }
 
     suspend fun check_state(raw_email: String): SafetyNumberState? {
-        read_state(raw_email)?.let { return it }
-        val email = normalize_email(raw_email) ?: return null
+        val shown = read_state(raw_email)
+        val email = normalize_email(raw_email) ?: return shown
+        if (shown != null && !(shown == SafetyNumberState.CHANGED && source.has_pending_change(email))) return shown
         return guarded {
             val pin = source.contact_pin(email) as? SafetyNumberContactPin.Found ?: return@guarded null
             val pinned = normalize_fingerprint(pin.fingerprint) ?: return@guarded null
@@ -139,7 +140,8 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
                 SafetyNumberRecordRead.Unreadable -> return@guarded null
                 is SafetyNumberRecordRead.Found -> read.record
             }
-            val checked = if (record != null && source.identity_status(email, contact) != IdentityProofStatus.CONFIRMED) {
+            val unconfirmed = source.identity_status(email, contact) != IdentityProofStatus.CONFIRMED
+            val checked = if (record != null && (unconfirmed || source.has_pending_change(email))) {
                 guarded { source.confirm_identity(email, contact) }
             } else {
                 null
@@ -169,7 +171,10 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
             else -> null
         }
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
-        if (source.has_pending_change(view.email)) return@guarded false
+        if (source.has_pending_change(view.email)) {
+            source.confirm_identity(view.email, pinned)
+            if (source.has_pending_change(view.email)) return@guarded false
+        }
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
         if (own == null || own != view.own_fingerprint) return@guarded false
         if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED &&

@@ -146,30 +146,42 @@ class SafetyNumberRepository @Inject constructor(
             ?: return IdentityProofStatus.UNKNOWN
         if (served_owner != owner_fingerprint) return IdentityProofStatus.UNSIGNED
         val address = confirm_address_entry(username, email, owner_key, served_owner)
-        if (pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED) {
+        val pending = pins.has_pending_change(email)
+        if (!pending && pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED) {
             return IdentityProofStatus.CONFIRMED
         }
         val account = confirm_account_bundle(username, email, owner_key, served_owner)
-        val inconclusive = (address == null && account == null) ||
-            address == PrekeyBindingResult.UNVERIFIABLE ||
-            account == PrekeyBindingResult.UNVERIFIABLE
+        val live = listOfNotNull(address, account)
+        val signed = live.filter { it.result == PrekeyBindingResult.VERIFIED }
+        if (pins.identity_status(email, owner_fingerprint) != IdentityProofStatus.CONFIRMED) {
+            signed.firstOrNull { pins.move_pin_to_sibling(email, it.identity_key) }
+        }
+        val inconclusive = live.isEmpty() || live.any { it.result == PrekeyBindingResult.UNVERIFIABLE }
         return when {
-            pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED ->
+            pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED -> {
+                if (live.isNotEmpty() && signed.size == live.size &&
+                    signed.all { pins.is_trusted_identity(email, it.identity_key) }
+                ) {
+                    pins.drop_reverted_changes(email)
+                }
                 IdentityProofStatus.CONFIRMED
+            }
             inconclusive -> IdentityProofStatus.UNKNOWN
             else -> IdentityProofStatus.UNSIGNED
         }
     }
+
+    private class LiveEntry(val result: PrekeyBindingResult?, val identity_key: String)
 
     private suspend fun confirm_address_entry(
         username: String,
         email: String,
         owner_key: String,
         owner: String,
-    ): PrekeyBindingResult? {
+    ): LiveEntry? {
         val entry = ratchet_api.fetch_address_prekey_bundle(username, email) ?: return null
         val signature = entry.owner_signature?.takeIf { it.isNotBlank() }
-            ?: return PrekeyBindingResult.UNSIGNED_LEGACY
+            ?: return LiveEntry(PrekeyBindingResult.UNSIGNED_LEGACY, entry.kem_identity_key)
         val results = AddressIdentity.entry_forms(email).map { form ->
             PrekeyBindingVerifier.verify_text(
                 signature,
@@ -182,9 +194,9 @@ class SafetyNumberRepository @Inject constructor(
                 ),
             )
         }
-        if (PrekeyBindingResult.VERIFIED !in results) return results.firstOrNull()
+        if (PrekeyBindingResult.VERIFIED !in results) return LiveEntry(results.firstOrNull(), entry.kem_identity_key)
         pins.record_identity_proof(email, entry.kem_identity_key, owner)
-        return PrekeyBindingResult.VERIFIED
+        return LiveEntry(PrekeyBindingResult.VERIFIED, entry.kem_identity_key)
     }
 
     private suspend fun confirm_account_bundle(
@@ -192,10 +204,10 @@ class SafetyNumberRepository @Inject constructor(
         email: String,
         owner_key: String,
         owner: String,
-    ): PrekeyBindingResult? {
+    ): LiveEntry? {
         val bundle = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
         if (!PrekeyBindingVerifier.is_pgp_signature(bundle.signed_prekey_signature)) {
-            return PrekeyBindingResult.UNSIGNED_LEGACY
+            return LiveEntry(PrekeyBindingResult.UNSIGNED_LEGACY, bundle.kem_identity_key)
         }
         val verdict = PrekeyBindingVerifier.verify_binding(
             signature_block = bundle.signed_prekey_signature,
@@ -207,7 +219,7 @@ class SafetyNumberRepository @Inject constructor(
         if (verdict.result == PrekeyBindingResult.VERIFIED) {
             pins.record_identity_proof(email, bundle.kem_identity_key, owner)
         }
-        return verdict.result
+        return LiveEntry(verdict.result, bundle.kem_identity_key)
     }
 
     override fun now(): Long = System.currentTimeMillis()

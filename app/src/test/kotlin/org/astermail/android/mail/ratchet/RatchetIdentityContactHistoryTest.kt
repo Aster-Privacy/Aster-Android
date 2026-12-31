@@ -384,6 +384,42 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
+    fun `a blocked key change that reverts returns to verified`() = runTest {
+        val numbers = verified_contact()
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+        assertEquals(SafetyNumberState.CHANGED, numbers.read_state(peer_alias))
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `a blocked key change stays while an unsigned key is served`() = runTest {
+        val numbers = verified_contact()
+        val unsigned = address_entry(new_source(), peer_alias)
+        store.flag_identity_change(own_conversation, peer_alias, unsigned.kem_identity_key, 3L)
+        serve_unsigned(unsigned)
+
+        assertEquals(SafetyNumberState.CHANGED, confirm(numbers))
+        assertTrue(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `an unproven pin moves to the signed sibling key`() = runTest {
+        val first = address_entry(new_source(), peer_alias)
+        val sibling = sibling_entry(new_source(), peer_alias)
+        store.pin_if_absent(own_conversation, peer_alias, first.kem_identity_key)
+        val numbers = verify()
+        assertTrue(store.adopt_sibling_identity(peer_alias, sibling.kem_identity_key))
+        serve_at(peer_alias, sibling)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertEquals(fp(sibling.kem_identity_key), store.pinned_fingerprint(own_conversation))
+    }
+
+    @Test
     fun `accepting an unsigned replacement on send ends the verified state`() = runTest {
         val numbers = verified_contact()
         val unsigned = address_entry(new_source(), peer_alias)
