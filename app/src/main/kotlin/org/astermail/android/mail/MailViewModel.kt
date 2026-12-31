@@ -2084,6 +2084,8 @@ class MailViewModel @Inject constructor(
                 cursor = cursor,
                 limit = walk_page_size,
                 is_read = is_read,
+                has_attachments = list_attachment_filter_query(state.read_filter)
+                    .takeIf { state.current_folder == folder },
                 include_envelope = include_envelope,
             )
         }
@@ -2540,7 +2542,7 @@ class MailViewModel @Inject constructor(
             val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read, has_attachments = list_attachment_filter_query(read_filter), include_envelope = include_envelope).getOrThrow()
                 }
             }.map { page ->
                 verify_loaded_rows(page, folder, is_read, include_envelope) {
@@ -2678,7 +2680,7 @@ class MailViewModel @Inject constructor(
         inbox_load_job = viewModelScope.launch {
             var result = runCatching {
                 kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = is_read).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read, has_attachments = list_attachment_filter_query(read_filter)).getOrThrow()
                 }
             }
             if (result.isFailure &&
@@ -2691,7 +2693,7 @@ class MailViewModel @Inject constructor(
                 kotlinx.coroutines.delay(500L)
                 result = runCatching {
                     kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                        fetch_for_folder(folder, is_read = is_read).getOrThrow()
+                        fetch_for_folder(folder, is_read = is_read, has_attachments = list_attachment_filter_query(read_filter)).getOrThrow()
                     }
                 }
             }
@@ -2781,7 +2783,12 @@ class MailViewModel @Inject constructor(
         val is_read = list_read_filter_query(started_filter)
         var cursor = state.next_cursor?.let {
             if (folder_uses_offset_cursor(started_folder)) {
-                rebase_offset_cursor(it, read_filter_offset_base(state.items.map { item -> item.is_read }, started_filter))
+                rebase_offset_cursor(it, read_filter_offset_base(
+                    state.items.map { item ->
+                        if (started_filter == ListReadFilter.attachments) item.has_attachments else item.is_read
+                    },
+                    started_filter,
+                ))
             } else {
                 it
             }
@@ -2804,7 +2811,7 @@ class MailViewModel @Inject constructor(
                 var fetch_cancelled = false
                 var auth_failed = false
                 val page = try {
-                    val result = fetch_for_folder(started_folder, cursor, limit = scan_limit, is_read = is_read)
+                    val result = fetch_for_folder(started_folder, cursor, limit = scan_limit, is_read = is_read, has_attachments = list_attachment_filter_query(started_filter))
                     if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException) {
                         fetch_cancelled = true
                         null
@@ -8095,7 +8102,7 @@ class MailViewModel @Inject constructor(
                 if (envelopes_wanted) null else list_refresh_include_envelope(_inbox_state.value.items)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(PULL_REFRESH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read, has_attachments = list_attachment_filter_query(read_filter), include_envelope = include_envelope).getOrThrow()
                 }
             }.map { page ->
                 verify_loaded_rows(page, folder, is_read, include_envelope) {
@@ -8800,17 +8807,18 @@ class MailViewModel @Inject constructor(
         cursor: String? = null,
         limit: Int = page_size,
         is_read: Boolean? = null,
+        has_attachments: Boolean? = null,
         include_envelope: Boolean? = null,
     ): Result<InboxPage> = when (folder) {
-        "inbox" -> repository.fetch_inbox(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
-        "sent" -> repository.fetch_sent(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
+        "inbox" -> repository.fetch_inbox(limit = limit, cursor = cursor, order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
+        "sent" -> repository.fetch_sent(limit = limit, cursor = cursor, order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
         "drafts" -> repository.fetch_drafts(limit = limit, cursor = cursor)
-        "starred" -> repository.fetch_starred(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
-        "trash" -> repository.fetch_trash(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
-        "spam" -> repository.fetch_spam(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
-        "archive" -> repository.fetch_archive(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
+        "starred" -> repository.fetch_starred(limit = limit, cursor = cursor, order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
+        "trash" -> repository.fetch_trash(limit = limit, cursor = cursor, order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
+        "spam" -> repository.fetch_spam(limit = limit, cursor = cursor, order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
+        "archive" -> repository.fetch_archive(limit = limit, cursor = cursor, order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
         "scheduled" -> repository.fetch_scheduled(limit = limit, cursor = cursor, order = list_order)
-        "snoozed" -> repository.fetch_snoozed(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
+        "snoozed" -> repository.fetch_snoozed(limit = limit, cursor = cursor, order = list_order, is_read = is_read, has_attachments = has_attachments)
         else -> when {
             is_all_mail_folder(folder) -> repository.fetch_inbox(
                 limit = limit,
@@ -8820,15 +8828,16 @@ class MailViewModel @Inject constructor(
                 include_spam = all_mail_includes_spam(folder),
                 include_trash = all_mail_includes_trash(folder),
                 is_read = is_read,
+                has_attachments = has_attachments,
                 include_envelope = include_envelope,
             )
             folder.startsWith("label:") -> {
                 val label_token = folder.removePrefix("label:")
-                repository.fetch_inbox(limit = limit, item_type = null, label_token = label_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, include_envelope = include_envelope)
+                repository.fetch_inbox(limit = limit, item_type = null, label_token = label_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
             }
             folder.startsWith("tag:") -> {
                 val tag_token = folder.removePrefix("tag:")
-                repository.fetch_inbox(limit = limit, item_type = null, tag_token = tag_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, include_envelope = include_envelope)
+                repository.fetch_inbox(limit = limit, item_type = null, tag_token = tag_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
             }
             folder.startsWith("routing:") -> {
                 val routing_scope = parse_alias_routing_folder(folder)
@@ -8841,13 +8850,14 @@ class MailViewModel @Inject constructor(
                     order = list_order,
                     direction = alias_direction_query(routing_scope.direction),
                     is_read = is_read,
+                    has_attachments = has_attachments,
                     include_envelope = include_envelope,
                 )
             }
             !is_folder_token(folder) -> Result.success(
                 InboxPage(items = emptyList(), has_more = false, next_cursor = null, total = 0),
             )
-            else -> repository.fetch_inbox(limit = limit, item_type = null, label_token = folder, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, include_envelope = include_envelope)
+            else -> repository.fetch_inbox(limit = limit, item_type = null, label_token = folder, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, has_attachments = has_attachments, include_envelope = include_envelope)
         }
     }
 }

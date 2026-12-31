@@ -31,8 +31,8 @@ class InboxReadFilterTest {
     }
 
     @Test
-    fun the_attachments_chip_stays_on_the_unfiltered_list() {
-        assertEquals(ListReadFilter.all, read_filter_for_inbox_filter(inbox_filter_attachments))
+    fun the_attachments_chip_asks_for_a_filtered_list() {
+        assertEquals(ListReadFilter.attachments, read_filter_for_inbox_filter(inbox_filter_attachments))
         assertEquals(ListReadFilter.all, read_filter_for_inbox_filter(inbox_filter_all))
     }
 
