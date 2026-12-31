@@ -112,7 +112,7 @@ class VerificationCodeCardScreenshotTest(private val dark: Boolean) {
             AsterTheme(use_dark_theme = dark) {
                 Box(Modifier.fillMaxSize().page_surface(AsterMaterial.colors)) {
                     Column(Modifier.padding(top = 24.dp)) {
-                        if (code != null) verification_code_card(code)
+                        if (code != null) verification_code_card(code, on_copied = {})
                     }
                 }
             }

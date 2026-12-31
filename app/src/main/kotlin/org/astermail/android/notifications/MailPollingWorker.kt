@@ -1825,7 +1825,7 @@ class MailPollingWorker(
             actions_auth: Boolean,
             system_mail: Boolean,
         ) {
-            if (code != null) add_copy_code_action(context, builder, code, message_id)
+            if (code != null) add_copy_code_action(context, builder, code, item_id, message_id)
             val chosen = NotificationActionChoices.visible(
                 notification_actions(context),
                 has_code = code != null,
@@ -1879,11 +1879,15 @@ class MailPollingWorker(
             context: Context,
             builder: NotificationCompat.Builder,
             code: String,
+            item_id: String,
             message_id: Int,
         ) {
             val intent = Intent(context, MailNotificationActionReceiver::class.java).apply {
                 action = MailNotificationActionReceiver.ACTION_COPY_CODE
                 putExtra(MailNotificationActionReceiver.EXTRA_CODE, code)
+                putExtra(MailNotificationActionReceiver.EXTRA_ITEM_ID, item_id)
+                putExtra(MailNotificationActionReceiver.EXTRA_NOTIFICATION_ID, message_id)
+                putExtra(EXTRA_NOTIFIED_ACCOUNT, current_account_tag(context))
             }
             val pending = PendingIntent.getBroadcast(
                 context,

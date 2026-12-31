@@ -34,3 +34,17 @@ internal fun thread_with_read(state: ThreadUiState, item_id: String, is_read: Bo
         },
     )
 }
+
+internal fun has_other_unread(state: ThreadUiState, item_id: String, row: InboxItem? = null): Boolean {
+    if (state.messages.any {
+            it.id != item_id && !it.is_read && !it.is_trashed && it.raw_item.item_type == "received"
+        }
+    ) {
+        return true
+    }
+    val total = maxOf(state.item?.thread_message_count ?: 0, row?.thread_message_count ?: 0)
+    val is_unknown = state.has_more_messages || state.is_partial || state.pending_message_count > 0 ||
+        total > state.messages.size || (state.error != null && row == null)
+    val unread = state.item?.raw_item?.thread_unread_count ?: row?.raw_item?.thread_unread_count
+    return is_unknown && unread != 1
+}

@@ -4112,6 +4112,75 @@ class MailViewModel @Inject constructor(
         sync_read(item_id, true, apply_local_read(item_id, true))
     }
 
+    fun mark_copied_code_read(item_id: String) {
+        if (item_id == DEMO_PHISH_ITEM_ID) return
+        val thread = _thread_state.value
+        val message = thread.messages.firstOrNull { it.id == item_id }
+        if ((message?.is_read ?: find_item(item_id)?.is_read) == true) return
+        val token = open_thread_key_of(item_id)?.removePrefix("thread:")
+        if (message == null || token == null) {
+            mark_read(item_id)
+            return
+        }
+        val row = (_inbox_state.value.items + folder_cache.values.flatMap { it.items })
+            .firstOrNull { it.thread_token == token }
+        if (has_other_unread(thread, item_id, row)) {
+            mark_message_only_read(message)
+            return
+        }
+        val local = apply_local_read(item_id, true)
+        sync_read(item_id, true, local, mark_thread_rows_read(item_id, token))
+    }
+
+    private fun mark_thread_rows_read(item_id: String, token: String): Set<String> {
+        val rows = (_inbox_state.value.items + folder_cache.values.flatMap { it.items })
+            .filter { it.id != item_id && it.thread_token == token && !it.is_read }
+            .mapTo(HashSet()) { it.id }
+        if (rows.isEmpty()) return rows
+        val prior = rows.associateWith { false }
+        adjust_stats_unread(inbox_unread_delta(prior, true))
+        note_read_flips(prior, true)
+        set_row_read(rows, true)
+        rows.forEach {
+            read_overrides[it] = true
+            sync_thread_read_state(it, true)
+        }
+        return rows
+    }
+
+    private fun undo_thread_rows_read(rows: Set<String>) {
+        rows.forEach { read_overrides.remove(it) }
+        drop_read_flips(rows)
+        adjust_stats_unread(inbox_unread_delta(rows.associateWith { true }, false))
+    }
+
+    private fun set_message_read(item_id: String, is_read: Boolean) {
+        _thread_state.update { state ->
+            state.copy(messages = state.messages.map { if (it.id == item_id) it.copy(is_read = is_read) else it })
+        }
+    }
+
+    private fun mark_message_only_read(message: ThreadMessageDecrypted) {
+        MailPollingWorker.cancel_message_notification(context, message.id)
+        val gen = account_generation
+        val sequence = next_mutation_sequence()
+        read_sequence[message.id] = sequence
+        set_message_read(message.id, true)
+        viewModelScope.launch {
+            val saved = read_write_lock.withLock {
+                if (read_sequence[message.id] != sequence) return@launch
+                repository.mark_thread_message_read(message.raw_item, true)
+            }.isSuccess
+            if (gen != account_generation || read_sequence[message.id] != sequence) return@launch
+            if (saved) {
+                TagCountEvents.notify_changed()
+            } else {
+                set_message_read(message.id, false)
+                emit_toast(context.getString(R.string.failed_mark_read))
+            }
+        }
+    }
+
     private fun sync_read(item_id: String, is_read: Boolean, local: LocalRead, thread_rows: Set<String> = emptySet()) {
         val gen = account_generation
         viewModelScope.launch {
@@ -4130,11 +4199,17 @@ class MailViewModel @Inject constructor(
             if (gen != account_generation) return@launch
             if (read_sequence[item_id] != local.sequence) return@launch
             if (result.isSuccess) {
-                settle_read_flips(listOf(item_id), is_read)
+                settle_read_flips(if (is_read) thread_rows + item_id else setOf(item_id), is_read)
                 thread_rows.forEach { read_overrides.confirm(it, is_read, READ_CONFIRM_GRACE_MS) }
-                runCatching { search_index_manager.update_read(item_id, is_read) }
+                runCatching {
+                    search_index_manager.update_read(item_id, is_read)
+                    if (is_read) thread_rows.forEach { search_index_manager.update_read(it, true) }
+                }
             } else {
-                if (thread_rows.isNotEmpty()) set_row_read(thread_rows, !is_read)
+                if (thread_rows.isNotEmpty()) {
+                    set_row_read(thread_rows, !is_read)
+                    if (is_read) undo_thread_rows_read(thread_rows)
+                }
                 val flipped = local.prior[item_id]?.let { it != is_read } ?: false
                 revert_read_state(item_id, local.item?.is_read ?: !is_read, flipped)
             }
