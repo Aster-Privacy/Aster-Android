@@ -635,7 +635,7 @@ data class ThreadMessageDecrypted(
     val send_options: DraftSendOptions = DraftSendOptions(),
 )
 
-class ScheduledDraftCopyException(cause: Throwable) : Exception(cause)
+class ScheduledDraftCopyException(cause: Throwable? = null) : Exception(cause)
 
 @Singleton
 class MailRepository @Inject constructor(
@@ -4078,14 +4078,18 @@ class MailRepository @Inject constructor(
         plaintext.fill(0)
     }
 
-    suspend fun cancel_scheduled(id: String): Result<Boolean> = runCatching {
-        val detail = scheduled_api.get_scheduled(id)
-        val draft_id = try {
-            save_scheduled_copy(detail)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            throw ScheduledDraftCopyException(error)
+    suspend fun cancel_scheduled(id: String, without_copy: Boolean = false): Result<Boolean> = runCatching {
+        val draft_id = if (without_copy) {
+            null
+        } else {
+            val detail = scheduled_api.get_scheduled(id)
+            try {
+                save_scheduled_copy(detail)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                throw ScheduledDraftCopyException(error)
+            } ?: throw ScheduledDraftCopyException()
         }
         try {
             scheduled_api.cancel_scheduled(id)
@@ -4100,9 +4104,17 @@ class MailRepository @Inject constructor(
     private suspend fun save_scheduled_copy(
         detail: org.astermail.android.api.scheduled.ScheduledDetailResponse,
     ): String? {
-        val untagged_snapshot = session_key_store.scheduled_untagged_snapshot()
-            ?: org.astermail.android.storage.ScheduledUntaggedSnapshot.EMPTY
-        val envelope = decrypt_scheduled_envelope(detail, untagged_snapshot) ?: return null
+        suspend fun open(): org.json.JSONObject? {
+            val untagged_snapshot = session_key_store.scheduled_untagged_snapshot()
+                ?: runCatching { scheduled_untagged_snapshot(scheduled_api.list_scheduled(SCHEDULED_RECHECK_PAGE, 0), 0) }
+                    .getOrNull()
+                ?: org.astermail.android.storage.ScheduledUntaggedSnapshot.EMPTY
+            return decrypt_scheduled_envelope(detail, untagged_snapshot)
+        }
+        val envelope = open() ?: run {
+            account_data_writer.write_key(org.astermail.android.crypto.AccountDataWriter.DRAFT_CONTEXT)?.fill(0)
+            open()
+        } ?: return null
         fun addresses(field: String): List<String> = envelope.optJSONArray(field)?.let { array ->
             (0 until array.length()).mapNotNull { array.optString(it).takeIf { value -> value.isNotBlank() } }
         } ?: emptyList()
@@ -4122,6 +4134,8 @@ class MailRepository @Inject constructor(
             thread_token = thread,
         ).getOrThrow()
     }
+
+    private val SCHEDULED_RECHECK_PAGE = 50
 
     private fun plain_body_as_html(body: String): String = body
         .replace("&", "&amp;")

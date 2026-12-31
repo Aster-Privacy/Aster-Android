@@ -3027,7 +3027,10 @@
     <string name="revoke_session_confirm">A sessão neste dispositivo termina de imediato e terá de iniciar sessão novamente.</string>
     <string name="scheduled_action_failed">Não foi possível atualizar a mensagem agendada</string>
     <string name="scheduled_cancelled">Mensagem agendada cancelada</string>
-    <string name="scheduled_draft_copy_failed">Não foi possível salvar um rascunho, então este e-mail continua agendado. Tente novamente.</string>
+    <string name="scheduled_discard_title">Cancelar sem salvar?</string>
+    <string name="scheduled_discard_message">Não foi possível salvar um rascunho deste e-mail. Se você cancelar agora, o texto será perdido.</string>
+    <string name="scheduled_discard_confirm">Cancelar sem salvar</string>
+    <string name="scheduled_discard_keep">Manter agendado</string>
     <string name="scheduled_saved_to_drafts">Envio agendado cancelado e salvo em Rascunhos</string>
     <string name="scheduled_delete">Eliminar</string>
     <string name="scheduled_deleted">Mensagem agendada eliminada</string>

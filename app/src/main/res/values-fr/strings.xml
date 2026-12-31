@@ -3056,7 +3056,10 @@
     <string name="revoke_session_confirm">Cet appareil est déconnecté immédiatement et devra se reconnecter.</string>
     <string name="scheduled_action_failed">Impossible de mettre à jour le message programmé</string>
     <string name="scheduled_cancelled">Message programmé annulé</string>
-    <string name="scheduled_draft_copy_failed">Impossible d\'enregistrer un brouillon, cet e-mail reste donc programmé. Réessayez.</string>
+    <string name="scheduled_discard_title">Annuler sans enregistrer ?</string>
+    <string name="scheduled_discard_message">Impossible d\'enregistrer un brouillon de cet e-mail. Si vous l\'annulez maintenant, son texte sera perdu.</string>
+    <string name="scheduled_discard_confirm">Annuler sans enregistrer</string>
+    <string name="scheduled_discard_keep">Garder programmé</string>
     <string name="scheduled_saved_to_drafts">Envoi programmé annulé et enregistré dans les brouillons</string>
     <string name="scheduled_delete">Supprimer</string>
     <string name="scheduled_deleted">Message programmé supprimé</string>

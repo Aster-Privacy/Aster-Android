@@ -6629,7 +6629,7 @@ class MailRepositoryTest {
             .digest(java.util.Base64.getDecoder().decode(sent.encrypted_envelope))
         assertTrue(vouchers.scheduled_write_vouched("s1", digest))
 
-        repo.cancel_scheduled("s1").getOrThrow()
+        repo.cancel_scheduled("s1", without_copy = true).getOrThrow()
 
         assertFalse(vouchers.scheduled_write_vouched("s1", digest))
     }
@@ -6693,6 +6693,28 @@ class MailRepositoryTest {
         assertTrue(repo.cancel_scheduled("s1").isFailure)
 
         coVerify(exactly = 0) { mail_api.delete_draft(any()) }
+    }
+
+    @Test
+    fun `a scheduled item that cannot be opened is not canceled without confirmation`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        serve_scheduled_detail("s2", sent.encrypted_envelope, sent.envelope_nonce)
+
+        val result = repo.cancel_scheduled("s2")
+
+        assertTrue(result.exceptionOrNull() is ScheduledDraftCopyException)
+        coVerify(exactly = 0) { scheduled_api.cancel_scheduled(any()) }
+    }
+
+    @Test
+    fun `canceling without saving cancels and creates no draft`() = runTest {
+        delegate_vouchers_to_a_real_store()
+
+        assertFalse(repo.cancel_scheduled("s1", without_copy = true).getOrThrow())
+
+        coVerify(exactly = 1) { scheduled_api.cancel_scheduled("s1") }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
     }
 
     private fun digest_of_sent(sent: org.astermail.android.api.scheduled.CreateScheduledRequest): ByteArray =

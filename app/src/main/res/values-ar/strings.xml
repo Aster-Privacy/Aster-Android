@@ -3095,7 +3095,10 @@
     <string name="revoke_session_confirm">سيتم تسجيل خروج هذا الجهاز فورًا وسيحتاج إلى تسجيل الدخول مرة أخرى.</string>
     <string name="scheduled_action_failed">تعذر تحديث الرسالة المجدولة</string>
     <string name="scheduled_cancelled">تم إلغاء الرسالة المجدولة</string>
-    <string name="scheduled_draft_copy_failed">تعذّر حفظ مسودة، لذا لا تزال هذه الرسالة مجدولة. حاول مرة أخرى.</string>
+    <string name="scheduled_discard_title">هل تريد الإلغاء دون حفظ؟</string>
+    <string name="scheduled_discard_message">تعذّر حفظ مسودة من هذه الرسالة. إذا ألغيتها الآن، فسيُفقد نصها.</string>
+    <string name="scheduled_discard_confirm">إلغاء دون حفظ</string>
+    <string name="scheduled_discard_keep">إبقاء الجدولة</string>
     <string name="scheduled_saved_to_drafts">أُلغي الإرسال المجدول وحُفظت الرسالة في المسودات</string>
     <string name="scheduled_delete">حذف</string>
     <string name="scheduled_deleted">تم حذف الرسالة المجدولة</string>

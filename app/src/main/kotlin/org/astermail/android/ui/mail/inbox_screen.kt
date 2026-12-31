@@ -3379,6 +3379,19 @@ fun InboxScreen(
             )
         }
 
+        val scheduled_discard_ids by mail_vm.scheduled_discard_ids.collectAsStateWithLifecycle()
+        if (scheduled_discard_ids.isNotEmpty()) {
+            org.astermail.android.design.components.AsterAlertDialog(
+                on_dismiss = { mail_vm.keep_scheduled() },
+                title = stringResource(R.string.scheduled_discard_title),
+                message = stringResource(R.string.scheduled_discard_message),
+                confirm_label = stringResource(R.string.scheduled_discard_confirm),
+                cancel_label = stringResource(R.string.scheduled_discard_keep),
+                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+                on_confirm = { mail_vm.cancel_scheduled_without_copy() },
+            )
+        }
+
         scheduled_sheet_item?.let { scheduled_item ->
             inbox_scheduled_sheet(
                 item = scheduled_item,

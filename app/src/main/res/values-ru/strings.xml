@@ -3051,7 +3051,10 @@
     <string name="revoke_session_confirm">На этом устройстве будет сразу выполнен выход, и потребуется войти снова.</string>
     <string name="scheduled_action_failed">Не удалось обновить запланированное письмо</string>
     <string name="scheduled_cancelled">Отправка отменена</string>
-    <string name="scheduled_draft_copy_failed">Не удалось сохранить черновик, поэтому письмо остается запланированным. Повторите попытку.</string>
+    <string name="scheduled_discard_title">Отменить без сохранения?</string>
+    <string name="scheduled_discard_message">Не удалось сохранить черновик этого письма. Если отменить отправку сейчас, текст будет потерян.</string>
+    <string name="scheduled_discard_confirm">Отменить без сохранения</string>
+    <string name="scheduled_discard_keep">Оставить по расписанию</string>
     <string name="scheduled_saved_to_drafts">Отправка по расписанию отменена, письмо сохранено в черновиках</string>
     <string name="scheduled_delete">Удалить</string>
     <string name="scheduled_deleted">Запланированное письмо удалено</string>

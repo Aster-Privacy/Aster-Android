@@ -3051,7 +3051,10 @@
     <string name="revoke_session_confirm">To urządzenie zostanie natychmiast wylogowane i będzie musiało zalogować się ponownie.</string>
     <string name="scheduled_action_failed">Nie udało się zaktualizować zaplanowanej wiadomości</string>
     <string name="scheduled_cancelled">Anulowano zaplanowaną wiadomość</string>
-    <string name="scheduled_draft_copy_failed">Nie udało się zapisać wersji roboczej, więc ta wiadomość jest nadal zaplanowana. Spróbuj ponownie.</string>
+    <string name="scheduled_discard_title">Anulować bez zapisywania?</string>
+    <string name="scheduled_discard_message">Nie udało się zapisać wersji roboczej tej wiadomości. Jeśli ją teraz anulujesz, jej treść zostanie utracona.</string>
+    <string name="scheduled_discard_confirm">Anuluj bez zapisywania</string>
+    <string name="scheduled_discard_keep">Zachowaj zaplanowaną</string>
     <string name="scheduled_saved_to_drafts">Anulowano zaplanowaną wysyłkę i zapisano w wersjach roboczych</string>
     <string name="scheduled_delete">Usuń</string>
     <string name="scheduled_deleted">Usunięto zaplanowaną wiadomość</string>
