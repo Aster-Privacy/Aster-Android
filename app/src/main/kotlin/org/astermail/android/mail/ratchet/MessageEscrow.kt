@@ -183,7 +183,9 @@ class MessageEscrow @Inject constructor(
             val page = ratchet_api.list_plaintext_escrows(cursor) ?: return false
             page.entries
                 .map { it.message_id }
-                .filterTo(row_keys) { it.removePrefix(bound_key_prefix).substringBefore(':') in gone }
+                .filterTo(row_keys) {
+                    it.removePrefix(bound_key_prefix).removePrefix(IDENTITY_ESCROW_PREFIX).substringBefore(':') in gone
+                }
             cursor = page.next_cursor ?: break
         }
         var done = true
@@ -212,7 +214,18 @@ class MessageEscrow @Inject constructor(
     suspend fun fetch_bound(dedupe_key: String, sender: String, conversation_id: String): EscrowedPlaintext? {
         if (dedupe_key.isBlank()) return null
         val history = state_store.copy_history(dedupe_key) ?: return null
-        val opened = open_row(bound_key(dedupe_key), bound_aad_for(dedupe_key))
+        val entry = fetch_row(bound_key(dedupe_key))
+        val attempt = entry?.let { open_entry(it, bound_aad_for(dedupe_key)) }
+        if (attempt == null || !attempt.had_storage_key) {
+            val identity = lookup_identity_copy(dedupe_key)
+            if (identity != null) {
+                val payload = identity.payload ?: return null
+                if (!payload_matches_binding(payload, sender, conversation_id)) return null
+                if (!history.remember()) return null
+                return verified_copy(payload)
+            }
+        }
+        val opened = attempt?.opened
         val bound = opened?.let { row ->
             try {
                 decode_bound_payload(row.payload)
@@ -227,28 +240,58 @@ class MessageEscrow @Inject constructor(
                 return EscrowedPlaintext(bound.plaintext, verified = false, unconfirmed_sender = true, flagged = bound.flagged)
             }
             if (!history.remember()) return null
-            return EscrowedPlaintext(
-                plaintext = bound.plaintext,
-                verified = true,
-                unconfirmed_sender = bound.unconfirmed_sender || bound.flagged,
-                flagged = bound.flagged,
-                account_bound = bound.account_bound && !bound.unconfirmed_sender && !bound.flagged,
-            )
+            return verified_copy(bound)
         }
         val legacy = fetch_older(dedupe_key, history) ?: return null
         return EscrowedPlaintext(plaintext = legacy, verified = false, unconfirmed_sender = true)
     }
 
+    private fun verified_copy(payload: BoundEscrowPayload) = EscrowedPlaintext(
+        plaintext = payload.plaintext,
+        verified = true,
+        unconfirmed_sender = payload.unconfirmed_sender || payload.flagged,
+        flagged = payload.flagged,
+        account_bound = payload.account_bound && !payload.unconfirmed_sender && !payload.flagged,
+    )
+
+    private class IdentityCopy(val payload: BoundEscrowPayload?)
+
+    private suspend fun lookup_identity_copy(dedupe_key: String): IdentityCopy? {
+        val keys = state_store.identity_jwk_candidates().mapNotNull { derive_identity_escrow_key(it) }
+        try {
+            if (keys.isEmpty()) return null
+            val entry = fetch_row(identity_escrow_row_id(dedupe_key)) ?: return null
+            val sealed = decode_entry(entry) ?: return IdentityCopy(null)
+            val aad = identity_escrow_aad(dedupe_key)
+            val opened = keys.firstNotNullOfOrNull { open_bytes(sealed.first, it, sealed.second, aad) }
+                ?: return IdentityCopy(null)
+            return try {
+                IdentityCopy(decode_bound_payload(opened))
+            } finally {
+                opened.fill(0)
+            }
+        } finally {
+            keys.forEach { it.fill(0) }
+        }
+    }
+
     private class OpenedRow(val payload: ByteArray, val under_write_key: Boolean)
 
-    private suspend fun open_row(row_key: String, aad: ByteArray): OpenedRow? {
-        val entry = try {
+    private class RowAttempt(val opened: OpenedRow?, val had_storage_key: Boolean)
+
+    private suspend fun open_row(row_key: String, aad: ByteArray): OpenedRow? =
+        fetch_row(row_key)?.let { open_entry(it, aad).opened }
+
+    private suspend fun fetch_row(row_key: String): PlaintextEscrowEntry? =
+        try {
             ratchet_api.fetch_plaintext_escrow(row_key)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
             null
-        } ?: return null
+        }
+
+    private fun decode_entry(entry: PlaintextEscrowEntry): Pair<ByteArray, ByteArray>? {
         val ciphertext: ByteArray
         val nonce: ByteArray
         try {
@@ -258,10 +301,17 @@ class MessageEscrow @Inject constructor(
             return null
         }
         if (nonce.size != nonce_length) return null
+        return ciphertext to nonce
+    }
+
+    private fun open_entry(entry: PlaintextEscrowEntry, aad: ByteArray): RowAttempt {
+        val (ciphertext, nonce) = decode_entry(entry) ?: return RowAttempt(null, had_storage_key = true)
         val bases = state_store.master_key_candidates()
+        var had_storage_key = false
         try {
             for (base in bases) {
                 if (StorageWriteKey.is_public_mail_kek(base)) continue
+                had_storage_key = true
                 val escrow_key = derive_escrow_key(base)
                 val opened = try {
                     open_bytes(ciphertext, escrow_key, nonce, aad)
@@ -270,10 +320,10 @@ class MessageEscrow @Inject constructor(
                 }
                 if (opened != null) {
                     state_store.note_master_key_use(base)
-                    return OpenedRow(opened, is_write_key(base))
+                    return RowAttempt(OpenedRow(opened, is_write_key(base)), had_storage_key = true)
                 }
             }
-            return null
+            return RowAttempt(null, had_storage_key)
         } finally {
             bases.forEach { it.fill(0) }
         }
