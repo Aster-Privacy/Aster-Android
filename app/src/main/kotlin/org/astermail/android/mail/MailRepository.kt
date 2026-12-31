@@ -5780,7 +5780,7 @@ class MailRepository @Inject constructor(
         is_read = item.is_read ?: item.metadata?.is_read ?: false,
         is_starred = item.is_starred ?: item.metadata?.is_starred ?: false,
         is_encrypted = true,
-        has_attachments = item.metadata?.has_attachments ?: false,
+        has_attachments = (item.metadata?.has_attachments ?: false) || (item.has_attachments ?: false),
         is_trashed = item.is_trashed ?: item.metadata?.is_trashed ?: false,
         is_archived = item.is_archived ?: item.metadata?.is_archived ?: false,
         is_spam = item.is_spam ?: item.metadata?.is_spam ?: false,
