@@ -4115,7 +4115,9 @@ class MailViewModel @Inject constructor(
             mark_read(item_id)
             return
         }
-        if (has_other_unread(thread, item_id)) {
+        val row = (_inbox_state.value.items + folder_cache.values.flatMap { it.items })
+            .firstOrNull { it.thread_token == token }
+        if (has_other_unread(thread, item_id, row)) {
             mark_message_only_read(message)
             return
         }

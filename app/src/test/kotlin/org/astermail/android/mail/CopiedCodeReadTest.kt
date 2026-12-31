@@ -286,6 +286,50 @@ class CopiedCodeReadTest {
         )
 
         assertTrue(has_other_unread(state, "a"))
-        assertFalse(has_other_unread(state.copy(has_more_messages = false), "a"))
+        assertFalse(
+            has_other_unread(
+                state.copy(has_more_messages = false, messages = listOf(message("a", false), message("b", true))),
+                "a",
+            ),
+        )
+    }
+
+    @Test
+    fun `a conversation that failed to load offline keeps its row unread`() = runTest {
+        open(row("a", unread = 2), message("a", false))
+
+        vm.mark_copied_code_read("a")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.mark_thread_message_read(match { it.id == "a" }, true) }
+        coVerify(exactly = 0) { repository.mark_read(any(), any(), any()) }
+        assertEquals(listOf("a" to true), shown())
+        assertFalse(row_is_read())
+        assertEquals(1, unread())
+    }
+
+    @Test
+    fun `a failed load is unknown unless the row says otherwise`() {
+        val state = ThreadUiState(
+            messages = listOf(message("a", false)),
+            item = row("a").copy(thread_message_count = 1, raw_item = MailItem(id = "a", item_type = "received")),
+            error = "offline",
+        )
+        val conversation = row("a").copy(raw_item = MailItem(id = "a", item_type = "received"))
+
+        assertTrue(has_other_unread(state, "a"))
+        assertTrue(has_other_unread(state, "a", conversation))
+        assertFalse(has_other_unread(state, "a", conversation.copy(thread_message_count = 1)))
+    }
+
+    @Test
+    fun `a single message still clears its row and the count`() = runTest {
+        open(row("a").copy(thread_message_count = 1), message("a", false))
+
+        vm.mark_copied_code_read("a")
+        advanceUntilIdle()
+
+        assertTrue(row_is_read())
+        assertEquals(0, unread())
     }
 }
