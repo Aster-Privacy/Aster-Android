@@ -100,7 +100,7 @@ class vault_refresh_owner_test {
         every { SecurePrefs.open(any(), any()) } answers {
             context.getSharedPreferences(secondArg<String>(), 0)
         }
-        store = StorageModule.provide_session_key_store(context)
+        store = StorageModule.provide_session_key_store(context, dagger.Lazy { mockk(relaxed = true) })
         snapshots = SessionSnapshotStore(context)
         val sealed = CryptoNative.encrypt_vault_with_password(
             JSONObject()

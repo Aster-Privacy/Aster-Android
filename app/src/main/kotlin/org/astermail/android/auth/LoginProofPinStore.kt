@@ -66,6 +66,12 @@ class LoginProofPinStore internal constructor(
     @Volatile
     private var salt_records: List<LoginSaltRecord> = read_salt_records()
 
+    @Volatile
+    private var seen_salts: List<String> = read_seen_salts()
+
+    private fun read_seen_salts(): List<String> =
+        runCatching { LoginSaltRule.parse_seen(prefs?.getString(key_seen_salts, null)) }.getOrDefault(emptyList())
+
     private fun ready(): LoginKeyBlind? {
         val active = blind ?: return null
         if (migrated) return active
@@ -205,9 +211,20 @@ class LoginProofPinStore internal constructor(
         return LoginSaltRule.find_record(salt_records, blinded)
     }
 
+    fun is_saved_login_salt(salt: ByteArray): Boolean =
+        synchronized(lock) { LoginSaltRule.contains_salt(salt_records, seen_salts, salt) }
+
+    private fun remember_seen_salts(salts: List<ByteArray>) {
+        val updated = LoginSaltRule.remember_seen(seen_salts, salts)
+        if (updated == seen_salts) return
+        seen_salts = updated
+        runCatching { prefs?.edit()?.putString(key_seen_salts, LoginSaltRule.serialize_seen(updated))?.commit() }
+    }
+
     override fun put(keys: List<String>, salt: ByteArray) {
         val blinded = blinded_record_keys(keys) ?: return
         synchronized(lock) {
+            remember_seen_salts(LoginSaltRule.replaced_salts(salt_records, blinded) + salt)
             val updated = LoginSaltRule.put_records(salt_records, blinded, salt)
             if (updated != salt_records) write_salt_records(updated)
         }
@@ -247,6 +264,7 @@ class LoginProofPinStore internal constructor(
         private const val prefs_name = "aster_login_proof_pins_v1"
         private const val key_entries = "pinned_accounts"
         private const val key_salt_records = "login_salt_records"
+        private const val key_seen_salts = "seen_login_salts"
         private const val key_v3_entries = "login_v3_accounts"
         private const val key_v3_owners = "login_v3_owners"
         private const val key_blind_check = "login_blind_check"

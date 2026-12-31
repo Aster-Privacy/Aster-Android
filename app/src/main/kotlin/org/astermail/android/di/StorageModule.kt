@@ -97,8 +97,15 @@ object StorageModule {
 
     @Provides
     @Singleton
-    fun provide_session_key_store(@ApplicationContext context: Context): SessionKeyStore =
+    fun provide_session_key_store(
+        @ApplicationContext context: Context,
+        login_pins: dagger.Lazy<org.astermail.android.auth.LoginProofPinStore>,
+    ): SessionKeyStore =
         SessionKeyStore(context).also { store ->
+            org.astermail.android.crypto.VaultSaltLoginCheck.bind(
+                is_login_salt = { salt -> store.is_login_salt(salt) || login_pins.get().is_saved_login_salt(salt) },
+                remembered_vault_salts = { store.get_remembered_vault_salts() },
+            )
             store.add_clear_listener { org.astermail.android.crypto.PgpDecryptor.clear_caches() }
             store.add_clear_listener { org.astermail.android.mail.message_preloader.clear() }
             store.add_clear_listener { org.astermail.android.crypto.ratchet.AddressIdentity.clear_cache() }

@@ -119,6 +119,7 @@ object CryptoNative {
         require(vault_nonce.size == gcm_nonce_bytes) { "vault_nonce must be $gcm_nonce_bytes bytes" }
         val salt = encrypted_vault.copyOfRange(0, vault_salt_bytes)
         val ciphertext = encrypted_vault.copyOfRange(vault_salt_bytes, encrypted_vault.size)
+        VaultSaltLoginCheck.require_usable_vault_salt(salt)
         val key_bytes = pbkdf2(password, salt, VaultKdf.require_allowed(iterations))
         try {
             return try {

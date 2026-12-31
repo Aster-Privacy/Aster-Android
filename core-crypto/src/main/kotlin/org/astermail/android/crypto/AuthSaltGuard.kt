@@ -80,3 +80,28 @@ object AuthSaltGuard {
         return diff == 0
     }
 }
+
+object VaultSaltLoginCheck {
+    @Volatile
+    private var login_salt_source: (ByteArray) -> Boolean = { false }
+
+    @Volatile
+    private var remembered_source: () -> Collection<ByteArray> = { emptyList() }
+
+    fun bind(is_login_salt: (ByteArray) -> Boolean, remembered_vault_salts: () -> Collection<ByteArray>) {
+        login_salt_source = is_login_salt
+        remembered_source = remembered_vault_salts
+    }
+
+    fun reset() {
+        login_salt_source = { false }
+        remembered_source = { emptyList() }
+    }
+
+    fun require_usable_vault_salt(vault_salt: ByteArray) {
+        if (AuthSaltGuard.collides_with_remembered_salts(vault_salt, remembered_source())) return
+        if (login_salt_source(vault_salt)) {
+            throw AuthSaltCollisionException("vault key salt equals a login salt saved on this device")
+        }
+    }
+}
