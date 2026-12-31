@@ -218,6 +218,11 @@ class RatchetSessionSenderTest {
 
         assertEquals("second-root", RatchetStateMerge.merge(first, second).root_key)
         assertEquals("second-root", RatchetStateMerge.merge(undated, second).root_key)
+
+        val newer = session("fourth", first_identity, epoch = 1, created_at = 2_000L)
+        val used = session("fifth", first_identity, epoch = 5).copy(updated_at = 3_000L)
+
+        assertEquals("fifth-root", RatchetStateMerge.merge(newer, used).root_key)
     }
 
     @Test

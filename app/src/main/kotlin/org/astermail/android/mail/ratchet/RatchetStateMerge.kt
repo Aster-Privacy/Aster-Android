@@ -189,7 +189,9 @@ object RatchetStateMerge {
     private fun newer_session(a: RatchetState, b: RatchetState): RatchetState? {
         if (a.created_at <= 0L || b.created_at <= 0L || a.created_at == b.created_at) return null
         if (!a.session_binding.isNullOrEmpty() && a.session_binding == b.session_binding) return null
-        return if (a.created_at > b.created_at) a else b
+        val newer = if (a.created_at > b.created_at) a else b
+        val older = if (newer === a) b else a
+        return if (older.updated_at < newer.created_at) newer else null
     }
 
     private fun pick_winner(local: RatchetState, remote: RatchetState, remote_versioned: Boolean): RatchetState {
