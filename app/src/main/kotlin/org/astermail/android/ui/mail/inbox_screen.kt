@@ -1909,7 +1909,6 @@ fun InboxScreen(
         val to_remove = selected_ids.toSet()
         if (current_folder == "scheduled") {
             ids.forEach { mail_vm.cancel_scheduled(it) }
-            emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
             exit_select_mode()
             return
         }
@@ -3376,6 +3375,19 @@ fun InboxScreen(
                     )
                     if (ok) exit_select_mode()
                 },
+            )
+        }
+
+        val scheduled_discard_ids by mail_vm.scheduled_discard_ids.collectAsStateWithLifecycle()
+        if (scheduled_discard_ids.isNotEmpty()) {
+            org.astermail.android.design.components.AsterAlertDialog(
+                on_dismiss = { mail_vm.keep_scheduled() },
+                title = stringResource(R.string.scheduled_discard_title),
+                message = stringResource(R.string.scheduled_discard_message),
+                confirm_label = stringResource(R.string.scheduled_discard_confirm),
+                cancel_label = stringResource(R.string.scheduled_discard_keep),
+                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+                on_confirm = { mail_vm.cancel_scheduled_without_copy() },
             )
         }
 
@@ -4933,7 +4945,7 @@ internal fun swipe_action_icon(action: String): androidx.compose.ui.graphics.vec
     else -> TablerIcons.Archive
 }
 
-private fun execute_swipe_action(
+internal fun execute_swipe_action(
     action: String,
     ids: List<String>,
     mail_vm: MailViewModel,
@@ -4949,7 +4961,6 @@ private fun execute_swipe_action(
     if (current_folder == "scheduled") {
         if (action == "delete" || action == "trash" || action == "delete_permanent") {
             ids.forEach { mail_vm.cancel_scheduled(it) }
-            emails.removeAll { (thread_row_covers(it, thread_id, grouping_enabled)) }
         }
         return
     }

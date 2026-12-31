@@ -3027,6 +3027,11 @@
     <string name="revoke_session_confirm">Questo dispositivo viene disconnesso subito e dovrà accedere di nuovo.</string>
     <string name="scheduled_action_failed">Impossibile aggiornare il messaggio programmato</string>
     <string name="scheduled_cancelled">Messaggio programmato annullato</string>
+    <string name="scheduled_discard_title">Annullare senza salvare?</string>
+    <string name="scheduled_discard_message">Impossibile salvare una bozza di questa email. Se la annulli ora, il testo andrà perso.</string>
+    <string name="scheduled_discard_confirm">Annulla senza salvare</string>
+    <string name="scheduled_discard_keep">Mantieni programmata</string>
+    <string name="scheduled_saved_to_drafts">Invio programmato annullato e salvato nelle bozze</string>
     <string name="scheduled_delete">Elimina</string>
     <string name="scheduled_deleted">Messaggio programmato eliminato</string>
     <string name="scheduled_no_subject">(Nessun oggetto)</string>

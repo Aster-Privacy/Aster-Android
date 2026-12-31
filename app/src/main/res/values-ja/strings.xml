@@ -2989,6 +2989,11 @@
     <string name="revoke_session_confirm">この端末はすぐにサインアウトされ、再度サインインが必要になります。</string>
     <string name="scheduled_action_failed">予約送信メールを更新できませんでした</string>
     <string name="scheduled_cancelled">予約送信を取り消しました</string>
+    <string name="scheduled_discard_title">保存せずに取り消しますか？</string>
+    <string name="scheduled_discard_message">このメールの下書きを保存できませんでした。今取り消すと、本文は失われます。</string>
+    <string name="scheduled_discard_confirm">保存せずに取り消す</string>
+    <string name="scheduled_discard_keep">予約を維持</string>
+    <string name="scheduled_saved_to_drafts">予約送信を取り消し、下書きに保存しました</string>
     <string name="scheduled_delete">削除</string>
     <string name="scheduled_deleted">予約送信メールを削除しました</string>
     <string name="scheduled_no_subject">（件名なし）</string>

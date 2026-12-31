@@ -2987,6 +2987,11 @@
     <string name="revoke_session_confirm">이 기기는 즉시 로그아웃되며 다시 로그인해야 합니다.</string>
     <string name="scheduled_action_failed">예약 메일을 업데이트하지 못했습니다</string>
     <string name="scheduled_cancelled">예약 발송을 취소했습니다</string>
+    <string name="scheduled_discard_title">저장하지 않고 취소할까요?</string>
+    <string name="scheduled_discard_message">이 메일의 임시보관본을 저장하지 못했습니다. 지금 취소하면 내용이 사라집니다.</string>
+    <string name="scheduled_discard_confirm">저장하지 않고 취소</string>
+    <string name="scheduled_discard_keep">예약 유지</string>
+    <string name="scheduled_saved_to_drafts">예약 전송을 취소하고 임시보관함에 저장했습니다</string>
     <string name="scheduled_delete">삭제</string>
     <string name="scheduled_deleted">예약 메일을 삭제했습니다</string>
     <string name="scheduled_no_subject">(제목 없음)</string>

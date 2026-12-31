@@ -3008,6 +3008,11 @@
     <string name="revoke_session_confirm">Dieses Gerät wird sofort abgemeldet und muss sich erneut anmelden.</string>
     <string name="scheduled_action_failed">Die geplante Nachricht konnte nicht aktualisiert werden</string>
     <string name="scheduled_cancelled">Geplante Nachricht abgebrochen</string>
+    <string name="scheduled_discard_title">Ohne Speichern abbrechen?</string>
+    <string name="scheduled_discard_message">Von dieser E-Mail konnte kein Entwurf gespeichert werden. Wenn du sie jetzt abbrichst, geht der Text verloren.</string>
+    <string name="scheduled_discard_confirm">Ohne Speichern abbrechen</string>
+    <string name="scheduled_discard_keep">Geplant lassen</string>
+    <string name="scheduled_saved_to_drafts">Geplanter Versand abgebrochen und in den Entwürfen gespeichert</string>
     <string name="scheduled_delete">Löschen</string>
     <string name="scheduled_deleted">Geplante Nachricht gelöscht</string>
     <string name="scheduled_no_subject">(Kein Betreff)</string>

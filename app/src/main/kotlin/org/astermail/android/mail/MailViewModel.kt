@@ -1421,6 +1421,9 @@ class MailViewModel @Inject constructor(
     val trust_dismissed_ids: StateFlow<Set<String>> = _trust_dismissed_ids.asStateFlow()
     val toast_events: SharedFlow<ToastEvent> = _toast_events.asSharedFlow()
 
+    private val _scheduled_discard_ids = MutableStateFlow<Set<String>>(emptySet())
+    val scheduled_discard_ids: kotlinx.coroutines.flow.StateFlow<Set<String>> = _scheduled_discard_ids
+
     private val _batch_action_state = kotlinx.coroutines.flow.MutableStateFlow<BatchActionState?>(null)
     val batch_action_state: kotlinx.coroutines.flow.StateFlow<BatchActionState?> = _batch_action_state.asStateFlow()
 
@@ -8023,19 +8026,26 @@ class MailViewModel @Inject constructor(
         success_message: Int,
         remove_locally: Boolean,
         scheduled_step: Int = 0,
-        action: suspend () -> Result<Unit>,
+        saved_message: Int? = null,
+        action: suspend () -> Result<Any>,
     ) {
         viewModelScope.launch {
             val result = action()
             if (result.isSuccess) {
                 confirm_stats_delta(begin_stats_delta(StatsDelta(scheduled = scheduled_step)))
                 if (remove_locally) remove_scheduled_locally(id)
-                emit_toast(context.getString(success_message))
+                val message = saved_message?.takeIf { result.getOrNull() == true } ?: success_message
+                emit_toast(context.getString(message))
                 load_stats()
                 refresh()
             } else {
                 val error = result.exceptionOrNull() ?: java.io.IOException()
                 if (org.astermail.android.is_sending_limited(error)) return@launch
+                if (error is ScheduledDraftCopyException) {
+                    _scheduled_discard_ids.value = _scheduled_discard_ids.value + id
+                    refresh()
+                    return@launch
+                }
                 emit_toast(
                     if (error is org.astermail.android.api.ApiError.Conflict) {
                         context.getString(R.string.scheduled_already_sending)
@@ -8051,11 +8061,37 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    fun cancel_scheduled_without_copy() {
+        val ids = _scheduled_discard_ids.value
+        _scheduled_discard_ids.value = emptySet()
+        ids.forEach { id ->
+            run_scheduled_action(id, R.string.scheduled_cancelled, true, scheduled_step = -1) {
+                repository.cancel_scheduled(id, without_copy = true)
+            }
+        }
+    }
+
+    fun keep_scheduled() {
+        _scheduled_discard_ids.value = emptySet()
+    }
+
     fun delete_scheduled(id: String) =
-        run_scheduled_action(id, R.string.scheduled_deleted, true, scheduled_step = -1) { repository.delete_scheduled(id) }
+        run_scheduled_action(
+            id,
+            R.string.scheduled_deleted,
+            true,
+            scheduled_step = -1,
+            saved_message = R.string.scheduled_saved_to_drafts,
+        ) { repository.cancel_scheduled(id) }
 
     fun cancel_scheduled(id: String) =
-        run_scheduled_action(id, R.string.scheduled_cancelled, true, scheduled_step = -1) { repository.cancel_scheduled(id) }
+        run_scheduled_action(
+            id,
+            R.string.scheduled_cancelled,
+            true,
+            scheduled_step = -1,
+            saved_message = R.string.scheduled_saved_to_drafts,
+        ) { repository.cancel_scheduled(id) }
 
 
     fun send_scheduled_now(id: String) {
