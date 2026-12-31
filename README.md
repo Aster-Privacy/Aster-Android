@@ -45,7 +45,7 @@ If you have any questions or security disclosures, email us at [hello@astermail.
 
 ## License and trademarks
 
-The source code is licensed under the [AGPL v3](LICENSE). The Aster names and logos are trademarks of Aster Communications Inc., and the license doesn't include the right to use them. If you share a modified version, give it its own name, logo, and app icon. For details, see [TRADEMARKS.md](TRADEMARKS.md).
+The source code is licensed under the [AGPL v3](LICENSE). The Aster names and logos are trademarks of Aster Communications Inc., and the license doesn't include the right to use them. If you share a modified version, give it its own name, logo, and app icon. Other companies' names and logos belong to their owners and appear only to identify those products. To ask for permission or report misuse, email [hello@astermail.org](mailto:hello@astermail.org).
 
 ## Contributing
 

@@ -4218,7 +4218,7 @@
     <string name="setup_alias_title">Ваши псевдонимы</string>
     <string name="setup_alias_count">Использовано %1$d из %2$d</string>
     <string name="setup_alias_added">Добавлен</string>
-    <string name="setup_alias_help">Псевдоним — это отдельный адрес для магазинов и сайтов.</string>
+    <string name="setup_alias_help">Псевдоним - это отдельный адрес для магазинов и сайтов.</string>
     <string name="setup_mail_later">Это можно изменить в настройках в любое время.</string>
     <string name="setup_mail_continue">Использовать эти настройки</string>
     <string name="setup_source_old_placeholder">name@example.com</string>
