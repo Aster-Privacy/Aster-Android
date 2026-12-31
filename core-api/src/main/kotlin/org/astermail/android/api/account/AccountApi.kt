@@ -49,6 +49,7 @@ data class SuspensionStatusResponse(
     val suspended_at: String? = null,
     val deletion_eligible_at: String? = null,
     val appeal_url: String? = null,
+    val reason_category: String? = null,
     val export_available: Boolean = false,
 )
 

@@ -2910,6 +2910,9 @@
     <string name="suspended_alert_terms">Servicevoorwaarden van Aster.</string>
     <string name="suspended_since_with_deletion">Dit account is sinds %1$s niet meer beschikbaar. Vanaf %2$s kan het in aanmerking komen voor verwijdering.</string>
     <string name="suspended_since">Dit account is sinds %1$s niet meer beschikbaar.</string>
+    <string name="suspended_reason_bulk_email">Dit account heeft ongevraagde bulkmail verstuurd.</string>
+    <string name="suspended_reason_impersonation">Dit account is gebruikt om zich voor te doen als een persoon of bedrijf, of om anderen te misleiden.</string>
+    <string name="suspended_reason_too_many_accounts">Dit account overschrijdt het aantal accounts dat één persoon mag hebben.</string>
     <string name="suspended_title">Dit account is opgeschort</string>
     <string name="suspended_limited_access">Zolang dit account is opgeschort, kun je bezwaar maken, je gegevens downloaden of uitloggen.</string>
     <string name="suspended_appeal_hint">Als je denkt dat dit een vergissing is, kun je bezwaar maken. Aster beoordeelt elk bezwaar en antwoordt per e-mail.</string>

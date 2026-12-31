@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.astermail.android.R
 import org.astermail.android.SITE_APPEAL_URL
 import org.astermail.android.api.ACCOUNT_SUSPENDED_CODE
 import org.astermail.android.api.ApiError
@@ -57,6 +58,7 @@ class SuspendedAccountViewModel @Inject constructor(
         val is_signing_out: Boolean = false,
         val profile: UserInfo? = null,
         val appeal_url: String? = DEFAULT_APPEAL_URL,
+        val reason: Int? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -82,6 +84,7 @@ class SuspendedAccountViewModel @Inject constructor(
                             deletion_eligible_at = parse_instant(status.deletion_eligible_at),
                             profile = load_profile(),
                             appeal_url = safe_appeal_url(status.appeal_url),
+                            reason = reason_text(status.reason_category),
                         )
                     } else {
                         UiState()
@@ -134,6 +137,13 @@ class SuspendedAccountViewModel @Inject constructor(
 
     companion object {
         const val DEFAULT_APPEAL_URL = SITE_APPEAL_URL
+
+        fun reason_text(category: String?): Int? = when (category) {
+            "bulk_email" -> R.string.suspended_reason_bulk_email
+            "impersonation" -> R.string.suspended_reason_impersonation
+            "too_many_accounts" -> R.string.suspended_reason_too_many_accounts
+            else -> null
+        }
 
         fun safe_appeal_url(raw: String?): String? =
             raw?.trim()?.takeIf { it.startsWith("https://") }
