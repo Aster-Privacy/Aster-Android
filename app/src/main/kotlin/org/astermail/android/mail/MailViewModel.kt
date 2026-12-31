@@ -3430,6 +3430,7 @@ class MailViewModel @Inject constructor(
                 null
             }
             if (thread_gen != thread_load_generation) return@launch
+            if (in_flight == null && on_metered_network(context)) message_preloader.cancel_if_running(item_id)
             if (in_flight != null) {
                 if (close_if_locked(in_flight.item, item_id)) return@launch
                 apply_preloaded_thread(item_id, in_flight, null)
@@ -3819,15 +3820,7 @@ class MailViewModel @Inject constructor(
         }
     }
 
-    private fun preload_allowed(): Boolean {
-        if (org.astermail.android.api.network.low_network_state.active()) return false
-        val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        if (power?.isPowerSaveMode == true) return false
-        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-            ?: return false
-        if (connectivity.activeNetwork == null) return false
-        return !connectivity.isActiveNetworkMetered
-    }
+    private fun preload_allowed(): Boolean = message_preload_allowed(context)
 
     private fun forget_missing_search_item(item_id: String) {
         _search_state.update { state -> state.copy(all_items = state.all_items.filterNot { it.id == item_id }) }
@@ -8458,7 +8451,9 @@ class MailViewModel @Inject constructor(
         viewModelScope.launch { runCatching { repository.dismiss_failed_send(pending_id) } }
     }
 
-    private val preload_requester: (String) -> Unit = { id -> preload_message(id) }
+    private val preload_requester: (String) -> Unit = { id ->
+        if (!on_metered_network(context)) preload_message(id)
+    }
     private val visible_preload_requester: (List<String>) -> Unit = { ids -> preload_visible(ids) }
 
     init {

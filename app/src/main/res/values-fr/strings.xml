@@ -1415,6 +1415,8 @@
     <string name="network">Réseau</string>
     <string name="low_network_mode">Mode réseau bas débit</string>
     <string name="low_network_mode_subtitle">Réduire l\'utilisation des données sur les connexions lentes</string>
+    <string name="mobile_preload_title">Précharger les messages avec les données mobiles</string>
+    <string name="mobile_preload_subtitle">Ouvre les messages plus vite sans Wi-Fi. Consomme plus de données et de batterie. Désactivé en itinérance.</string>
     <string name="low_network_mode_info_title">Mode réseau réduit</string>
 
     <!-- Behavior screen -->

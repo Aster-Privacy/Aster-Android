@@ -528,6 +528,8 @@ private val all_settings_search_index: List<settings_index_entry> = listOf(
     settings_index_entry("accessibility", R.string.settings_accessibility, R.string.low_network_mode, false),
     settings_index_entry("accessibility", R.string.settings_accessibility, R.string.low_network_mode_subtitle, false),
     settings_index_entry("accessibility", R.string.settings_accessibility, R.string.low_network_mode_info_title, false),
+    settings_index_entry("accessibility", R.string.settings_accessibility, R.string.mobile_preload_title, false),
+    settings_index_entry("accessibility", R.string.settings_accessibility, R.string.mobile_preload_subtitle, false),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.settings_behavior, true),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.section_reading_conversations, false),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.immediately, false),

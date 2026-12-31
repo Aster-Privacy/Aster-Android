@@ -1881,6 +1881,8 @@
     <string name="network">नेटवर्क</string>
     <string name="low_network_mode">कम नेटवर्क मोड</string>
     <string name="low_network_mode_subtitle">धीमे कनेक्शन पर डेटा की खपत घटाएं</string>
+    <string name="mobile_preload_title">मोबाइल डेटा पर संदेश पहले से लोड करें</string>
+    <string name="mobile_preload_subtitle">वाई-फ़ाई के बिना संदेश तेज़ी से खुलते हैं। डेटा और बैटरी ज़्यादा खर्च होती है। रोमिंग में बंद रहता है।</string>
     <string name="low_network_mode_info_title">कम नेटवर्क मोड</string>
     <string name="section_reading_conversations">पढ़ना और बातचीत</string>
     <string name="conversation_grouping_subtitle">एक ही बातचीत के ईमेल एक साथ रखें</string>

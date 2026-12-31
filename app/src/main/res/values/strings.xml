@@ -2165,6 +2165,8 @@
     <string name="network">Network</string>
     <string name="low_network_mode">Low network mode</string>
     <string name="low_network_mode_subtitle">Reduce data usage on slow connections</string>
+    <string name="mobile_preload_title">Load messages ahead on mobile data</string>
+    <string name="mobile_preload_subtitle">Opens messages faster away from Wi-Fi. Uses more data and battery. Off while roaming.</string>
     <string name="low_network_mode_info_title">Low network mode</string>
 
     <!-- Behavior screen -->

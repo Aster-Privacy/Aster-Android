@@ -1981,6 +1981,8 @@
     <string name="network">ネットワーク</string>
     <string name="low_network_mode">低速回線モード</string>
     <string name="low_network_mode_subtitle">遅い回線でのデータ使用量を抑えます</string>
+    <string name="mobile_preload_title">モバイルデータ通信でメッセージを先に読み込む</string>
+    <string name="mobile_preload_subtitle">Wi-Fi がない場所でもメッセージが速く開きます。データ量とバッテリーの消費が増えます。ローミング中はオフになります。</string>
     <string name="low_network_mode_info_title">低ネットワークモード</string>
     <string name="section_reading_conversations">閲覧とスレッド</string>
     <string name="conversation_grouping_subtitle">同じ会話のメールをまとめて表示します</string>

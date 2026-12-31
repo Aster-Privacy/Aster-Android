@@ -1988,6 +1988,8 @@
     <string name="network">Netzwerk</string>
     <string name="low_network_mode">Sparmodus für schwache Netze</string>
     <string name="low_network_mode_subtitle">Datenverbrauch bei langsamen Verbindungen senken</string>
+    <string name="mobile_preload_title">Nachrichten über mobile Daten vorab laden</string>
+    <string name="mobile_preload_subtitle">Öffnet Nachrichten ohne WLAN schneller. Verbraucht mehr Daten und Akku. Beim Roaming aus.</string>
     <string name="low_network_mode_info_title">Sparsamer Netzwerkmodus</string>
     <string name="section_reading_conversations">Lesen &amp; Unterhaltungen</string>
     <string name="conversation_grouping_subtitle">E-Mails in derselben Konversation zusammenfassen</string>

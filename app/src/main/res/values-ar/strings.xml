@@ -2011,6 +2011,8 @@
     <string name="network">الشبكة</string>
     <string name="low_network_mode">وضع الشبكة الضعيفة</string>
     <string name="low_network_mode_subtitle">تقليل استهلاك البيانات على الاتصالات البطيئة</string>
+    <string name="mobile_preload_title">تحميل الرسائل مسبقًا عبر بيانات الجوال</string>
+    <string name="mobile_preload_subtitle">يفتح الرسائل أسرع بعيدًا عن شبكة Wi-Fi. يستهلك المزيد من البيانات والبطارية. يتوقف أثناء التجوال.</string>
     <string name="low_network_mode_info_title">وضع الشبكة المنخفضة</string>
     <string name="section_reading_conversations">القراءة والمحادثات</string>
     <string name="conversation_grouping_subtitle">تجميع الرسائل في نفس المحادثة معًا</string>
