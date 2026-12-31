@@ -126,7 +126,7 @@ class MailPollingWorker(
         }
 
         if (inputData.getBoolean(KEY_FORCE_NOTIFY, false)) {
-            notifier.run_forced(prefs)
+            notifier.run_forced(prefs, inputData.getLong(KEY_FORCE_TRIGGER_MS, System.currentTimeMillis()))
             return Result.success()
         }
 
@@ -308,6 +308,7 @@ class MailPollingWorker(
             arrived: Int,
             fetch_limit: Int = arrived.coerceIn(1, 5),
             inbox_arrivals: Int = arrived,
+            trigger_ms: Long = System.currentTimeMillis(),
         ): Boolean {
             if (!is_notify_new_email(context) && !is_notify_replies(context)) return true
             var eligible_count: Int? = null
@@ -455,6 +456,7 @@ class MailPollingWorker(
             }
             if (fresh == null || resolved_sender.isNullOrBlank()) {
                 if (throttled) return true
+                if (!fetched_any_page && message_covers_trigger(context, trigger_ms)) return false
                 when (fallback_alert(fetched_any_page, protected_pending, mute_filters_active)) {
                     FallbackAlert.Audible -> posted_this_run = show_generic(context, generic_count())
                     FallbackAlert.Silent -> posted_this_run = show_generic(context, generic_count(), silent = true)
@@ -583,6 +585,34 @@ class MailPollingWorker(
         private fun shown_subject(item: org.astermail.android.mail.InboxItem, subject: String): String =
             subject_line(subject, is_item_readable(item), localized(context).getString(org.astermail.android.R.string.no_subject))
 
+        private suspend fun is_generic_leftover(
+            repo: MailRepository,
+            inbox: List<org.astermail.android.mail.InboxItem>,
+            floor_ms: Long,
+        ): Boolean {
+            if (protected_folder_tokens(context)?.isEmpty() != true) return false
+            val generic_ms = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(KEY_LAST_GENERIC_MS, 0L)
+            val announced = inbox.filter { was_item_notified(context, it.id) }.mapNotNull { item_arrived_ms(it) }
+            if (!is_generic_answered(generic_ms, announced)) return false
+            val muted = muted_folder_tokens(context)
+            val folders = kotlinx.coroutines.withTimeoutOrNull(UPGRADE_FETCH_TIMEOUT_MS) {
+                repo.list_notifiable_folders().getOrNull()
+            } ?: return false
+            for (folder in folders) {
+                if (folder.label_token in muted) continue
+                val page = kotlinx.coroutines.withTimeoutOrNull(UPGRADE_FETCH_TIMEOUT_MS) {
+                    repo.fetch_inbox(
+                        limit = FORCED_FETCH_LIMIT,
+                        label_token = folder.label_token,
+                        backfill_envelopes = true,
+                    ).getOrNull()
+                } ?: return false
+                if (pick_notifiable_candidates(context, page.items, floor_ms).isNotEmpty()) return false
+            }
+            return true
+        }
+
         suspend fun upgrade_notification(item_id: String?, account_tag: String): Boolean {
             if (current_account_tag(context) != account_tag) return true
             if (!is_upgrade_target_shown(context, item_id)) return true
@@ -600,9 +630,12 @@ class MailPollingWorker(
                 val page = kotlinx.coroutines.withTimeoutOrNull(UPGRADE_FETCH_TIMEOUT_MS) {
                     repo.fetch_inbox(limit = FORCED_FETCH_LIMIT, backfill_envelopes = true).getOrNull()
                 } ?: return false
-                pick_notifiable_candidates(context, page.items, floor_ms)
-                    .firstOrNull { is_item_readable(it) }
-                    ?: return false
+                val candidates = pick_notifiable_candidates(context, page.items, floor_ms)
+                candidates.firstOrNull { is_item_readable(it) } ?: run {
+                    if (candidates.isNotEmpty() || !is_generic_leftover(repo, page.items, floor_ms)) return false
+                    notify_lock.withLock { cancel_notification_ids(context, setOf(NOTIFICATION_ID)) }
+                    return true
+                }
             } else {
                 val raw = try {
                     kotlinx.coroutines.withTimeoutOrNull(UPGRADE_FETCH_TIMEOUT_MS) {
@@ -736,8 +769,11 @@ class MailPollingWorker(
             }
         }
 
-        suspend fun run_forced(prefs: android.content.SharedPreferences) {
-            notify_for_new_mail(1, fetch_limit = FORCED_FETCH_LIMIT)
+        suspend fun run_forced(
+            prefs: android.content.SharedPreferences,
+            trigger_ms: Long = System.currentTimeMillis(),
+        ) {
+            notify_for_new_mail(1, fetch_limit = FORCED_FETCH_LIMIT, trigger_ms = trigger_ms)
             if (posted_this_run) advance_baseline_for_push(prefs)
             reconcile_active_notifications()
         }
@@ -778,6 +814,7 @@ class MailPollingWorker(
         const val WORK_NAME_IMMEDIATE = "mail_polling_immediate"
         const val KEY_TEST_COUNT = "test_count"
         const val KEY_FORCE_NOTIFY = "force_notify"
+        const val KEY_FORCE_TRIGGER_MS = "force_trigger_ms"
         const val KEY_RECONCILE_ONLY = "reconcile_only"
         const val WORK_NAME_RECONCILE = "mail_notification_reconcile"
         const val EXTRA_NOTIFIED_ITEM_ID = "org.astermail.android.notified_item_id"
@@ -830,7 +867,7 @@ class MailPollingWorker(
         private const val KEY_LAST_BILLING_CHECK_MS = "last_billing_check_ms"
         private const val BILLING_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
         private const val WORKER_IN_FLIGHT_GRACE_MS = 90_000L
-        private const val KEY_LAST_MESSAGE_NOTIFY_MS = "last_message_notify_ms"
+        internal const val KEY_LAST_MESSAGE_NOTIFY_MS = "last_message_notify_ms"
         const val MESSAGE_NOTIFY_DEDUPE_WINDOW_MS = 90_000L
         private const val KEY_LAST_GENERIC_COUNT = "last_generic_notify_count"
         private const val KEY_LAST_GENERIC_MS = "last_generic_notify_ms"
@@ -1306,7 +1343,11 @@ class MailPollingWorker(
             )
         }
 
-        suspend fun notify_now(context: Context, fetch_timeout_ms: Long = PUSH_FETCH_TIMEOUT_MS) {
+        suspend fun notify_now(
+            context: Context,
+            fetch_timeout_ms: Long = PUSH_FETCH_TIMEOUT_MS,
+            trigger_ms: Long = System.currentTimeMillis(),
+        ) {
             val started_ms = android.os.SystemClock.elapsedRealtime()
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return
@@ -1319,7 +1360,7 @@ class MailPollingWorker(
                 org.astermail.android.api.auth.refresh_if_expiring(token_store.access_token, refresher)
             }
             val notifier = Notifier(context)
-            notifier.run_forced(prefs)
+            notifier.run_forced(prefs, trigger_ms)
             val targets = inline_upgrade_targets.take_all()
             if (targets.isEmpty()) return
             if (keys_sealed(context)) {
@@ -1352,7 +1393,7 @@ class MailPollingWorker(
             }
         }
 
-        fun enqueue_forced_notify(context: Context) {
+        fun enqueue_forced_notify(context: Context, trigger_ms: Long = System.currentTimeMillis()) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return
             val constraints = Constraints.Builder()
@@ -1368,7 +1409,12 @@ class MailPollingWorker(
                         setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     }
                 }
-                .setInputData(Data.Builder().putBoolean(KEY_FORCE_NOTIFY, true).build())
+                .setInputData(
+                    Data.Builder()
+                        .putBoolean(KEY_FORCE_NOTIFY, true)
+                        .putLong(KEY_FORCE_TRIGGER_MS, trigger_ms)
+                        .build(),
+                )
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 WORK_NAME_IMMEDIATE,
@@ -1415,6 +1461,18 @@ class MailPollingWorker(
                 redacted_public_version = private_mode || has_sender_avatar || has_code,
             )
         }
+
+        fun is_trigger_covered(last_message_ms: Long, trigger_ms: Long): Boolean =
+            last_message_ms > 0L && last_message_ms > trigger_ms - MESSAGE_NOTIFY_DEDUPE_WINDOW_MS
+
+        fun is_generic_answered(generic_ms: Long, announced_ms: List<Long>): Boolean =
+            generic_ms > 0L && announced_ms.any { it in (generic_ms - GENERIC_ALERT_COVER_MS)..generic_ms }
+
+        fun message_covers_trigger(context: Context, trigger_ms: Long): Boolean =
+            is_trigger_covered(
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getLong(KEY_LAST_MESSAGE_NOTIFY_MS, 0L),
+                trigger_ms,
+            )
 
         private fun message_notified_recently(context: Context): Boolean {
             val last = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1778,14 +1836,16 @@ class MailPollingWorker(
                 org.astermail.android.ui.mail.is_aster_system_address(sender_email)
             if (system_notice && !NotificationDedupe.track_system_mail(context, item_id, message_id, sender_email)) return
             val manager = NotificationManagerCompat.from(context)
-            manager.cancel(NOTIFICATION_ID)
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .remove(KEY_LAST_GENERIC_COUNT)
-                .remove(KEY_LAST_GENERIC_MS)
-                .apply { if (!updates_existing) putLong(KEY_LAST_MESSAGE_NOTIFY_MS, System.currentTimeMillis()) }
-                .commit()
-            manager.notify(message_id, builder.build())
+            synchronized(this) {
+                manager.cancel(NOTIFICATION_ID)
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(KEY_LAST_GENERIC_COUNT)
+                    .remove(KEY_LAST_GENERIC_MS)
+                    .apply { if (!updates_existing) putLong(KEY_LAST_MESSAGE_NOTIFY_MS, System.currentTimeMillis()) }
+                    .commit()
+                manager.notify(message_id, builder.build())
+            }
             post_group_summary(context, manager, message_id)
             if (system_notice && !NotificationDedupe.system_mail_tracked(context, item_id, message_id)) {
                 cancel_notification_id(context, message_id)

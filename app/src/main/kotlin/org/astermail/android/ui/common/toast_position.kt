@@ -16,6 +16,9 @@
 
 package org.astermail.android.ui.common
 
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
 enum class ToastEdge { top, bottom }
 
 const val toast_position_top = "top"
@@ -88,10 +91,26 @@ internal fun toast_hidden_offset(edge: ToastEdge, card_height_px: Float, margin_
 
 internal fun toast_swipe_dismisses(edge: ToastEdge, offset_px: Float, velocity_px: Float, distance_px: Float, speed_px: Float): Boolean {
     val sign = toast_enter_sign(edge)
-    return offset_px * sign > distance_px || velocity_px * sign > speed_px
+    val speed = velocity_px * sign
+    if (speed < -speed_px) return false
+    return offset_px * sign > distance_px || speed > speed_px
 }
 
 internal fun toast_drag_translation(edge: ToastEdge, offset_px: Float, resistance: Float): Float {
     val toward_edge = offset_px * toast_enter_sign(edge) > 0f
     return if (toward_edge) offset_px else offset_px * resistance
+}
+
+internal const val toast_swipe_exit_min_ms = 90
+internal const val toast_swipe_exit_max_ms = 160
+
+internal fun toast_swipe_exit_distance(offset_px: Float, card_height_px: Float, margin_px: Float): Float =
+    (card_height_px + margin_px - abs(offset_px)).coerceAtLeast(card_height_px * 0.6f)
+
+internal fun toast_swipe_exit_ms(distance_px: Float, velocity_px: Float): Int {
+    val speed = abs(velocity_px)
+    if (speed < 1f) return toast_swipe_exit_max_ms
+    return (distance_px / speed * 1000f)
+        .coerceIn(toast_swipe_exit_min_ms.toFloat(), toast_swipe_exit_max_ms.toFloat())
+        .roundToInt()
 }

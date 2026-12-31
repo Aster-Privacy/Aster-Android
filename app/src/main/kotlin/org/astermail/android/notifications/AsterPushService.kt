@@ -88,10 +88,11 @@ class AsterPushService : PushService() {
     }
 
     private fun fetch_and_notify(context: Context) {
+        val trigger_ms = System.currentTimeMillis()
         runBlocking {
             settle_push_fetch(
-                fetch_now = { MailPollingWorker.notify_now(context) },
-                enqueue_fallback = { MailPollingWorker.enqueue_forced_notify(context) },
+                fetch_now = { MailPollingWorker.notify_now(context, trigger_ms = trigger_ms) },
+                enqueue_fallback = { MailPollingWorker.enqueue_forced_notify(context, trigger_ms) },
             )
         }
     }

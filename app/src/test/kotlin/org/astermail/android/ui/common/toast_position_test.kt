@@ -138,4 +138,20 @@ class toast_position_test {
         assertEquals(50f, toast_drag_translation(ToastEdge.bottom, 50f, 0.32f), 0.001f)
         assertEquals(-16f, toast_drag_translation(ToastEdge.bottom, -50f, 0.32f), 0.001f)
     }
+
+    @Test
+    fun a_swipe_that_turns_back_keeps_the_toast() {
+        assertFalse(toast_swipe_dismisses(ToastEdge.bottom, 60f, -900f, 44f, 420f))
+        assertFalse(toast_swipe_dismisses(ToastEdge.top, -60f, 900f, 44f, 420f))
+    }
+
+    @Test
+    fun the_exit_keeps_the_speed_of_the_finger_and_stays_short() {
+        assertEquals(100, toast_swipe_exit_ms(100f, 1000f))
+        assertEquals(100, toast_swipe_exit_ms(100f, -1000f))
+        assertEquals(toast_swipe_exit_min_ms, toast_swipe_exit_ms(100f, 9000f))
+        assertEquals(toast_swipe_exit_max_ms, toast_swipe_exit_ms(100f, 0f))
+        assertEquals(80f, toast_swipe_exit_distance(20f, 80f, 20f), 0.001f)
+        assertEquals(48f, toast_swipe_exit_distance(-300f, 80f, 20f), 0.001f)
+    }
 }
