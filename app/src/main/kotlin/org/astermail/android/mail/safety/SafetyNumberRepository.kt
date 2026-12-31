@@ -168,7 +168,11 @@ class SafetyNumberRepository @Inject constructor(
                 if (used != null && used.result == PrekeyBindingResult.VERIFIED &&
                     pins.is_trusted_identity(email, used.identity_key) &&
                     scoped_entry != null && bundle != null &&
-                    !pins.serves_flagged_identity(email, listOf(scoped_entry.kem_identity_key, bundle.kem_identity_key))
+                    !pins.serves_flagged_identity(
+                        email,
+                        listOf(scoped_entry.kem_identity_key, bundle.kem_identity_key),
+                        used.identity_key,
+                    )
                 ) {
                     pins.drop_reverted_changes(email)
                 }

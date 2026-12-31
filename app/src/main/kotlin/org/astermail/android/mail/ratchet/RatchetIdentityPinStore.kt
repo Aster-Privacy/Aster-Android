@@ -376,12 +376,15 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
-    fun serves_flagged_identity(email: String, identity_keys_b64: List<String>): Boolean {
+    fun serves_flagged_identity(email: String, identity_keys_b64: List<String>, used_identity_key_b64: String): Boolean {
         val contact = contact_of(email) ?: return true
         refresh_scope()
         val served = identity_keys_b64.map { fingerprint(it) ?: return true }.toSet()
+        val used = fingerprint(used_identity_key_b64) ?: return true
         return synchronized(pending_guard) {
-            pending.value.any { concerns(it, contact) && it.current_fingerprint in served }
+            pending.value.any {
+                concerns(it, contact) && it.current_fingerprint in served && it.current_fingerprint != used
+            }
         }
     }
 

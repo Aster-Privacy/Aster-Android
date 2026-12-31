@@ -418,6 +418,18 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
+    fun `a new owner signed key that is served returns to verified`() = runTest {
+        val numbers = verified_primary(owner_signed_account_bundle(new_source()))
+        val replacement = owner_signed_account_bundle(new_source())
+        assertTrue(store.adopt_endorsed_identity(own_conversation, peer_alias, replacement.kem_identity_key, 3L))
+        assertTrue(store.has_pending_change(peer_alias))
+        serve_primary(replacement)
+
+        assertEquals(SafetyNumberState.VERIFIED, confirm(numbers))
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
     fun `an alias with its own account key returns to verified`() = runTest {
         val numbers = verified_contact()
         serve_account_bundle(owner_signed_account_bundle(new_source()))
