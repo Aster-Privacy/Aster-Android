@@ -49,6 +49,8 @@ data class IdentityChange(
     val current_fingerprint: String,
     val observed_at: Long,
     val revertible: Boolean = false,
+    val holds_send: Boolean = false,
+    val matches_saved_keys: Boolean = false,
 )
 
 data class OwnAddressPins(
@@ -130,6 +132,7 @@ class RatchetIdentityPinStore @Inject constructor(
                                 previous_fingerprint = stored.orEmpty(),
                                 current_fingerprint = current,
                                 observed_at = observed_at,
+                                holds_send = holds_send_locked(conversation_id),
                             )
                         prefs.edit()
                             .putString(scoped(scope, pending_key), encode_pending(updated))
@@ -194,7 +197,18 @@ class RatchetIdentityPinStore @Inject constructor(
         if (is_unreadable(scope, conversation_id, peer_email)) return@withLock
         val toward_retired = is_retired_or_unreadable(scope, conversation_id, peer_email, current)
         synchronized(pending_guard) {
-            if (toward_retired && pending.value.any { it.conversation_id == conversation_id }) return@withLock
+            if (toward_retired && pending.value.any { it.conversation_id == conversation_id }) {
+                val held = pending.value.map {
+                    if (it.conversation_id == conversation_id) {
+                        it.copy(holds_send = true, matches_saved_keys = false)
+                    } else {
+                        it
+                    }
+                }
+                prefs.edit().putString(scoped(scope, pending_key), encode_pending(held)).commit()
+                pending.value = held
+                return@withLock
+            }
             val revertible = pending.value
                 .filter { it.conversation_id == conversation_id }
                 .all { it.revertible && it.current_fingerprint == current }
@@ -206,6 +220,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     current_fingerprint = current,
                     observed_at = observed_at,
                     revertible = revertible,
+                    holds_send = true,
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated
@@ -364,6 +379,29 @@ class RatchetIdentityPinStore @Inject constructor(
         refresh_scope()
         return synchronized(pending_guard) { pending.value.any { concerns(it, contact) } }
     }
+
+    fun has_held_send_change(email: String): Boolean {
+        val contact = contact_of(email) ?: return false
+        refresh_scope()
+        return synchronized(pending_guard) { pending.value.any { it.holds_send && concerns(it, contact) } }
+    }
+
+    suspend fun mark_held_changes_match_saved_keys(email: String): Unit = mutex.withLock {
+        val contact = contact_of(email) ?: return@withLock
+        val scope = refresh_scope()
+        synchronized(pending_guard) {
+            val updated = pending.value.map {
+                if (it.holds_send && concerns(it, contact)) it.copy(matches_saved_keys = true) else it
+            }
+            if (updated != pending.value) {
+                prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
+                pending.value = updated
+            }
+        }
+    }
+
+    private fun holds_send_locked(conversation_id: String): Boolean =
+        pending.value.any { it.conversation_id == conversation_id && it.holds_send }
 
     private fun concerns(change: IdentityChange, contact: PinContact): Boolean =
         owner_change_contact_id(change.conversation_id) == contact.id ||
@@ -817,7 +855,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     .filter { it.conversation_id == conversation_id }
                     .all { it.revertible && it.current_fingerprint == current }
                 pending.value.filterNot { it.conversation_id == conversation_id } +
-                    change.copy(revertible = revertible)
+                    change.copy(revertible = revertible, holds_send = holds_send_locked(conversation_id))
             }
             updated?.let { editor.putString(scoped(scope, pending_key), encode_pending(it)) }
             val committed = synchronized(contact_guard) {
@@ -943,6 +981,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     previous_fingerprint = previous,
                     current_fingerprint = current,
                     observed_at = observed_at,
+                    holds_send = holds_send_locked(conversation_id),
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated
@@ -1102,7 +1141,9 @@ class RatchetIdentityPinStore @Inject constructor(
             val revertible = from_send && same_owner.all {
                 it.revertible && it.current_fingerprint.equals(served_fingerprint, ignoreCase = true)
             }
+            val holds_send = from_send || same_owner.any { it.holds_send }
             if (known != null && known.conversation_id == marker && known.revertible == revertible &&
+                known.holds_send == holds_send && !(from_send && known.matches_saved_keys) &&
                 known.current_fingerprint.equals(served_fingerprint, ignoreCase = true)
             ) return
             val updated = pending.value.filterNot { owner_change_contact_id(it.conversation_id) == contact.id } +
@@ -1113,6 +1154,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     current_fingerprint = served_fingerprint,
                     observed_at = observed_at,
                     revertible = revertible,
+                    holds_send = holds_send,
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated
@@ -1979,7 +2021,7 @@ class RatchetIdentityPinStore @Inject constructor(
             val updated = pending.value.filterNot { PinIdentity.canonical_id(it.sender_email) == normalized }
             if (!adopt(scope, accepted, updated)) return emptyList()
             pending.value = updated
-            return accepted
+            return accepted.filterNot { it.matches_saved_keys }
         }
     }
 
@@ -1990,7 +2032,7 @@ class RatchetIdentityPinStore @Inject constructor(
             if (accepted.isEmpty()) return emptyList()
             if (!adopt(scope, accepted, emptyList())) return emptyList()
             pending.value = emptyList()
-            return accepted
+            return accepted.filterNot { it.matches_saved_keys }
         }
     }
 
@@ -2010,12 +2052,13 @@ class RatchetIdentityPinStore @Inject constructor(
             } else {
                 editor.putString(scoped(scope, pending_key), encode_pending(remaining))
             }
-            val disputed_owners = accepted
+            val moving = accepted.filterNot { it.matches_saved_keys }
+            val disputed_owners = moving
                 .mapNotNull { change -> owner_change_contact_id(change.conversation_id)?.let { it to change } }
                 .groupBy({ it.first }, { it.second.current_fingerprint.lowercase(java.util.Locale.ROOT) })
                 .filterValues { it.distinct().size > 1 }
                 .keys
-            accepted.forEach { change ->
+            moving.forEach { change ->
                 val owner_id = owner_change_contact_id(change.conversation_id)
                 if (owner_id != null && owner_id in disputed_owners) return@forEach
                 if (change.conversation_id.isNotBlank() && change.current_fingerprint.isNotBlank()) {
@@ -2173,6 +2216,8 @@ class RatchetIdentityPinStore @Inject constructor(
                     current_fingerprint = row.optString("n"),
                     observed_at = row.optLong("t"),
                     revertible = row.optBoolean("r", false),
+                    holds_send = row.optBoolean("h", false),
+                    matches_saved_keys = row.optBoolean("m", false),
                 ),
             )
         }
@@ -2189,7 +2234,9 @@ class RatchetIdentityPinStore @Inject constructor(
                     .put("p", change.previous_fingerprint)
                     .put("n", change.current_fingerprint)
                     .put("t", change.observed_at)
-                    .put("r", change.revertible),
+                    .put("r", change.revertible)
+                    .put("h", change.holds_send)
+                    .put("m", change.matches_saved_keys),
             )
         }
         return array.toString()
