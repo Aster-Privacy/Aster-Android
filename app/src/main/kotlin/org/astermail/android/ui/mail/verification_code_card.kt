@@ -76,7 +76,7 @@ internal fun code_card_value(
 }
 
 @Composable
-internal fun verification_code_card(code: String) {
+internal fun verification_code_card(code: String, on_copied: () -> Unit) {
     val colors = AsterMaterial.colors
     val context = LocalContext.current
     val copy_label = stringResource(R.string.copy_code_value, code)
@@ -126,6 +126,7 @@ internal fun verification_code_card(code: String) {
                         show_copy_failed_toast(context)
                     } else {
                         if (!system_confirms_copy()) app_toast.show(context.getString(R.string.code_copied))
+                        on_copied()
                     }
                 },
                 modifier = Modifier

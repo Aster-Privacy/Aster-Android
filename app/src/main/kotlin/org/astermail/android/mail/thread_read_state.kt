@@ -34,3 +34,14 @@ internal fun thread_with_read(state: ThreadUiState, item_id: String, is_read: Bo
         },
     )
 }
+
+internal fun has_other_unread(state: ThreadUiState, item_id: String): Boolean {
+    if (state.messages.any {
+            it.id != item_id && !it.is_read && !it.is_trashed && it.raw_item.item_type == "received"
+        }
+    ) {
+        return true
+    }
+    val unloaded = state.has_more_messages || state.is_partial || state.pending_message_count > 0
+    return unloaded && (state.item?.raw_item?.thread_unread_count ?: 0) > 1
+}

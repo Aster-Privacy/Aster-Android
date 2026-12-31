@@ -56,7 +56,7 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
         }
         if (intent.action == ACTION_COPY_CODE) {
             if (gate(context, 0, posted_with_auth = true) != NotificationActionGate.Apply) return
-            copy_code(context, intent.getStringExtra(EXTRA_CODE))
+            handle_copy_code(context, intent)
             return
         }
         val item_id = intent.getStringExtra(EXTRA_ITEM_ID)?.takeIf { it.isNotBlank() } ?: return
@@ -72,6 +72,22 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
             MailPollingWorker.actions_posted_with_auth(context, notification_id)
         }.getOrDefault(false)
         if (gate(context, notification_id, posted_with_auth) != NotificationActionGate.Apply) return
+        apply_to_mail(
+            context,
+            item_id,
+            action,
+            notification_id,
+            intent.getStringExtra(MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT).orEmpty(),
+        )
+    }
+
+    private fun apply_to_mail(
+        context: Context,
+        item_id: String,
+        action: String,
+        notification_id: Int,
+        account: String,
+    ) {
         runCatching {
             if (notification_id != 0) {
                 MailPollingWorker.cancel_notification_id(context, notification_id)
@@ -80,12 +96,7 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
             }
         }
         runCatching { MailPollingWorker.mark_item_notified(context, item_id) }
-        MailNotificationActionWorker.enqueue(
-            context,
-            item_id,
-            action,
-            intent.getStringExtra(MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT).orEmpty(),
-        )
+        MailNotificationActionWorker.enqueue(context, item_id, action, account)
     }
 
     private fun gate(context: Context, notification_id: Int, posted_with_auth: Boolean): NotificationActionGate {
@@ -103,8 +114,22 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
         return gate
     }
 
-    private fun copy_code(context: Context, code: String?) {
-        if (code.isNullOrBlank()) return
+    internal fun handle_copy_code(context: Context, intent: Intent) {
+        if (!copy_code(context, intent.getStringExtra(EXTRA_CODE))) return
+        val item_id = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
+        val account = intent.getStringExtra(MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT).orEmpty()
+        if (!marks_copied_code_read(item_id, account, MailPollingWorker.current_account_tag(context))) return
+        apply_to_mail(
+            context,
+            item_id,
+            MailNotificationActionWorker.ACTION_MARK_READ,
+            intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0),
+            account,
+        )
+    }
+
+    private fun copy_code(context: Context, code: String?): Boolean {
+        if (code.isNullOrBlank()) return false
         val local = org.astermail.android.settings.app_language.wrap(context)
         val copied = write_sensitive_to_clipboard(context, local.getString(R.string.app_name), code)
         if (!copied) {
@@ -112,6 +137,7 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
         } else if (!system_confirms_copy()) {
             show_toast(context, local.getString(R.string.code_copied))
         }
+        return copied
     }
 
     companion object {
@@ -124,5 +150,8 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
         const val EXTRA_CODE = "mail_notification_code"
         const val EXTRA_ITEM_ID = "mail_notification_item_id"
         const val EXTRA_NOTIFICATION_ID = "mail_notification_id"
+
+        fun marks_copied_code_read(item_id: String, notified_account: String, current_account: String): Boolean =
+            item_id.isNotBlank() && notified_account.isNotBlank() && notified_account == current_account
     }
 }

@@ -2029,6 +2029,7 @@ fun MailDetailScreen(
                                 allow_auto_translate = !is_spam,
                                 show_code_card = !is_spam,
                                 code_card_subject = email?.subject,
+                                on_code_copied = { mail_vm.mark_copied_code_read(msg.id) },
                                 translation_subject = if (msg.id == subject_translation_owner) email?.subject else null,
                                 on_subject_translated = { translated ->
                                     if (msg.id == subject_translation_owner) translated_thread_subject = translated
@@ -3886,6 +3887,7 @@ internal fun expanded_message(
     on_subject_translated: (String?) -> Unit = {},
     show_code_card: Boolean = false,
     code_card_subject: String? = null,
+    on_code_copied: () -> Unit = {},
     trust_links_enabled: Boolean = false,
     trust_dismissed: Boolean = false,
     trust_reported: Boolean = false,
@@ -4506,7 +4508,7 @@ internal fun expanded_message(
             )
         }
         AsterExpandVisibility(visible = card_code != null) {
-            if (card_code != null) verification_code_card(code = card_code)
+            if (card_code != null) verification_code_card(code = card_code, on_copied = on_code_copied)
         }
         if (!is_pending_send && !msg.is_undecryptable && !msg.is_body_pending) {
             invite_card(
