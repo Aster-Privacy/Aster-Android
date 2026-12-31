@@ -75,10 +75,35 @@ data class OAuthAuthorizeRequest(
     val account_data_nonce: String,
     val integrity_hash: String,
     val tag_token: String? = null,
+    val return_to: String? = null,
 )
 
 @Serializable
 data class OAuthAuthorizeResponse(val authorize_url: String = "")
+
+@Serializable
+data class OAuthCompleteRequest(
+    val state: String,
+    val code: String,
+)
+
+@Serializable
+data class OAuthCompleteResponse(
+    val success: Boolean = false,
+    val provider: String? = null,
+    val reason: String? = null,
+)
+
+@Serializable
+data class ExternalSource(
+    val source_id: String = "",
+    val kind: String = "",
+    val account_token: String? = null,
+    val tag_token: String? = null,
+)
+
+@Serializable
+data class ExternalSourcesResponse(val sources: List<ExternalSource> = emptyList())
 
 @Serializable
 data class ManualImapCredentials(
@@ -117,6 +142,7 @@ data class UpdateAccountRequest(
     val credentials: ManualImapCredentials? = null,
     val is_enabled: Boolean? = null,
     val protocol: String? = null,
+    val tag_token: String? = null,
 )
 
 @Serializable
@@ -218,7 +244,9 @@ data class ExternalAccountSendResponse(
 
 interface ExternalAccountsApi {
     suspend fun list_accounts(): ExternalAccountListResponse
+    suspend fun list_sources(): ExternalSourcesResponse
     suspend fun start_oauth(req: OAuthAuthorizeRequest): OAuthAuthorizeResponse
+    suspend fun complete_oauth(req: OAuthCompleteRequest): OAuthCompleteResponse
     suspend fun create_manual(req: CreateManualAccountRequest): ExternalAccount
     suspend fun delete_account(account_token: String): SuccessResponse
     suspend fun update_account(req: UpdateAccountRequest): ExternalAccount
@@ -250,6 +278,16 @@ class ExternalAccountsApiImpl(private val client: ApiClient) : ExternalAccountsA
 
     override suspend fun start_oauth(req: OAuthAuthorizeRequest): OAuthAuthorizeResponse =
         decode(client.http.post("${client.base_url}$base/oauth/authorize") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(req)
+        })
+
+    override suspend fun list_sources(): ExternalSourcesResponse =
+        decode(client.http.get("${client.base_url}$base/sources"))
+
+    override suspend fun complete_oauth(req: OAuthCompleteRequest): OAuthCompleteResponse =
+        decode(client.http.post("${client.base_url}$base/oauth/complete") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(req)

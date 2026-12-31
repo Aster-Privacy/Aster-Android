@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">同期に失敗しました。アカウントの認証情報を確認してもう一度お試しください。</string>
     <string name="ext_manual_saved">アカウントを追加しました。同期を開始しています…</string>
     <string name="ext_last_sync">最終同期：%1$s</string>
-    <string name="ext_section_oauth">クイックスイッチ</string>
+    <string name="ext_section_oauth">プロバイダーでサインイン</string>
+    <string name="ext_error_oauth_not_connected">アカウントを連携できませんでした。もう一度サインインしてください。</string>
+    <string name="ext_error_oauth_denied">サインインがキャンセルされたため、アカウントは連携されませんでした。</string>
+    <string name="ext_error_oauth_expired">サインインの有効期限が切れました。もう一度サインインしてください。</string>
+    <string name="ext_error_oauth_limit">ご利用のプランで連携できるアカウント数の上限に達しました。</string>
+    <string name="ext_error_oauth_wrong_account">このサインインは別のAsterアカウントで開始されました。そのアカウントに切り替えるか、ここでもう一度サインインしてください。</string>
+    <string name="ext_label_missing">このアカウントにはラベルがないため、メールは受信トレイにのみ表示されます。ラベルを作成すると、このアカウントの新着メールを分けて表示できます。</string>
+    <string name="ext_label_created">ラベルを作成しました</string>
+    <string name="ext_error_label_failed">ラベルを作成できませんでした。もう一度お試しください。</string>
     <string name="ext_oauth_body">プロバイダーでサインインして、アカウントを1ステップで連携します。</string>
     <string name="ext_oauth_connect_microsoft">Microsoftでサインイン</string>
     <string name="ext_oauth_connect_yahoo">Yahooでサインイン</string>

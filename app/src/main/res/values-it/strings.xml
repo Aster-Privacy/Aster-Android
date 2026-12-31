@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">Sincronizzazione non riuscita. Verifica le credenziali dell\'account e riprova.</string>
     <string name="ext_manual_saved">Account aggiunto. Sincronizzazione in corso…</string>
     <string name="ext_last_sync">Ultima sincronizzazione: %1$s</string>
-    <string name="ext_section_oauth">Cambio rapido</string>
+    <string name="ext_section_oauth">Accedi con il tuo provider</string>
+    <string name="ext_error_oauth_not_connected">Impossibile collegare l\'account. Accedi di nuovo.</string>
+    <string name="ext_error_oauth_denied">Hai annullato l\'accesso, quindi non è stato collegato alcun account.</string>
+    <string name="ext_error_oauth_expired">L\'accesso è scaduto. Accedi di nuovo.</string>
+    <string name="ext_error_oauth_limit">Hai raggiunto il numero di account collegati incluso nel tuo piano.</string>
+    <string name="ext_error_oauth_wrong_account">Hai iniziato questo accesso da un altro account Aster. Passa a quell\'account o accedi di nuovo qui.</string>
+    <string name="ext_label_missing">Questo account non ha un\'etichetta, quindi la sua posta appare solo nella posta in arrivo. Crea un\'etichetta per vedere separatamente la nuova posta di questo account.</string>
+    <string name="ext_label_created">Etichetta creata</string>
+    <string name="ext_error_label_failed">Impossibile creare l\'etichetta. Riprova.</string>
     <string name="ext_oauth_body">Accedi con il tuo provider per collegare un account in un solo passaggio.</string>
     <string name="ext_oauth_connect_microsoft">Accedi con Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Accedi con Yahoo</string>

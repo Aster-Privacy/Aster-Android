@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">동기화에 실패했습니다. 계정 자격 증명을 확인한 후 다시 시도하세요.</string>
     <string name="ext_manual_saved">계정이 추가되었습니다. 동기화를 시작합니다…</string>
     <string name="ext_last_sync">마지막 동기화: %1$s</string>
-    <string name="ext_section_oauth">빠른 연결</string>
+    <string name="ext_section_oauth">제공업체로 로그인</string>
+    <string name="ext_error_oauth_not_connected">계정을 연결할 수 없습니다. 다시 로그인하세요.</string>
+    <string name="ext_error_oauth_denied">로그인을 취소하여 계정이 연결되지 않았습니다.</string>
+    <string name="ext_error_oauth_expired">로그인이 만료되었습니다. 다시 로그인하세요.</string>
+    <string name="ext_error_oauth_limit">요금제에 포함된 연결 계정 수에 도달했습니다.</string>
+    <string name="ext_error_oauth_wrong_account">다른 Aster 계정에서 시작한 로그인입니다. 해당 계정으로 전환하거나 여기에서 다시 로그인하세요.</string>
+    <string name="ext_label_missing">이 계정에는 라벨이 없어 메일이 받은편지함에만 표시됩니다. 라벨을 만들면 이 계정의 새 메일을 따로 볼 수 있습니다.</string>
+    <string name="ext_label_created">라벨을 만들었습니다</string>
+    <string name="ext_error_label_failed">라벨을 만들 수 없습니다. 다시 시도하세요.</string>
     <string name="ext_oauth_body">제공업체로 로그인하여 계정을 한 단계로 연결하세요.</string>
     <string name="ext_oauth_connect_microsoft">Microsoft로 로그인</string>
     <string name="ext_oauth_connect_yahoo">Yahoo로 로그인</string>

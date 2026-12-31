@@ -1506,7 +1506,15 @@
     <string name="ext_error_sync_failed">Sync failed. Check the account\'s credentials and try again.</string>
     <string name="ext_manual_saved">Account added. Sync starting…</string>
     <string name="ext_last_sync">Last sync: %1$s</string>
-    <string name="ext_section_oauth">Quick switch</string>
+    <string name="ext_section_oauth">Sign in with your provider</string>
+    <string name="ext_error_oauth_not_connected">Your account couldn\'t be connected. Try signing in again.</string>
+    <string name="ext_error_oauth_denied">You canceled the sign-in, so no account was connected.</string>
+    <string name="ext_error_oauth_expired">The sign-in expired. Try signing in again.</string>
+    <string name="ext_error_oauth_limit">You\'ve reached the number of connected accounts your plan includes.</string>
+    <string name="ext_error_oauth_wrong_account">You started this sign-in from a different Aster account. Switch to that account, or sign in again here.</string>
+    <string name="ext_label_missing">This account has no label, so its mail appears only in your inbox. Create a label to see new mail from this account separately.</string>
+    <string name="ext_label_created">Label created</string>
+    <string name="ext_error_label_failed">The label couldn\'t be created. Try again.</string>
     <string name="ext_oauth_body">Sign in with your provider to connect an account in one step.</string>
     <string name="ext_oauth_connect_microsoft">Sign in with Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Sign in with Yahoo</string>

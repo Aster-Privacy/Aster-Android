@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">Senkronizasyon başarısız oldu. Hesap kimlik bilgilerini kontrol edip tekrar deneyin.</string>
     <string name="ext_manual_saved">Hesap eklendi. Eşitleme başlıyor…</string>
     <string name="ext_last_sync">Son eşitleme: %1$s</string>
-    <string name="ext_section_oauth">Hızlı geçiş</string>
+    <string name="ext_section_oauth">Sağlayıcınızla oturum açın</string>
+    <string name="ext_error_oauth_not_connected">Hesabınız bağlanamadı. Yeniden oturum açın.</string>
+    <string name="ext_error_oauth_denied">Oturum açmayı iptal ettiniz, bu nedenle hiçbir hesap bağlanmadı.</string>
+    <string name="ext_error_oauth_expired">Oturum açma süresi doldu. Yeniden oturum açın.</string>
+    <string name="ext_error_oauth_limit">Planınıza dahil olan bağlı hesap sayısına ulaştınız.</string>
+    <string name="ext_error_oauth_wrong_account">Bu oturum açma işlemini başka bir Aster hesabından başlattınız. O hesaba geçin veya burada yeniden oturum açın.</string>
+    <string name="ext_label_missing">Bu hesabın etiketi yok, bu nedenle postaları yalnızca gelen kutunuzda görünür. Bu hesaptan gelen yeni postaları ayrı görmek için etiket oluşturun.</string>
+    <string name="ext_label_created">Etiket oluşturuldu</string>
+    <string name="ext_error_label_failed">Etiket oluşturulamadı. Tekrar deneyin.</string>
     <string name="ext_oauth_body">Hesabınızı tek adımda bağlamak için sağlayıcınızla oturum açın.</string>
     <string name="ext_oauth_connect_microsoft">Microsoft ile oturum açın</string>
     <string name="ext_oauth_connect_yahoo">Yahoo ile oturum açın</string>

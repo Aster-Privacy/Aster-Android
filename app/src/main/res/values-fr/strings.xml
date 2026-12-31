@@ -1049,7 +1049,15 @@
     <string name="ext_error_sync_failed">Échec de la synchronisation. Vérifiez les identifiants du compte et réessayez.</string>
     <string name="ext_manual_saved">Compte ajouté. Synchronisation en cours…</string>
     <string name="ext_last_sync">Dernière synchronisation : %1$s</string>
-    <string name="ext_section_oauth">Connexion rapide</string>
+    <string name="ext_section_oauth">Se connecter avec votre fournisseur</string>
+    <string name="ext_error_oauth_not_connected">Impossible de lier votre compte. Reconnectez-vous.</string>
+    <string name="ext_error_oauth_denied">Vous avez annulé la connexion. Aucun compte n\'a été lié.</string>
+    <string name="ext_error_oauth_expired">La connexion a expiré. Reconnectez-vous.</string>
+    <string name="ext_error_oauth_limit">Vous avez atteint le nombre de comptes liés inclus dans votre forfait.</string>
+    <string name="ext_error_oauth_wrong_account">Vous avez commencé cette connexion depuis un autre compte Aster. Passez à ce compte ou reconnectez-vous ici.</string>
+    <string name="ext_label_missing">Ce compte n\'a pas de libellé. Ses e-mails apparaissent donc seulement dans la boîte de réception. Créez un libellé pour voir séparément les nouveaux e-mails de ce compte.</string>
+    <string name="ext_label_created">Libellé créé</string>
+    <string name="ext_error_label_failed">Impossible de créer le libellé. Réessayez.</string>
     <string name="ext_oauth_body">Connectez-vous avec votre fournisseur pour lier un compte en une étape.</string>
     <string name="ext_oauth_connect_microsoft">Se connecter avec Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Se connecter avec Yahoo</string>

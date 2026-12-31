@@ -998,7 +998,15 @@
     <string name="ext_error_sync_failed">Error al sincronizar. Verifica las credenciales de la cuenta e inténtalo de nuevo.</string>
     <string name="ext_manual_saved">Cuenta añadida. Iniciando sincronización…</string>
     <string name="ext_last_sync">Última sincronización: %1$s</string>
-    <string name="ext_section_oauth">Cambio rápido</string>
+    <string name="ext_section_oauth">Iniciar sesión con tu proveedor</string>
+    <string name="ext_error_oauth_not_connected">No se pudo conectar tu cuenta. Vuelve a iniciar sesión.</string>
+    <string name="ext_error_oauth_denied">Cancelaste el inicio de sesión, así que no se conectó ninguna cuenta.</string>
+    <string name="ext_error_oauth_expired">El inicio de sesión caducó. Vuelve a iniciar sesión.</string>
+    <string name="ext_error_oauth_limit">Alcanzaste el número de cuentas vinculadas que incluye tu plan.</string>
+    <string name="ext_error_oauth_wrong_account">Empezaste este inicio de sesión desde otra cuenta de Aster. Cambia a esa cuenta o vuelve a iniciar sesión aquí.</string>
+    <string name="ext_label_missing">Esta cuenta no tiene etiqueta, así que su correo aparece solo en la bandeja de entrada. Crea una etiqueta para ver por separado el correo nuevo de esta cuenta.</string>
+    <string name="ext_label_created">Etiqueta creada</string>
+    <string name="ext_error_label_failed">No se pudo crear la etiqueta. Vuelve a intentarlo.</string>
     <string name="ext_oauth_body">Inicia sesión con tu proveedor para conectar una cuenta en un solo paso.</string>
     <string name="ext_oauth_connect_microsoft">Iniciar sesión con Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Iniciar sesión con Yahoo</string>

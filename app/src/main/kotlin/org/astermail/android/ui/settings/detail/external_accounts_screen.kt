@@ -47,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -109,6 +110,7 @@ import org.astermail.android.imports.ExternalAccountsError
 import org.astermail.android.imports.external_account_state
 import org.astermail.android.imports.ExternalAccountsViewModel
 import org.astermail.android.imports.is_expected_authorize_url
+import org.astermail.android.imports.oauth_return_store
 import org.astermail.android.ui.common.app_toast
 import org.astermail.android.ui.common.show_copied_toast
 import org.astermail.android.ui.common.start_external_intent
@@ -134,7 +136,32 @@ fun ExternalAccountsScreen(
     val plan_vm: PlanLimitsViewModel = hiltViewModel()
     val plan_state by plan_vm.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) { vm.load() }
+    val connected_message = stringResource(R.string.ext_manual_saved)
+    val label_created_message = stringResource(R.string.ext_label_created)
+    val label_failed_message = stringResource(R.string.ext_error_label_failed)
+    val oauth_callback by oauth_return_store.pending.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        vm.load()
+        vm.load_missing_labels()
+        vm.drop_finished_oauth()
+    }
+
+    DisposableEffect(Unit) {
+        oauth_return_store.open_screens++
+        onDispose { oauth_return_store.open_screens-- }
+    }
+
+    LaunchedEffect(oauth_callback) {
+        val callback = oauth_callback ?: return@LaunchedEffect
+        if (oauth_return_store.pending.compareAndSet(callback, null)) vm.finish_oauth(callback)
+    }
+
+    var announced_connections by remember { mutableStateOf(state.oauth_connected) }
+    LaunchedEffect(state.oauth_connected) {
+        if (state.oauth_connected > announced_connections) app_toast.show(connected_message)
+        announced_connections = state.oauth_connected
+    }
 
     LaunchedEffect(state.authorize_url) {
         val url = state.authorize_url
@@ -145,8 +172,7 @@ fun ExternalAccountsScreen(
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
 
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            start_external_intent(context, intent)
-            vm.consume_authorize_url()
+            if (start_external_intent(context, intent)) vm.consume_authorize_url() else vm.cancel_oauth()
         }
     }
 
@@ -823,6 +849,27 @@ fun ExternalAccountsScreen(
                                     tint = colors.danger,
                                 )
                             }
+                            if (acct.account_token in state.missing_label_tokens) {
+                                v_gap(AsterSpacing.sm)
+                                Text(
+                                    text = stringResource(R.string.ext_label_missing),
+                                    color = colors.text_tertiary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
+                                v_gap(AsterSpacing.sm)
+                                AsterButton(
+                                    label = stringResource(R.string.create_label),
+                                    onClick = {
+                                        vm.create_account_label(acct.account_token) { created ->
+                                            app_toast.show(
+                                                if (created) label_created_message else label_failed_message,
+                                            )
+                                        }
+                                    },
+                                    enabled = acct.account_token !in state.labeling_tokens,
+                                )
+                            }
                             if (editing_token == acct.account_token) {
                                 val settings = state.connection_settings[acct.account_token]
 
@@ -985,6 +1032,11 @@ fun ExternalAccountsScreen(
             val msg = when (err) {
                 ExternalAccountsError.LOAD_FAILED -> stringResource(R.string.ext_error_load_failed)
                 ExternalAccountsError.OAUTH_FAILED -> stringResource(R.string.ext_error_oauth_failed)
+                ExternalAccountsError.OAUTH_NOT_CONNECTED -> stringResource(R.string.ext_error_oauth_not_connected)
+                ExternalAccountsError.OAUTH_DENIED -> stringResource(R.string.ext_error_oauth_denied)
+                ExternalAccountsError.OAUTH_EXPIRED -> stringResource(R.string.ext_error_oauth_expired)
+                ExternalAccountsError.OAUTH_LIMIT -> stringResource(R.string.ext_error_oauth_limit)
+                ExternalAccountsError.OAUTH_WRONG_ACCOUNT -> stringResource(R.string.ext_error_oauth_wrong_account)
                 ExternalAccountsError.MANUAL_FAILED -> stringResource(R.string.ext_error_manual_failed)
                 ExternalAccountsError.MANUAL_DUPLICATE -> stringResource(R.string.ext_error_manual_duplicate)
                 ExternalAccountsError.MANUAL_NETWORK -> stringResource(R.string.ext_error_manual_network)

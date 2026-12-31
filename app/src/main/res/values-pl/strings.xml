@@ -997,7 +997,15 @@
     <string name="ext_error_sync_failed">Synchronizacja nie powiodła się. Sprawdź dane logowania konta i spróbuj ponownie.</string>
     <string name="ext_manual_saved">Dodano konto. Rozpoczynanie synchronizacji…</string>
     <string name="ext_last_sync">Ostatnia synchronizacja: %1$s</string>
-    <string name="ext_section_oauth">Szybkie przełączanie</string>
+    <string name="ext_section_oauth">Zaloguj się u swojego dostawcy</string>
+    <string name="ext_error_oauth_not_connected">Nie udało się połączyć konta. Zaloguj się ponownie.</string>
+    <string name="ext_error_oauth_denied">Logowanie zostało anulowane, więc nie połączono żadnego konta.</string>
+    <string name="ext_error_oauth_expired">Logowanie wygasło. Zaloguj się ponownie.</string>
+    <string name="ext_error_oauth_limit">Osiągnięto liczbę połączonych kont dostępną w Twoim planie.</string>
+    <string name="ext_error_oauth_wrong_account">To logowanie rozpoczęto z innego konta Aster. Przełącz się na to konto lub zaloguj się ponownie tutaj.</string>
+    <string name="ext_label_missing">To konto nie ma etykiety, więc jego poczta jest widoczna tylko w skrzynce odbiorczej. Utwórz etykietę, aby widzieć nową pocztę z tego konta osobno.</string>
+    <string name="ext_label_created">Utworzono etykietę</string>
+    <string name="ext_error_label_failed">Nie udało się utworzyć etykiety. Spróbuj ponownie.</string>
     <string name="ext_oauth_body">Zaloguj się u swojego dostawcy, aby połączyć konto w jednym kroku.</string>
     <string name="ext_oauth_connect_microsoft">Zaloguj się przez Microsoft</string>
     <string name="ext_oauth_connect_yahoo">Zaloguj się przez Yahoo</string>
