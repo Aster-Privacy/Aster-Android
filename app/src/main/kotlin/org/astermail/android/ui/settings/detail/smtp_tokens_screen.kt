@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.astermail.android.R
+import org.astermail.android.api.settings.CustomDomainAddressInfo
 import org.astermail.android.api.settings.SmtpTokenConnectionSettings
 import org.astermail.android.api.settings.SmtpTokenRow
 import org.astermail.android.api.settings.SmtpTokenSettings
@@ -290,16 +291,14 @@ fun SmtpTokensScreen(on_back: () -> Unit, on_upgrade: () -> Unit = {}) {
 
     if (show_create && state.smtp_token_created == null) {
         smtp_token_create_dialog(
-            addresses = addresses.map { it.encrypted_local_part to it.domain_name },
+            addresses = addresses,
             is_busy = state.smtp_token_creating,
             error = state.smtp_token_create_error,
             on_dismiss = {
                 show_create = false
                 vm.clear_smtp_token_create_error()
             },
-            on_create = { local_part, domain, name ->
-                vm.create_smtp_token(name, local_part, domain)
-            },
+            on_create = { address, name -> vm.create_smtp_token(name, address) },
         )
     }
 
@@ -701,15 +700,16 @@ internal fun format_smtp_last_used(
 
 @Composable
 private fun smtp_token_create_dialog(
-    addresses: List<Pair<String, String>>,
+    addresses: List<CustomDomainAddressInfo>,
     is_busy: Boolean,
     error: String?,
     on_dismiss: () -> Unit,
-    on_create: (String, String, String) -> Unit,
+    on_create: (CustomDomainAddressInfo, String) -> Unit,
 ) {
     val colors = AsterMaterial.colors
     var name by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(addresses.firstOrNull()) }
+    var selected_id by remember { mutableStateOf(addresses.firstOrNull()?.id) }
+    val selected = addresses.firstOrNull { it.id == selected_id }
     val normalized = normalize_smtp_token_label(name)
 
     AsterAlertDialog(
@@ -722,7 +722,7 @@ private fun smtp_token_create_dialog(
         dismiss_on_confirm = false,
         on_confirm = {
             val target = selected
-            if (target != null && normalized != null) on_create(target.first, target.second, normalized)
+            if (target != null && normalized != null) on_create(target, normalized)
         },
         extra_content = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -746,13 +746,13 @@ private fun smtp_token_create_dialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !is_busy) { selected = entry }
+                                .clickable(enabled = !is_busy) { selected_id = entry.id }
                                 .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = entry.first,
+                                    text = entry.encrypted_local_part,
                                     color = colors.text_primary,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
@@ -760,14 +760,14 @@ private fun smtp_token_create_dialog(
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "@" + entry.second,
+                                    text = "@" + entry.domain_name,
                                     color = colors.text_tertiary,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
                             }
-                            if (selected == entry) {
+                            if (selected_id == entry.id) {
                                 Icon(
                                     imageVector = TablerIcons.Check,
                                     contentDescription = null,

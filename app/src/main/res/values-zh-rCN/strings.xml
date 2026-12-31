@@ -503,6 +503,12 @@
     <string name="smtp_token_unavailable">该令牌已不可用。</string>
     <string name="smtp_token_name_invalid">请输入不超过 64 个字符的名称。</string>
     <string name="smtp_token_address_in_use">该地址已存在一个有效令牌。请先撤销它，再生成新的令牌。</string>
+    <string name="smtp_token_error_refused">无法为该地址创建令牌。请确认您的套餐包含 SMTP 令牌、尚未达到令牌数量上限、该地址已启用且其域名已验证。</string>
+    <string name="smtp_token_error_plan_required">SMTP 令牌需要付费套餐。如需创建令牌，请升级套餐。</string>
+    <string name="smtp_token_error_limit_reached">您已达到令牌数量上限。如需创建新的令牌，请撤销一个不再使用的令牌。</string>
+    <string name="smtp_token_error_unavailable">此账户无法使用 SMTP 令牌。如需帮助，请联系支持团队。</string>
+    <string name="smtp_token_error_address_disabled">该地址已停用。如需为其创建令牌，请先启用该地址。</string>
+    <string name="smtp_token_error_address_unverified">该地址无法用于 SMTP 令牌。请确认它属于已启用且已验证的自定义域名。</string>
     <string name="smtp_token_not_e2e_title">使用 SMTP 令牌发送的邮件不是端到端加密的</string>
     <string name="smtp_token_not_e2e_body">通过 SMTP 令牌发送的邮件在传输过程中受 TLS 保护，并以零访问加密的方式存储在我们的服务器上，但它不是端到端加密的。Aster 无法对源自 Aster 应用之外的邮件应用端到端加密。请仅在无需端到端加密的自动化或事务性邮件中使用 SMTP 令牌。</string>
     <string name="clipboard_label_smtp_token">SMTP 设置</string>

@@ -3751,7 +3751,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun create_smtp_token(name: String, local_part: String, domain: String) {
+    fun create_smtp_token(name: String, address: CustomDomainAddressInfo) {
         val label = normalize_smtp_token_label(name)
         if (_state.value.smtp_token_creating) return
         if (label == null) {
@@ -3762,13 +3762,16 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val (enc_label, label_nonce) = encrypt_alias_field(label)
-                val normalized = normalize_alias_local_part(local_part)
+                val local_part = address.encrypted_local_part
+                val address_hash = address.local_part_hash.ifBlank {
+                    compute_domain_address_hash(normalize_alias_local_part(local_part), address.domain_name)
+                }
                 val response = settings_api.create_smtp_token(
                     org.astermail.android.api.settings.CreateSmtpTokenRequest(
                         label_encrypted = enc_label,
                         label_nonce = label_nonce,
-                        from_address = "$local_part@$domain",
-                        from_address_hash = compute_domain_address_hash(normalized, domain),
+                        from_address = "$local_part@${address.domain_name}",
+                        from_address_hash = address_hash,
                     )
                 )
                 _state.value = _state.value.copy(smtp_token_creating = false, smtp_token_created = response)
@@ -3778,7 +3781,7 @@ class SettingsViewModel @Inject constructor(
                 val message = if (t is ApiError.Conflict) {
                     context.getString(R.string.smtp_token_address_in_use)
                 } else {
-                    user_facing_error(t)
+                    smtp_token_refusal_string_res(t)?.let { context.getString(it) } ?: user_facing_error(t)
                 }
                 _state.update { it.copy(smtp_token_creating = false, smtp_token_create_error = message) }
             }

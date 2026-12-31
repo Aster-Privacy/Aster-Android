@@ -503,6 +503,12 @@
     <string name="smtp_token_unavailable">Bu jeton artık kullanılamıyor.</string>
     <string name="smtp_token_name_invalid">En fazla 64 karakterlik bir ad girin.</string>
     <string name="smtp_token_address_in_use">Bu adres için zaten etkin bir jeton var. Yenisini oluşturmak için önce onu iptal edin.</string>
+    <string name="smtp_token_error_refused">Bu adres için jeton oluşturulamadı. Planınızın SMTP jetonlarını içerdiğinden, jeton sınırınıza ulaşmadığınızdan, adresin açık ve alan adının doğrulanmış olduğundan emin olun.</string>
+    <string name="smtp_token_error_plan_required">SMTP jetonları ücretli bir plan gerektirir. Jeton oluşturmak için planınızı yükseltin.</string>
+    <string name="smtp_token_error_limit_reached">Jeton sınırınıza ulaştınız. Başka bir jeton oluşturmak için artık kullanmadığınız bir jetonu iptal edin.</string>
+    <string name="smtp_token_error_unavailable">SMTP jetonları bu hesapta kullanılamıyor. Yardıma ihtiyacınız varsa destek ekibiyle iletişime geçin.</string>
+    <string name="smtp_token_error_address_disabled">Bu adres kapalı. Bu adres için jeton oluşturmak üzere önce adresi açın.</string>
+    <string name="smtp_token_error_address_unverified">Bu adres SMTP jetonları için kullanılamaz. Etkin ve doğrulanmış bir özel alan adına ait olduğundan emin olun.</string>
     <string name="smtp_token_not_e2e_title">SMTP jetonlarıyla gönderilen mesajlar uçtan uca şifreli değildir</string>
     <string name="smtp_token_not_e2e_body">Bir SMTP jetonu üzerinden gönderilen e-posta, aktarım sırasında TLS ile korunur ve sunucularımızda sıfır erişimli şifrelemeyle depolanır, ancak uçtan uca şifreli değildir. Aster, Aster uygulamalarının dışından gelen e-postalara uçtan uca şifreleme uygulayamaz. SMTP jetonlarını yalnızca uçtan uca şifrelemenin gerekmediği otomatik veya işlemsel e-postalar için kullanın.</string>
     <string name="clipboard_label_smtp_token">SMTP ayarları</string>
