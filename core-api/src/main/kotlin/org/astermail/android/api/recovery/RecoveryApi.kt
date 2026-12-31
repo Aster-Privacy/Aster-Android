@@ -153,7 +153,6 @@ data class SaveRecoveryBackupRequest(
     val vault_kdf_iterations: Int? = null,
     val backup_key_fingerprints: List<String>? = null,
     val storage_key_ids: org.astermail.android.api.StorageKeyIdsBody? = null,
-    val storage_key_ids_version: Int? = null,
     val archived_key_set_rewraps: List<ArchivedKeySetRewrap>? = null,
     val archived_key_sets_kept: List<String>? = null,
 )

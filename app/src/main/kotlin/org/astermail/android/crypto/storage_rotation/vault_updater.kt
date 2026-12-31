@@ -315,7 +315,6 @@ class VaultUpdater(
 
     private suspend fun write_with_cas(
         next: JSONObject,
-        server: JSONObject,
         snapshot: ServerVaultSnapshot,
         user: String,
         iterations: Int,
@@ -337,8 +336,7 @@ class VaultUpdater(
             "vault_key_fingerprints" to fingerprints.takeIf { it.isNotEmpty() }?.let { list ->
                 JsonArray(list.map { JsonPrimitive(it) })
             },
-            "storage_key_ids" to collect_storage_key_ids(next, server)?.to_json(),
-            "storage_key_ids_version" to STORAGE_KEY_IDS_VERSION,
+            "storage_key_ids" to collect_storage_key_ids(next)?.to_json(),
         )
         if (!same_account(user_id(), user)) return CasWrite.FAILED to null
         require_publish_owner()
@@ -361,7 +359,7 @@ class VaultUpdater(
         val server = decrypt_snapshot(snapshot) ?: return@withLock VaultWorkFactor.SKIPPED
         if (rolled_back(server)) return@withLock VaultWorkFactor.SKIPPED
         val next = stamp(JSONObject(server.toString()), server)
-        val (result, sealed) = write_with_cas(next, server, snapshot, user, VaultKdf.LEVEL2_ITERATIONS)
+        val (result, sealed) = write_with_cas(next, snapshot, user, VaultKdf.LEVEL2_ITERATIONS)
         when (result) {
             CasWrite.WRITTEN -> {
                 val written = sealed ?: return@withLock VaultWorkFactor.SKIPPED
@@ -454,13 +452,13 @@ class VaultUpdater(
             preserve_vault_fields(server, next, local_keys(), allow_storage_key_change, now())
             stamp(next, server)
             val iterations = target_iterations(snapshot, allow_storage_key_change)
-            var (result, sealed) = write_with_cas(next, server, snapshot, user, iterations)
+            var (result, sealed) = write_with_cas(next, snapshot, user, iterations)
             if (
                 result == CasWrite.NOT_ADMITTED &&
                 iterations != VaultKdf.DEFAULT_ITERATIONS &&
                 snapshot.vault_kdf_iterations != VaultKdf.LEVEL2_ITERATIONS
             ) {
-                val retry = write_with_cas(next, server, snapshot, user, VaultKdf.DEFAULT_ITERATIONS)
+                val retry = write_with_cas(next, snapshot, user, VaultKdf.DEFAULT_ITERATIONS)
                 result = retry.first
                 sealed = retry.second
             }

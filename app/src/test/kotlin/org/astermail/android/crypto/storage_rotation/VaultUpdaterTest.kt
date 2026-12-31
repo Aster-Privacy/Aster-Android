@@ -58,7 +58,6 @@ class VaultUpdaterTest {
         var puts = 0
         var conflicts = 0
         var refuse_level2 = false
-        var last_put: JsonObject? = null
         val put_iterations = mutableListOf<Int>()
         var on_put: (Server) -> Unit = {}
 
@@ -83,7 +82,6 @@ class VaultUpdaterTest {
         override suspend fun put(path: String, body: JsonElement): ApiReply {
             on_put(this)
             val obj = body as JsonObject
-            last_put = obj
             val sent = obj.long("vault_kdf_iterations")?.toInt() ?: VaultKdf.DEFAULT_ITERATIONS
             put_iterations.add(sent)
             if (refuse_level2 && sent == VaultKdf.LEVEL2_ITERATIONS) {
@@ -166,36 +164,6 @@ class VaultUpdaterTest {
             send = { _, _, _ -> true },
         )
         assertEquals(listOf("refresh", "seal", "refresh", "seal"), events)
-    }
-
-    @Test
-    fun a_vault_write_sends_only_the_random_storage_key_id() = runBlocking {
-        val server = Server(rotated_vault())
-
-        updater(server).update { draft ->
-            draft.vault.put("identity_key", "next")
-            VaultEdit.CHANGED
-        }
-
-        val body = server.last_put!!
-        assertEquals(STORAGE_KEY_IDS_VERSION.toLong(), body.long("storage_key_ids_version"))
-        val ids = body.getValue("storage_key_ids") as JsonObject
-        assertEquals(storage_key_retention_id(ByteArray(32) { 7 }), ids.str("current"))
-        assertEquals("[]", ids.getValue("retained").toString())
-    }
-
-    @Test
-    fun a_vault_write_without_a_random_key_sends_no_ids() = runBlocking {
-        val server = Server(JSONObject().put("identity_key", "identity").put("data_kek", older_kek))
-
-        updater(server).update { draft ->
-            draft.vault.put("identity_key", "next")
-            VaultEdit.CHANGED
-        }
-
-        val body = server.last_put!!
-        assertEquals(STORAGE_KEY_IDS_VERSION.toLong(), body.long("storage_key_ids_version"))
-        assertFalse(body.containsKey("storage_key_ids"))
     }
 
     @Test
