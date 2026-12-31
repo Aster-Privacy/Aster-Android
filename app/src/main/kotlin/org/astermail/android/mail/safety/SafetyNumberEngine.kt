@@ -75,7 +75,11 @@ interface SafetyNumberSource {
     suspend fun published_key(email: String): SafetyNumberPublishedKey?
     fun fingerprint_of(armored_public_key: String): String?
     fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus
-    suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus
+    suspend fun confirm_identity(
+        email: String,
+        owner_fingerprint: String,
+        user_confirmed: Boolean = false,
+    ): IdentityProofStatus
     fun has_pending_change(email: String): Boolean = false
     fun now(): Long
 }
@@ -172,7 +176,7 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         }
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
         if (source.has_pending_change(view.email)) {
-            source.confirm_identity(view.email, pinned)
+            source.confirm_identity(view.email, pinned, user_confirmed = true)
             if (source.has_pending_change(view.email)) return@guarded false
         }
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
