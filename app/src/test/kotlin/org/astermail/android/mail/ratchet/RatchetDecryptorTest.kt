@@ -521,6 +521,7 @@ class RatchetDecryptorTest {
         plaintext_cache: RatchetPlaintextCache,
         account: ReceiverKeys,
         escrow: MessageEscrow = escrow_returning(null),
+        lane_vault: LaneReplayVault = MemoryLaneReplayVault(),
     ): RatchetDecryptor {
         val syncer = mockk<RatchetStateSyncer>(relaxed = true)
         coEvery { syncer.fetch_from_server(any()) } returns null
@@ -536,6 +537,7 @@ class RatchetDecryptorTest {
             plaintext_cache = plaintext_cache,
             identity_pins = identity_pins,
             escrow = escrow,
+            lane_vault = lane_vault,
         )
     }
 
@@ -1398,6 +1400,34 @@ class RatchetDecryptorTest {
 
         coVerify(exactly = 1) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), false) }
         coVerify(exactly = 0) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), true) }
+    }
+
+    @Test
+    fun `a session start lane is not recorded once the account changed while it was being judged`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(
+                x3dh_v = X3dh.VERSION_KEY_BOUND,
+                recovery = lane_for(fixture, enc0, RecoveryLaneBinding.TRANSCRIPT),
+            ),
+        )
+        val pins = undecided_pins(SenderIdentityContinuity.KNOWN)
+        val decryptor = undecided_decryptor(
+            fixture,
+            mutableListOf(),
+            pins,
+            tracking_cache(OpeningMarks()),
+            account,
+            lane_vault = SwitchingLaneVault(),
+        )
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_undecided"))
+
+        coVerify(exactly = 0) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
