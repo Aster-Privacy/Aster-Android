@@ -177,6 +177,29 @@ data class RepublishPgpKeyResponse(
     val success: Boolean = false,
 )
 
+@Serializable
+data class CompactPgpKeyEntry(
+    val fingerprint: String,
+    val public_key: String,
+    val has_copy: Boolean = false,
+)
+
+@Serializable
+data class CompactPgpKeyList(
+    val keys: List<CompactPgpKeyEntry> = emptyList(),
+)
+
+@Serializable
+data class PutCompactPgpKeyRequest(
+    val fingerprint: String,
+    val public_key: String,
+)
+
+@Serializable
+data class PutCompactPgpKeyResponse(
+    val stored: Boolean = false,
+)
+
 interface EncryptionApi {
     suspend fun get_pgp_key_info(): PgpKeyInfo
     suspend fun get_recovery_codes_status(): RecoveryCodesStatus
@@ -201,6 +224,9 @@ interface EncryptionApi {
     ): ExternalPgpKeyInfo =
         throw ApiError.UnknownError("unsupported")
     suspend fun delete_external_pgp_key(purge: Boolean): Boolean = false
+    suspend fun list_compact_public_keys(): CompactPgpKeyList = CompactPgpKeyList()
+    suspend fun put_compact_public_key(request: PutCompactPgpKeyRequest): PutCompactPgpKeyResponse =
+        PutCompactPgpKeyResponse()
 }
 
 class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
@@ -291,6 +317,18 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
 
     override suspend fun republish_pgp_key(request: RepublishPgpKeyRequest): RepublishPgpKeyResponse {
         val response = client.http.post("${client.base_url}$crypto_base/keys/pgp/republish") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
+        }
+        return decode_or_throw(response)
+    }
+
+    override suspend fun list_compact_public_keys(): CompactPgpKeyList =
+        decode_or_throw(client.http.get("${client.base_url}$crypto_base/keys/pgp/compact-copies"))
+
+    override suspend fun put_compact_public_key(request: PutCompactPgpKeyRequest): PutCompactPgpKeyResponse {
+        val response = client.http.put("${client.base_url}$crypto_base/keys/pgp/compact-copies") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)

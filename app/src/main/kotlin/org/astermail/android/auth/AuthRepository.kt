@@ -259,6 +259,8 @@ class AuthRepository @Inject constructor(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
     )
 
+    private val compact_key_uploads = CompactKeyUploadSchedule(background_scope, ::upload_missing_compact_keys)
+
     private val dead_session_mutex = kotlinx.coroutines.sync.Mutex()
     private val vault_commit_mutex = org.astermail.android.crypto.storage_rotation.VaultWriteLock.mutex
     private val vault_updates by lazy {
@@ -1821,6 +1823,7 @@ class AuthRepository @Inject constructor(
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
         schedule_storage_rekey()
+        compact_key_uploads.schedule()
         RegisterSuccess(recovery_codes = recovery_codes)
     }
 
@@ -3736,6 +3739,7 @@ class AuthRepository @Inject constructor(
     private suspend fun ensure_pgp_key_published(moment: KeyPublishMoment) {
         val user_id = session_key_store.get_user_id() ?: return
         if (secrets_locked()) return
+        compact_key_uploads.schedule()
         retry_waiting_pgp_publish(user_id, moment)
         val epoch = session_key_store.account_session_epoch()
         if (!pgp_publish_attempted_user_ids.add(user_id)) return
@@ -4360,6 +4364,7 @@ class AuthRepository @Inject constructor(
         require_publish_owner()
         if (proof != null) {
             encryption_api.republish_pgp_key(request)
+            compact_key_uploads.schedule()
             return
         }
         try {
@@ -4369,6 +4374,30 @@ class AuthRepository @Inject constructor(
             if (!publish_needs_proof(refused)) throw refused
             if (!offer_proof || password_hash != null || owner == null) throw PgpPublishNeedsProof(refused)
             republish_pgp_key_with_proof(identity_key, request, owner, refused)
+        }
+        compact_key_uploads.schedule()
+    }
+
+    private suspend fun upload_missing_compact_keys(): Boolean {
+        val owner = session_key_store.get_user_id() ?: return true
+        if (secrets_locked()) return false
+        val passphrase_bytes = session_key_store.get_passphrase() ?: return false
+        val passphrase = passphrase_chars(passphrase_bytes)
+        passphrase_bytes.fill(0)
+        return try {
+            bound_to_account(owner) {
+                val epoch = session_key_store.account_session_epoch()
+                val private_keys = listOfNotNull(session_key_store.get_identity_key()) +
+                    session_key_store.get_previous_keys().orEmpty() +
+                    session_key_store.get_legacy_identity_keys().orEmpty()
+                upload_compact_public_keys(encryption_api, private_keys, passphrase) {
+                    !account_session_changed(owner, epoch)
+                }
+            }
+        } catch (_: PublishOwnerChangedException) {
+            false
+        } finally {
+            passphrase.fill(' ')
         }
     }
 
