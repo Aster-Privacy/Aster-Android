@@ -3085,6 +3085,7 @@ class AuthRepository @Inject constructor(
             )
             vault.put("ratchet_previous_keys", ratchet.keys)
             org.astermail.android.crypto.storage_rotation.merge_set_aside_storage_keks(vault, old_vaults)
+            org.astermail.android.crypto.storage_rotation.merge_unswept_server_known_keks(vault, old_vaults)
             merged_keks = keks
             merged_ratchet = ratchet
             org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED

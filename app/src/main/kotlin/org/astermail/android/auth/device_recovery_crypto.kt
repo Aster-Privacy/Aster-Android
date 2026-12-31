@@ -56,6 +56,7 @@ class DeviceSnapshotPayload(
     val unlocked_keys: List<Pair<String, String>>,
     val storage_keys: List<String>,
     val ratchet_keys: List<JSONObject>,
+    val unswept_keks: List<String> = emptyList(),
 )
 
 class DeviceSnapshotBinding(val binding_id: String?, val device_id: String?)
@@ -200,6 +201,7 @@ fun encode_device_snapshot_payload(payload: DeviceSnapshotPayload): ByteArray {
         .put("unlocked_keys", unlocked)
         .put("storage_keys", JSONArray(payload.storage_keys))
         .put("ratchet_keys", ratchet)
+        .put("unswept_keks", JSONArray(payload.unswept_keks))
     return json.toString().toByteArray(Charsets.UTF_8)
 }
 
@@ -238,6 +240,7 @@ fun decode_device_snapshot_payload(bytes: ByteArray): DeviceSnapshotPayload? {
         unlocked_keys = unlocked,
         storage_keys = json_string_list(json.optJSONArray("storage_keys")),
         ratchet_keys = ratchet,
+        unswept_keks = json_string_list(json.optJSONArray("unswept_keks")),
     )
 }
 

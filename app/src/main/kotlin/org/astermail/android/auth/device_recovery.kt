@@ -21,6 +21,7 @@
 
 package org.astermail.android.auth
 
+import org.astermail.android.crypto.storage_rotation.UNSWEPT_SERVER_KNOWN_KEKS_FIELD
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Base64
@@ -99,6 +100,7 @@ fun interface DeviceRecoveryCommit {
         recovered_keks: List<String>,
         recovered_ratchet: List<JSONObject>,
         base_encrypted_vault: String,
+        recovered_unswept: List<String>,
     ): RecoveredKeyCommitResult
 }
 
@@ -145,7 +147,7 @@ class DeviceRecovery internal constructor(
             reported_iterations = { session_key_store.get_vault_kdf_iterations() },
         ),
         PrefsDeviceRecoveryStateStore(context),
-        DeviceRecoveryCommit { user_id, passphrase, vault_obj, identity_keys, keks, ratchet, base_vault ->
+        DeviceRecoveryCommit { user_id, passphrase, vault_obj, identity_keys, keks, ratchet, base_vault, unswept ->
             auth_repository.get().commit_recovered_keys(
                 user_id = user_id,
                 passphrase = passphrase,
@@ -154,6 +156,7 @@ class DeviceRecovery internal constructor(
                 recovered_keks = keks,
                 recovered_ratchet = ratchet,
                 base_encrypted_vault = base_vault,
+                old_vaults = listOf(JSONObject().put(UNSWEPT_SERVER_KNOWN_KEKS_FIELD, JSONArray(unswept))),
             )
         },
         System::currentTimeMillis,
@@ -442,6 +445,7 @@ class DeviceRecovery internal constructor(
             unlocked_keys = unlocked_keys,
             storage_keys = harvest_storage_keks(vault_obj) { vault_codec.password_storage_keys(passphrase, it) },
             ratchet_keys = retain_previous_ratchet_keys(vault_obj),
+            unswept_keks = json_strings(vault_obj.optJSONArray(UNSWEPT_SERVER_KNOWN_KEKS_FIELD)),
         )
     }
 
@@ -515,6 +519,7 @@ class DeviceRecovery internal constructor(
                 recovered_keks = opened.snapshots.flatMap { it.payload.storage_keys },
                 recovered_ratchet = opened.snapshots.flatMap { it.payload.ratchet_keys },
                 base_encrypted_vault = stored.first,
+                recovered_unswept = opened.snapshots.flatMap { it.payload.unswept_keks },
             )
             if (committed.roundtrip_failed || (committed.written && committed.dropped_any)) {
                 record_attempts(user_id, opened_ids, started_at)

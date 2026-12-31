@@ -361,6 +361,8 @@ class DeviceRecoveryTest {
     private fun encoded_vault(): String =
         Base64.getEncoder().encodeToString(vault_json.toByteArray(Charsets.UTF_8))
 
+    private var committed_unswept: List<String> = emptyList()
+
     @Before
     fun setup() {
         recovery_api = FakeRecoveryApi()
@@ -385,7 +387,8 @@ class DeviceRecoveryTest {
             key_provider = key_provider,
             vault_codec = FakeVaultCodec(),
             state_store = state_store,
-            commit = DeviceRecoveryCommit { id, pass, vault_obj, identity_keys, keks, ratchet, base_vault ->
+            commit = DeviceRecoveryCommit { id, pass, vault_obj, identity_keys, keks, ratchet, base_vault, unswept ->
+                committed_unswept = unswept
                 commits.add(CommitCall(id, pass.copyOf(), vault_obj, identity_keys, keks, ratchet, base_vault))
                 RecoveredKeyCommitResult(
                     written = commit_result && !commit_roundtrip_failed,
@@ -409,6 +412,7 @@ class DeviceRecoveryTest {
             unlocked_keys = listOf("identity" to "unlocked identity"),
             storage_keys = listOf("a2Vr"),
             ratchet_keys = listOf(JSONObject().put("ratchet_identity_public", "pub")),
+            unswept_keks = listOf("dW5zd2VwdA=="),
         )
 
     private val legacy_open = setOf(DEVICE_SNAPSHOT_FORMAT_V1, DEVICE_SNAPSHOT_FORMAT_V2)
@@ -508,6 +512,7 @@ class DeviceRecoveryTest {
         assertEquals(listOf("legacy"), opened.legacy_identity_keys)
         assertEquals(listOf("identity" to "unlocked identity"), opened.unlocked_keys)
         assertEquals(listOf("a2Vr"), opened.storage_keys)
+        assertEquals(listOf("dW5zd2VwdA=="), opened.unswept_keks)
         assertEquals("pub", opened.ratchet_keys.single().getString("ratchet_identity_public"))
     }
 

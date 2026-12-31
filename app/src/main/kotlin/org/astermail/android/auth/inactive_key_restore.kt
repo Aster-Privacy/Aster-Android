@@ -173,7 +173,8 @@ fun holds_recovered_keys(stored: JSONObject?, written: JSONObject): Boolean {
     }
     val set_aside = org.astermail.android.crypto.storage_rotation.SET_ASIDE_STORAGE_KEKS_FIELD
     val stored_keks = keks(stored, "legacy_keks") + keks(stored, set_aside) + stored.optString("data_kek", "")
-    return listOf("previous_keys", "legacy_identity_keys").all { texts(stored, it).containsAll(texts(written, it)) } &&
+    val unswept = org.astermail.android.crypto.storage_rotation.UNSWEPT_SERVER_KNOWN_KEKS_FIELD
+    return listOf("previous_keys", "legacy_identity_keys", unswept).all { texts(stored, it).containsAll(texts(written, it)) } &&
         ratchets(stored).containsAll(ratchets(written)) &&
         keks(stored, set_aside).containsAll(keks(written, set_aside)) &&
         stored_keks.containsAll(keks(written, "legacy_keks"))

@@ -60,6 +60,16 @@ class VaultHistoryFoldTest {
     )
 
     @Test
+    fun `storage keys that still have items to move are carried over`() {
+        val vault = ratchet_vault("current")
+        val archived = ratchet_vault("older").put("unswept_server_known_keks", JSONArray(listOf(key(9))))
+
+        fold_vault_history(vault, listOf(archived), now, identity, { true })
+
+        assertEquals(key(9), vault.getJSONArray("unswept_server_known_keks").getString(0))
+    }
+
+    @Test
     fun `only the history rows that open are returned`() {
         val opened = JSONObject().put("data_kek", key(1))
         assertNull(open_history_rows(null) { opened })
