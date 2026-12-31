@@ -65,9 +65,15 @@ private fun random_storage_key_id(vault: JSONObject): String? {
     return if (view.data_kek_random) retention_id_of(view.data_kek) else null
 }
 
+private fun holds_storage_key(vault: JSONObject, key_id: String): Boolean {
+    val view = VaultKeyView.of(vault)
+    return (view.prior_keys + view.legacy_keks).any { retention_id_of(it) == key_id }
+}
+
 fun collect_storage_key_ids(vault: JSONObject, replaced: JSONObject? = null): StorageKeyIdsBody? {
     val current = random_storage_key_id(vault) ?: return null
-    val previous = replaced?.let(::random_storage_key_id)?.takeIf { it != current }
+    val previous = replaced?.let(::random_storage_key_id)
+        ?.takeIf { it != current && holds_storage_key(vault, it) }
     return StorageKeyIdsBody(current, listOfNotNull(previous))
 }
 

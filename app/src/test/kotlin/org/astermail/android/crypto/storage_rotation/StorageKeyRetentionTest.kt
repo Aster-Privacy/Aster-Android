@@ -74,6 +74,13 @@ class StorageKeyRetentionTest {
     }
 
     @Test
+    fun a_replaced_key_the_vault_no_longer_holds_is_not_reported() {
+        val dropped = encode_b64(ByteArray(32) { 44 })
+        val replaced = JSONObject().put("data_kek", dropped).put("data_kek_random", true)
+        assertTrue(collect_storage_key_ids(rotated_vault(), replaced)!!.retained.isEmpty())
+    }
+
+    @Test
     fun a_replaced_key_that_is_not_random_is_not_reported() {
         val replaced = JSONObject().put("data_kek", prior_kek)
         assertTrue(collect_storage_key_ids(rotated_vault(), replaced)!!.retained.isEmpty())
