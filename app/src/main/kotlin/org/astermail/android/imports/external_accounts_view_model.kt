@@ -426,7 +426,7 @@ class ExternalAccountsViewModel @Inject constructor(
                 define_quietly(label, email)
                 _state.value = _state.value.copy(manual_submitting = false, manual_success = true)
                 load()
-                trigger_sync(token)
+                trigger_sync(token, show_failure = false)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (limit: org.astermail.android.api.ApiError.PlanLimitExceeded) {

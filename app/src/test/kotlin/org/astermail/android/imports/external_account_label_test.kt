@@ -21,6 +21,7 @@
 package org.astermail.android.imports
 
 import android.app.Application
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -28,14 +29,18 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.external_accounts.CreateManualAccountRequest
@@ -48,6 +53,7 @@ import org.astermail.android.api.external_accounts.OAuthAuthorizeRequest
 import org.astermail.android.api.external_accounts.OAuthAuthorizeResponse
 import org.astermail.android.api.external_accounts.OAuthCompleteRequest
 import org.astermail.android.api.external_accounts.OAuthCompleteResponse
+import org.astermail.android.api.external_accounts.TriggerSyncResponse
 import org.astermail.android.api.external_accounts.UpdateAccountRequest
 import org.astermail.android.api.tags.CreateTagRequest
 import org.astermail.android.api.tags.CreateTagResponse
@@ -74,6 +80,7 @@ class external_account_label_test {
     private val identity_key = "identity-key-for-tests"
     private val address = "sam@example.com"
     private val link_state = "ab".repeat(32)
+    private val main_thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val api = mockk<ExternalAccountsApi>(relaxed = true)
     private val tags_api = mockk<TagsApi>(relaxed = true)
     private val session_keys = mockk<SessionKeyStore>(relaxed = true)
@@ -97,7 +104,7 @@ class external_account_label_test {
 
     @Before
     fun set_up() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(main_thread)
         mockkObject(StorageKeyGate)
         coEvery { StorageKeyGate.await_write_key(any()) } answers { ByteArray(32) { 7 } }
         every { session_keys.get_identity_key() } returns identity_key
@@ -107,15 +114,18 @@ class external_account_label_test {
         coEvery { tags_api.create_tag(capture(created_tags)) } returns CreateTagResponse(success = true)
         coEvery { api.create_manual(capture(created_accounts)) } returns mockk(relaxed = true)
         coEvery { api.update_account(capture(updates)) } returns mockk(relaxed = true)
+        coEvery { api.trigger_sync(any()) } returns TriggerSyncResponse(success = true)
         has_accounts(account("acct"))
         has_source("acct", null)
     }
 
     @After
     fun tear_down() {
+        runBlocking { withTimeout(10_000) { view_model.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         links.clear()
         unmockkAll()
         Dispatchers.resetMain()
+        main_thread.close()
     }
 
     private fun account(token: String, email: String? = null) = ExternalAccount(
@@ -146,28 +156,34 @@ class external_account_label_test {
     private fun wait_for(ready: (ExternalAccountsUiState) -> Boolean) =
         runBlocking { withTimeout(10_000) { view_model.state.first(ready) } }
 
+    private fun on_main(action: () -> Unit) = runBlocking { withContext(Dispatchers.Main) { action() } }
+
     private fun add_manual() {
-        view_model.submit_manual_imap(
-            address, "imap.example.com", 993, address, "pw", true, "smtp.example.com", 587, address, "pw",
-        )
+        on_main {
+            view_model.submit_manual_imap(
+                address, "imap.example.com", 993, address, "pw", true, "smtp.example.com", 587, address, "pw",
+            )
+        }
         wait_for { it.manual_success }
     }
 
     private fun edit(): Boolean {
         val result = CompletableDeferred<Boolean>()
-        view_model.submit_update(
-            account_token = "acct",
-            email = address,
-            host = "imap.example.com",
-            port = 993,
-            username = address,
-            password = "pw",
-            use_tls = true,
-            smtp_host = "smtp.example.com",
-            smtp_port = 587,
-            smtp_username = address,
-            smtp_password = "pw",
-        ) { result.complete(it) }
+        on_main {
+            view_model.submit_update(
+                account_token = "acct",
+                email = address,
+                host = "imap.example.com",
+                port = 993,
+                username = address,
+                password = "pw",
+                use_tls = true,
+                smtp_host = "smtp.example.com",
+                smtp_port = 587,
+                smtp_username = address,
+                smtp_password = "pw",
+            ) { result.complete(it) }
+        }
         return runBlocking { withTimeout(10_000) { result.await() } }
     }
 
@@ -195,6 +211,19 @@ class external_account_label_test {
         coEvery { tags_api.create_tag(any()) } throws ApiError.RateLimited()
         add_manual()
         assertNull(view_model.state.value.error)
+    }
+
+    @Test
+    fun a_refused_first_sync_does_not_follow_a_saved_account_with_an_error() {
+        val refusal = CompletableDeferred<Unit>()
+        coEvery { api.trigger_sync(any()) } coAnswers {
+            refusal.await()
+            throw ApiError.RateLimited()
+        }
+        add_manual()
+        wait_for { it.syncing_tokens.isNotEmpty() }
+        refusal.complete(Unit)
+        assertNull(wait_for { it.syncing_tokens.isEmpty() }.error)
     }
 
     @Test
@@ -248,7 +277,7 @@ class external_account_label_test {
         val requests = mutableListOf<OAuthAuthorizeRequest>()
         coEvery { api.start_oauth(capture(requests)) } returns
             OAuthAuthorizeResponse("https://api.login.yahoo.com/oauth2/request_auth?state=$link_state")
-        view_model.start_oauth("yahoo")
+        on_main { view_model.start_oauth("yahoo") }
         wait_for { it.authorize_url != null }
         assertEquals("aster://oauth/callback", requests.single().return_to)
         assertNotNull(requests.single().tag_token)
@@ -261,7 +290,7 @@ class external_account_label_test {
         has_accounts(account("new", address))
         has_source("new", "from-sign-in")
         coEvery { api.complete_oauth(any()) } returns OAuthCompleteResponse(success = true, provider = "yahoo")
-        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
         wait_for { it.oauth_connected == 1 && it.connecting_provider == null }
         coVerify(exactly = 1) { api.complete_oauth(OAuthCompleteRequest(link_state, "code")) }
         assertEquals("from-sign-in", created_tags.single().tag_token)
@@ -279,7 +308,7 @@ class external_account_label_test {
             refusal.await()
             throw ApiError.RateLimited()
         }
-        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
         wait_for { it.oauth_connected == 1 && it.connecting_provider == null && "new" in it.syncing_tokens }
         refusal.complete(Unit)
         assertNull(wait_for { "new" !in it.syncing_tokens }.error)
@@ -288,7 +317,7 @@ class external_account_label_test {
     @Test
     fun a_refused_sync_someone_asked_for_is_still_shown() {
         coEvery { api.trigger_sync(any()) } throws ApiError.RateLimited()
-        view_model.trigger_sync("acct")
+        on_main { view_model.trigger_sync("acct") }
         assertEquals(ExternalAccountsError.SYNC_FAILED, wait_for { it.error != null }.error)
     }
 
@@ -297,7 +326,7 @@ class external_account_label_test {
         links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
         has_accounts(account("new", address))
         coEvery { api.complete_oauth(any()) } throws java.io.IOException("reset")
-        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
         val state = wait_for { (it.oauth_connected == 1 && it.connecting_provider == null) || it.error != null }
         assertEquals(1, state.oauth_connected)
         assertNull(state.error)
@@ -307,7 +336,7 @@ class external_account_label_test {
     fun a_lost_reply_is_a_failure_when_no_account_was_added() {
         links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
         coEvery { api.complete_oauth(any()) } throws java.io.IOException("reset")
-        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
         assertEquals(ExternalAccountsError.OAUTH_NOT_CONNECTED, wait_for { it.error != null }.error)
     }
 
@@ -315,7 +344,7 @@ class external_account_label_test {
     fun a_failed_sign_in_says_why() {
         links.expect(pending_oauth_link(link_state, "yahoo", "new", Long.MAX_VALUE))
         coEvery { api.complete_oauth(any()) } throws ApiError.ForbiddenError("nope", "OAUTH_WRONG_ACCOUNT")
-        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
         val state = wait_for { it.error != null }
         assertEquals(ExternalAccountsError.OAUTH_WRONG_ACCOUNT, state.error)
         assertEquals(0, state.oauth_connected)
@@ -323,7 +352,7 @@ class external_account_label_test {
 
     @Test
     fun a_sign_in_this_app_did_not_start_is_ignored() {
-        view_model.finish_oauth(oauth_return(link_state, code = "code"))
+        on_main { view_model.finish_oauth(oauth_return(link_state, code = "code")) }
         coVerify(exactly = 0) { api.complete_oauth(any()) }
         assertNull(view_model.state.value.error)
     }
