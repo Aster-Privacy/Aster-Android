@@ -1208,6 +1208,7 @@ class RatchetDecryptor @Inject constructor(
         return try {
             val owner = lane_replay_vault.owner()
             val vault_record = lane_replay_vault.record_with_legacy_spelling(sender_email)
+            if (lane_replay_vault.owner() != owner) return true
             val outcome = identity_pins.seed_lane_nonce(
                 sender,
                 conversation_id,
@@ -1266,6 +1267,7 @@ class RatchetDecryptor @Inject constructor(
         return try {
             val owner = lane_replay_vault.owner()
             val vault_record = lane_replay_vault.record_with_legacy_spelling(sender_email)
+            if (lane_replay_vault.owner() != owner) return LaneFreshness.UNKNOWN
             val claim = identity_pins.claim_lane_nonce(
                 sender,
                 conversation_id,

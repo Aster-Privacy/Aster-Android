@@ -50,6 +50,7 @@ open class LaneReplayVault @Inject constructor(
     private val pending = HashMap<String, MutableMap<String, LaneReplayRecord>>()
     private val attempts = HashMap<String, Int>()
     private val repairs = HashSet<String>()
+    private val restored = HashSet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var flush_job: Job? = null
 
@@ -57,6 +58,7 @@ open class LaneReplayVault @Inject constructor(
 
     open suspend fun record(sender_email: String): LaneReplayRecord? {
         val user = session_key_store.get_user_id() ?: return null
+        if (restore(user)) schedule()
         val map = load_lock.withLock { loaded[user] ?: load(user) } ?: return null
         val (record, ahead) = synchronized(map) {
             LaneReplay.sender_record(map, sender_email) to LaneReplay.has_future_times(map)
@@ -148,6 +150,7 @@ open class LaneReplayVault @Inject constructor(
 
     suspend fun flush(): Boolean {
         val user = session_key_store.get_user_id() ?: return false
+        restore(user)
         val (batch, repair) = synchronized(pending) { pending.remove(user) to repairs.remove(user) }
         if (batch == null || (batch.isEmpty() && !repair)) return true
         val incoming = JSONObject()
@@ -184,7 +187,26 @@ open class LaneReplayVault @Inject constructor(
         load_lock.withLock {
             loaded[user] = written.optJSONObject(LANE_REPLAY_FIELD) ?: JSONObject()
         }
+        synchronized(pending) {
+            if (pending[user].isNullOrEmpty()) session_key_store.put_lane_replay_queue(user, null)
+        }
         return true
+    }
+
+    private fun restore(user: String): Boolean = synchronized(pending) {
+        if (user in restored) return false
+        val saved = session_key_store.get_lane_replay_queue(user) ?: return false
+        restored.add(user)
+        val senders = runCatching { JSONObject(saved) }.getOrNull() ?: return false
+        val batch = pending.getOrPut(user) { LinkedHashMap() }
+        senders.keys().forEach { sender -> batch[sender] = LaneReplay.merge(batch[sender], senders.opt(sender)) }
+        batch.isNotEmpty()
+    }
+
+    private fun keep(user: String, batch: Map<String, LaneReplayRecord>) {
+        val senders = JSONObject()
+        batch.forEach { (sender, record) -> senders.put(sender, record.to_json()) }
+        session_key_store.put_lane_replay_queue(user, senders.toString())
     }
 
     private fun requeue(user: String, batch: Map<String, LaneReplayRecord>, repair: Boolean) {
@@ -192,6 +214,7 @@ open class LaneReplayVault @Inject constructor(
             val target = pending.getOrPut(user) { LinkedHashMap() }
             if (repair) repairs.add(user)
             batch.forEach { (sender, record) -> target[sender] = LaneReplay.merge(target[sender], record) }
+            if (target.isNotEmpty()) keep(user, target)
             val count = (attempts[user] ?: 0) + 1
             attempts[user] = count
             count < MAX_FLUSH_ATTEMPTS
