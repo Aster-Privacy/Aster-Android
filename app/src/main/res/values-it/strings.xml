@@ -1165,7 +1165,7 @@
     <string name="error_username_taken">Questo nome utente è già in uso. Scegline un altro.</string>
 
     <string name="error_send_recovery">Impossibile inviare l\'email di recupero</string>
-    <string name="error_invalid_recovery_code">Un codice di recupero ha questo formato: ASTER-XXXX-XXXX-XXXX-XXXX. Controlla il codice e inseriscilo di nuovo.</string>
+    <string name="error_invalid_recovery_code">Un codice di recupero ha questo formato: ASTER-XXXX-XXXX-XXXX-XXXX. I codici meno recenti hanno questo formato: ASTER-XXXX-XXXX-XXXX. Controlla il codice e inseriscilo di nuovo.</string>
     <string name="error_invalid_code">Questo codice non corrisponde a questo account. Confrontalo con l\'elenco salvato e inseriscilo di nuovo. Spazi e maiuscole non contano.</string>
     <string name="error_recovery_failed">Il recupero non è stato completato. Controlla la connessione, poi riprova.</string>
     <string name="error_send_reset_link">Non è stato possibile inviare il link di reimpostazione. Controlla la connessione, poi riprova.</string>

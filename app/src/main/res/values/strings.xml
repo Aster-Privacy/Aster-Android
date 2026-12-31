@@ -1758,7 +1758,7 @@
 
     <!-- Recovery -->
     <string name="error_send_recovery">Couldn\'t send the recovery email</string>
-    <string name="error_invalid_recovery_code">A recovery code looks like ASTER-XXXX-XXXX-XXXX-XXXX. Check the code and enter it again.</string>
+    <string name="error_invalid_recovery_code">A recovery code looks like ASTER-XXXX-XXXX-XXXX-XXXX. Older codes look like ASTER-XXXX-XXXX-XXXX. Check the code and enter it again.</string>
     <string name="error_invalid_code">That code does not match this account. Check it against your saved list and enter it again. Spacing and capital letters do not matter.</string>
     <string name="error_recovery_too_many_attempts">This account has had too many recovery attempts. You can try again in about 30 minutes. None of your codes were used, so you still have all of them.</string>
     <string name="error_recovery_locked_until">This account has had too many recovery attempts. You can try again in %1$s. None of your codes were used, so you still have all of them.</string>

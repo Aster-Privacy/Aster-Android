@@ -1165,7 +1165,7 @@
     <string name="error_username_taken">该用户名已被占用。请选择其他用户名。</string>
 
     <string name="error_send_recovery">无法发送恢复邮件</string>
-    <string name="error_invalid_recovery_code">恢复代码的格式为 ASTER-XXXX-XXXX-XXXX-XXXX。请检查代码后重新输入。</string>
+    <string name="error_invalid_recovery_code">恢复代码的格式为 ASTER-XXXX-XXXX-XXXX-XXXX。较旧的代码格式为 ASTER-XXXX-XXXX-XXXX。请检查代码后重新输入。</string>
     <string name="error_invalid_code">该代码与此账户不匹配。请对照您保存的列表检查后重新输入。空格和大小写不影响。</string>
     <string name="error_recovery_failed">恢复未完成。请检查网络连接，然后重试。</string>
     <string name="error_send_reset_link">无法发送重置链接。请检查网络连接，然后重试。</string>

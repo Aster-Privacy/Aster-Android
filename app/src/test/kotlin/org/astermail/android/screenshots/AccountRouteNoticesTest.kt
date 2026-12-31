@@ -19,9 +19,11 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-package org.astermail.android
+package org.astermail.android.screenshots
 
 import android.app.Application
+import org.astermail.android.account_limit_notice
+import org.astermail.android.session_expired_email
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

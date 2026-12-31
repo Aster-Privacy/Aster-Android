@@ -1165,7 +1165,7 @@
     <string name="error_username_taken">Deze gebruikersnaam is al in gebruik. Kies een andere.</string>
 
     <string name="error_send_recovery">Herstel-e-mail verzenden mislukt</string>
-    <string name="error_invalid_recovery_code">Een herstelcode ziet er zo uit: ASTER-XXXX-XXXX-XXXX-XXXX. Controleer de code en voer hem opnieuw in.</string>
+    <string name="error_invalid_recovery_code">Een herstelcode ziet er zo uit: ASTER-XXXX-XXXX-XXXX-XXXX. Oudere codes zien er zo uit: ASTER-XXXX-XXXX-XXXX. Controleer de code en voer hem opnieuw in.</string>
     <string name="error_invalid_code">Die code hoort niet bij dit account. Vergelijk hem met je opgeslagen lijst en voer hem opnieuw in. Spaties en hoofdletters maken niet uit.</string>
     <string name="error_recovery_failed">Het herstel is niet voltooid. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="error_send_reset_link">De resetlink kon niet worden verzonden. Controleer je verbinding en probeer het opnieuw.</string>

@@ -1165,7 +1165,7 @@
     <string name="error_username_taken">Bu kullanıcı adı zaten alınmış. Başka bir tane seçin.</string>
 
     <string name="error_send_recovery">Kurtarma e-postası gönderilemedi</string>
-    <string name="error_invalid_recovery_code">Kurtarma kodları ASTER-XXXX-XXXX-XXXX-XXXX biçimindedir. Kodu kontrol edip yeniden girin.</string>
+    <string name="error_invalid_recovery_code">Kurtarma kodları ASTER-XXXX-XXXX-XXXX-XXXX biçimindedir. Eski kodlar ASTER-XXXX-XXXX-XXXX biçimindedir. Kodu kontrol edip yeniden girin.</string>
     <string name="error_invalid_code">Bu kod bu hesapla eşleşmiyor. Kayıtlı listenizle karşılaştırıp yeniden girin. Boşluklar ve büyük harfler önemli değildir.</string>
     <string name="error_recovery_failed">Kurtarma tamamlanmadı. Bağlantınızı kontrol edin, ardından tekrar deneyin.</string>
     <string name="error_send_reset_link">Sıfırlama bağlantısı gönderilemedi. Bağlantınızı kontrol edin, ardından tekrar deneyin.</string>

@@ -89,6 +89,7 @@ import org.astermail.android.templates.TemplatesUiState
 import org.astermail.android.templates.TemplatesViewModel
 import org.astermail.android.ui.common.TopToastState
 import org.astermail.android.ui.common.app_toast
+import org.astermail.android.ui.common.reset_app_toast
 import org.astermail.android.ui.common.app_toast_host
 import org.astermail.android.ui.common.sending_limit_dialog_state
 import org.astermail.android.ui.common.sending_limit_surface
@@ -291,6 +292,11 @@ class SendingLimitedScreenshotTest(private val dark: Boolean) {
             )
         }
         settle()
+    }
+
+    @Before
+    fun reset_toast() {
+        reset_app_toast()
     }
 
     @Test

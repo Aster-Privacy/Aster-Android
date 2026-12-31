@@ -1165,7 +1165,7 @@
     <string name="error_username_taken">Это имя пользователя уже занято. Выберите другое.</string>
 
     <string name="error_send_recovery">Не удалось отправить письмо для восстановления</string>
-    <string name="error_invalid_recovery_code">Код восстановления выглядит так: ASTER-XXXX-XXXX-XXXX-XXXX. Проверьте код и введите его снова.</string>
+    <string name="error_invalid_recovery_code">Код восстановления выглядит так: ASTER-XXXX-XXXX-XXXX-XXXX. Старые коды выглядят так: ASTER-XXXX-XXXX-XXXX. Проверьте код и введите его снова.</string>
     <string name="error_invalid_code">Этот код не подходит для этого аккаунта. Сверьте его с сохранённым списком и введите снова. Пробелы и регистр букв не важны.</string>
     <string name="error_recovery_failed">Восстановление не завершено. Проверьте подключение и повторите попытку.</string>
     <string name="error_send_reset_link">Не удалось отправить ссылку для сброса. Проверьте подключение и повторите попытку.</string>

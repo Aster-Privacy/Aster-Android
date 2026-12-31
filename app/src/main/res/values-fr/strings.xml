@@ -1229,7 +1229,7 @@
 
     <!-- Recovery -->
     <string name="error_send_recovery">Impossible d\'envoyer l\'e-mail de récupération</string>
-    <string name="error_invalid_recovery_code">Un code de récupération a ce format : ASTER-XXXX-XXXX-XXXX-XXXX. Vérifiez le code et saisissez-le à nouveau.</string>
+    <string name="error_invalid_recovery_code">Un code de récupération a ce format : ASTER-XXXX-XXXX-XXXX-XXXX. Les anciens codes ont ce format : ASTER-XXXX-XXXX-XXXX. Vérifiez le code et saisissez-le à nouveau.</string>
     <string name="error_invalid_code">Ce code ne correspond pas à ce compte. Comparez-le à votre liste enregistrée et saisissez-le à nouveau. Les espaces et les majuscules n\'ont pas d\'importance.</string>
     <string name="error_recovery_failed">La récupération n\'a pas abouti. Vérifiez votre connexion, puis réessayez.</string>
     <string name="error_send_reset_link">Le lien de réinitialisation n\'a pas pu être envoyé. Vérifiez votre connexion, puis réessayez.</string>

@@ -19,7 +19,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-package org.astermail.android.ui.search
+package org.astermail.android.ui.search.screenshots
 
 import android.app.Application
 import android.content.pm.ActivityInfo
@@ -41,6 +41,7 @@ import org.astermail.android.design.AsterTheme
 import org.astermail.android.mail.InboxItem
 import org.astermail.android.ui.mail.flat_thread_rows
 import org.astermail.android.ui.mail.inbox_item_to_email
+import org.astermail.android.ui.search.search_results_list
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

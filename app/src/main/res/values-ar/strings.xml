@@ -1165,7 +1165,7 @@
     <string name="error_username_taken">اسم المستخدم هذا مستخدم بالفعل. اختر اسمًا آخر.</string>
 
     <string name="error_send_recovery">تعذّر إرسال بريد الاسترداد</string>
-    <string name="error_invalid_recovery_code">يبدو رمز الاسترداد هكذا: ASTER-XXXX-XXXX-XXXX-XXXX. تحقق من الرمز وأدخله مجددًا.</string>
+    <string name="error_invalid_recovery_code">يبدو رمز الاسترداد هكذا: ASTER-XXXX-XXXX-XXXX-XXXX. أما الرموز الأقدم فتبدو هكذا: ASTER-XXXX-XXXX-XXXX. تحقق من الرمز وأدخله مجددًا.</string>
     <string name="error_invalid_code">هذا الرمز لا يطابق هذا الحساب. قارنه بقائمتك المحفوظة وأدخله مجددًا. المسافات وحالة الأحرف لا تهم.</string>
     <string name="error_recovery_failed">لم يكتمل الاسترداد. تحقق من اتصالك، ثم حاول مرة أخرى.</string>
     <string name="error_send_reset_link">تعذّر إرسال رابط إعادة التعيين. تحقق من اتصالك، ثم حاول مرة أخرى.</string>

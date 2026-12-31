@@ -1165,7 +1165,7 @@
     <string name="error_username_taken">Ta nazwa użytkownika jest już zajęta. Wybierz inną.</string>
 
     <string name="error_send_recovery">Nie udało się wysłać e-maila do odzyskiwania</string>
-    <string name="error_invalid_recovery_code">Kod odzyskiwania wygląda tak: ASTER-XXXX-XXXX-XXXX-XXXX. Sprawdź kod i wpisz go ponownie.</string>
+    <string name="error_invalid_recovery_code">Kod odzyskiwania wygląda tak: ASTER-XXXX-XXXX-XXXX-XXXX. Starsze kody wyglądają tak: ASTER-XXXX-XXXX-XXXX. Sprawdź kod i wpisz go ponownie.</string>
     <string name="error_invalid_code">Ten kod nie pasuje do tego konta. Porównaj go z zapisaną listą i wpisz ponownie. Spacje i wielkość liter nie mają znaczenia.</string>
     <string name="error_recovery_failed">Odzyskiwanie nie zostało ukończone. Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="error_send_reset_link">Nie udało się wysłać linku do resetowania. Sprawdź połączenie i spróbuj ponownie.</string>

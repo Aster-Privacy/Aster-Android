@@ -39,9 +39,11 @@ import org.astermail.android.contacts.ContactsUiState
 import org.astermail.android.contacts.ContactsViewModel
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.ui.common.app_toast
+import org.astermail.android.ui.common.reset_app_toast
 import org.astermail.android.ui.contacts.ContactEditScreen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
+import org.junit.Before
 import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -72,6 +74,11 @@ class ContactEditEmailErrorTest {
     val rule = createComposeRule()
 
     private fun text(id: Int): String = ApplicationProvider.getApplicationContext<Application>().getString(id)
+
+    @Before
+    fun reset_toast() {
+        reset_app_toast()
+    }
 
     @Test
     fun `saving with a mistyped email says what is wrong`() {

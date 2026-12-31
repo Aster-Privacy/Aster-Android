@@ -58,6 +58,7 @@ class SettingsSearchCoverageTest {
         "app_lock_biometric_needs_strong_enrollment", "app_lock_biometric_weak_only",
         "recover_data_title", "locked_data_banner_message",
         "alias_removed_for_safety", "alias_removed_for_safety_description",
+        "alias_import_choose_file",
     )
 
     private val locales = listOf(

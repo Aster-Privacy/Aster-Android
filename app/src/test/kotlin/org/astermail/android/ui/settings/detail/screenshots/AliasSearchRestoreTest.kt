@@ -19,11 +19,14 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-package org.astermail.android.ui.settings.detail
+package org.astermail.android.ui.settings.detail.screenshots
 
 import android.app.Application
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import org.astermail.android.ui.settings.detail.AliasFilter
+import org.astermail.android.ui.settings.detail.alias_list_search
+import org.astermail.android.ui.settings.detail.remember_alias_list_search
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
