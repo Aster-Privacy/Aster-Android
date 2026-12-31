@@ -42,6 +42,8 @@ object LoginSaltRule {
     const val min_v1_login_salt_bytes = 32
     const val max_login_salt_records = 64
     private const val max_record_salt_bytes = 128
+    private const val legacy_salt_bytes = 16
+    const val max_seen_login_salts = 32
     private const val record_separator = "\n"
     private const val field_separator = ":"
 
@@ -112,6 +114,25 @@ object LoginSaltRule {
 
     fun remove_records(records: List<LoginSaltRecord>, keys: List<String>): List<LoginSaltRecord> =
         records.filter { it.key !in keys }
+
+    fun remember_seen(seen: List<String>, salts: List<ByteArray>): List<String> {
+        val fresh = salts.filter { it.size == legacy_salt_bytes }.map(::encode_salt).distinct()
+        if (fresh.isEmpty()) return seen
+        return (seen.filter { it !in fresh } + fresh).takeLast(max_seen_login_salts)
+    }
+
+    fun replaced_salts(records: List<LoginSaltRecord>, keys: List<String>): List<ByteArray> =
+        records.filter { it.key in keys }.mapNotNull { decode_salt(it.salt_b64) }
+
+    fun parse_seen(stored: String?): List<String> =
+        stored?.split(record_separator)?.filter { it.isNotBlank() }?.takeLast(max_seen_login_salts) ?: emptyList()
+
+    fun serialize_seen(seen: List<String>): String = seen.joinToString(record_separator)
+
+    fun contains_salt(records: List<LoginSaltRecord>, seen: List<String>, salt: ByteArray): Boolean =
+        (records.map { it.salt_b64 } + seen).any { encoded ->
+            decode_salt(encoded)?.let { AuthSaltGuard.constant_time_equals(it, salt) } == true
+        }
 
     fun find_record(records: List<LoginSaltRecord>, keys: List<String>): ByteArray? {
         for (key in keys) {

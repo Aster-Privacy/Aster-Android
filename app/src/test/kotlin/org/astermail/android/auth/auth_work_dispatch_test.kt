@@ -614,7 +614,7 @@ class auth_work_dispatch_test {
 
     @Test
     fun locking_and_signing_out_clear_calendar_data_and_ignore_late_loads() {
-        val store = StorageModule.provide_session_key_store(local_preferences())
+        val store = StorageModule.provide_session_key_store(local_preferences(), dagger.Lazy { mockk(relaxed = true) })
         val first = store.account_kek_generation()
         val bases = listOf(ByteArray(32) { 3 })
         invite_calendar_bases.replace(bases, first, store::account_kek_generation)
