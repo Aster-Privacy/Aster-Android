@@ -21,9 +21,12 @@
 
 package org.astermail.android.mail
 
+import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.unmockkAll
 import kotlinx.coroutines.test.runTest
+import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
@@ -102,15 +105,15 @@ class DecryptPendingInboxTest {
     }
 
     @Test
-    fun a_loading_or_failed_row_keeps_the_attachment_mark_from_the_server() = runTest {
-        val waiting = waiting_row()
-        val marked = waiting.copy(raw_item = waiting.raw_item.copy(has_attachments = true))
+    fun a_row_that_fails_to_open_keeps_the_attachment_mark_from_the_server() = runTest {
+        val mail_api = mockk<MailApi>(relaxed = true)
+        val failing_repo = build_repository(session_key_store, mail_api)
+        val listed = waiting_row().raw_item
+        coEvery { mail_api.get_message("m1") } returns listed.copy(has_attachments = true)
+        coEvery { mail_api.get_message("m2") } returns listed.copy(id = "m2", has_attachments = false)
+        every { session_key_store.get_user_email() } throws IllegalStateException("storage unavailable")
 
-        for (settled in listOf(false, true)) {
-            every { session_key_store.keys_settled() } returns settled
-
-            assertTrue(repo.settle_pending_rows(listOf(marked)).getValue("m1").has_attachments)
-            assertFalse(repo.settle_pending_rows(listOf(waiting)).getValue("m1").has_attachments)
-        }
+        assertTrue(failing_repo.fetch_single_message("m1").getOrThrow().has_attachments)
+        assertFalse(failing_repo.fetch_single_message("m2").getOrThrow().has_attachments)
     }
 }
