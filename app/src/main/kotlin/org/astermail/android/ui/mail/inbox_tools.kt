@@ -55,6 +55,7 @@ fun thread_matches_inbox_filter(thread: ThreadRow, filter: String): Boolean = wh
 fun read_filter_for_inbox_filter(filter: String): ListReadFilter = when (filter) {
     inbox_filter_unread -> ListReadFilter.unread
     inbox_filter_read -> ListReadFilter.read
+    inbox_filter_attachments -> ListReadFilter.attachments
     else -> ListReadFilter.all
 }
 

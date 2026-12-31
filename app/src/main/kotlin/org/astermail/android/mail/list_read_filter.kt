@@ -21,13 +21,17 @@
 
 package org.astermail.android.mail
 
-enum class ListReadFilter { all, unread, read }
+enum class ListReadFilter { all, unread, read, attachments }
 
 fun list_read_filter_query(filter: ListReadFilter): Boolean? = when (filter) {
     ListReadFilter.all -> null
     ListReadFilter.unread -> false
     ListReadFilter.read -> true
+    ListReadFilter.attachments -> null
 }
+
+fun list_attachment_filter_query(filter: ListReadFilter): Boolean? =
+    if (filter == ListReadFilter.attachments) true else null
 
 fun folder_supports_read_filter(folder: String): Boolean =
     folder != "drafts" && folder != "scheduled"
@@ -42,6 +46,7 @@ fun read_filter_offset_base(read_flags: List<Boolean>, filter: ListReadFilter): 
     ListReadFilter.all -> read_flags.size
     ListReadFilter.unread -> read_flags.count { !it }
     ListReadFilter.read -> read_flags.count { it }
+    ListReadFilter.attachments -> read_flags.count { it }
 }
 
 fun mark_all_has_unread(
@@ -58,4 +63,5 @@ fun items_matching_read_filter(items: List<InboxItem>, filter: ListReadFilter): 
     ListReadFilter.all -> items
     ListReadFilter.unread -> items.filter { !it.is_read }
     ListReadFilter.read -> items.filter { it.is_read }
+    ListReadFilter.attachments -> items.filter { it.has_attachments }
 }
