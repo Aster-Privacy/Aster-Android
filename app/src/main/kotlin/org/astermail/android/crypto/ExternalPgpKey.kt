@@ -38,7 +38,6 @@ import org.astermail.android.api.encryption.ExternalPgpKeyInfo
 import org.astermail.android.storage.SessionKeyStore
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags
 import org.bouncycastle.bcpg.SecretKeyPacket
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.openpgp.PGPPrivateKey
 import org.bouncycastle.openpgp.PGPPublicKey
 import org.bouncycastle.openpgp.PGPSecretKey
@@ -68,8 +67,7 @@ object ExternalPgpKeyCodec {
     private const val V4_FINGERPRINT_HEX_LEN = 40
 
     init {
-        java.security.Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
-        java.security.Security.addProvider(BouncyCastleProvider())
+        PgpProvider.install()
     }
 
     fun is_primary_sender(from: String, primary_email: String?): Boolean {

@@ -28,6 +28,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
@@ -180,6 +181,9 @@ internal fun warm_body_web_view(ready: Boolean, busy: () -> Boolean) {
         window.isWindowFocused,
         busy(),
     )
+    LaunchedEffect(ready) {
+        if (ready) org.astermail.android.crypto.pgp_warm_up.start()
+    }
     DisposableEffect(ctx, lifecycle, window, enabled) {
         val cancel = if (enabled) {
             body_web_view_pool.warm(ctx) {

@@ -46,8 +46,7 @@ object PgpSigner {
     private const val MICALG_SHA512 = "pgp-sha512"
 
     init {
-        java.security.Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME)
-        java.security.Security.addProvider(BouncyCastleProvider())
+        PgpProvider.install()
     }
 
     fun sign_detached(
