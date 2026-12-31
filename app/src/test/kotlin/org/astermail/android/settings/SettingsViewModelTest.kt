@@ -6115,6 +6115,13 @@ class SettingsViewModelTest {
         coVerify(exactly = 2) { settings_api.list_smtp_tokens() }
     }
 
+    private val smtp_address = org.astermail.android.api.settings.CustomDomainAddressInfo(
+        id = "address-1",
+        domain_name = "example.com",
+        encrypted_local_part = "a",
+        local_part_hash = "saved-hash",
+    )
+
     @Test
     fun `closing the created token dialog drops the one time password from state`() = runTest {
         seed_smtp_tokens()
@@ -6125,7 +6132,7 @@ class SettingsViewModelTest {
                 smtp_settings = org.astermail.android.api.settings.SmtpTokenSettings(password = "one-time-secret"),
             )
 
-        vm.create_smtp_token("Billing server", "a", "example.com")
+        vm.create_smtp_token("Billing server", smtp_address)
         advanceUntilIdle()
         assertEquals("one-time-secret", vm.state.value.smtp_token_created?.smtp_settings?.password)
 
@@ -6141,7 +6148,7 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         coEvery { settings_api.create_smtp_token(any()) } throws RuntimeException("boom")
 
-        vm.create_smtp_token("Billing server", "a", "example.com")
+        vm.create_smtp_token("Billing server", smtp_address)
         advanceUntilIdle()
 
         assertEquals("Something went wrong", vm.state.value.smtp_token_create_error)
@@ -6151,7 +6158,7 @@ class SettingsViewModelTest {
 
         coEvery { settings_api.create_smtp_token(any()) } returns
             org.astermail.android.api.settings.CreateSmtpTokenResponse(id = "t4")
-        vm.create_smtp_token("Billing server", "a", "example.com")
+        vm.create_smtp_token("Billing server", smtp_address)
         advanceUntilIdle()
 
         assertNull(vm.state.value.smtp_token_create_error)
@@ -6163,7 +6170,7 @@ class SettingsViewModelTest {
         seed_smtp_tokens()
         advanceUntilIdle()
         coEvery { settings_api.create_smtp_token(any()) } throws RuntimeException("boom")
-        vm.create_smtp_token("Billing server", "a", "example.com")
+        vm.create_smtp_token("Billing server", smtp_address)
         advanceUntilIdle()
 
         vm.clear_smtp_token_create_error()

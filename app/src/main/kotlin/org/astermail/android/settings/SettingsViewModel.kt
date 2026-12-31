@@ -3763,8 +3763,9 @@ class SettingsViewModel @Inject constructor(
             try {
                 val (enc_label, label_nonce) = encrypt_alias_field(label)
                 val local_part = address.encrypted_local_part
-                val address_hash =
+                val address_hash = address.local_part_hash.ifBlank {
                     compute_domain_address_hash(normalize_alias_local_part(local_part), address.domain_name)
+                }
                 val response = settings_api.create_smtp_token(
                     org.astermail.android.api.settings.CreateSmtpTokenRequest(
                         label_encrypted = enc_label,
