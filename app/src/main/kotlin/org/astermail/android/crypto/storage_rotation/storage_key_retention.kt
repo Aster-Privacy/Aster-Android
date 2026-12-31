@@ -31,7 +31,7 @@ import org.json.JSONObject
 
 const val STORAGE_KEY_RETENTION_CODE = "STORAGE_KEY_RETENTION_REQUIRED"
 private const val STORAGE_KEY_RETENTION_DOMAIN = "aster-storage-key-id-v1"
-private const val MAX_RETAINED_STORAGE_KEY_IDS = 64
+const val STORAGE_KEY_IDS_VERSION = 2
 
 fun StorageKeyIdsBody.to_json(): JsonObject = JsonObject(
     mapOf(
@@ -60,18 +60,20 @@ private fun retention_id_of(encoded: String?): String? {
     }
 }
 
-fun collect_storage_key_ids(vault: JSONObject): StorageKeyIdsBody? {
+private fun random_storage_key_id(vault: JSONObject): String? {
     val view = VaultKeyView.of(vault)
-    val current = retention_id_of(view.data_kek) ?: return null
-    val retained = ArrayList<String>()
-    for (encoded in view.prior_keys + view.legacy_keks) {
-        val id = retention_id_of(encoded) ?: continue
-        if (id == current || id in retained) continue
-        if (retained.size >= MAX_RETAINED_STORAGE_KEY_IDS - 1) continue
-        retained.add(id)
-    }
-    return StorageKeyIdsBody(current, retained)
+    return if (view.data_kek_random) retention_id_of(view.data_kek) else null
 }
+
+fun collect_storage_key_ids(vault: JSONObject, replaced: JSONObject? = null): StorageKeyIdsBody? {
+    val current = random_storage_key_id(vault) ?: return null
+    val previous = replaced?.let(::random_storage_key_id)?.takeIf { it != current }
+    return StorageKeyIdsBody(current, listOfNotNull(previous))
+}
+
+fun replaced_storage_key(vault: JSONObject): JSONObject = JSONObject()
+    .put("data_kek", vault.opt("data_kek"))
+    .put("data_kek_random", vault.opt("data_kek_random"))
 
 suspend fun <T> retry_after_storage_key_conflict(write: suspend () -> T): T {
     repeat(MAX_VAULT_CONFLICT_RETRIES) {

@@ -2192,6 +2192,7 @@ class AuthRepository @Inject constructor(
                     new_password_bytes.fill(0)
                     throw ApiError.NetworkError
                 }
+                val replaced_storage_key = org.astermail.android.crypto.storage_rotation.replaced_storage_key(vault_obj)
                 prepare_password_change_vault(
                     vault_obj,
                     org.astermail.android.crypto.storage_rotation.local_storage_keys(session_key_store),
@@ -2317,7 +2318,11 @@ class AuthRepository @Inject constructor(
                         vault_key_fingerprints = vault_key_fingerprints.takeIf { it.isNotEmpty() },
                         vault_kdf_iterations = VaultKdf.to_server(vault_iterations),
                         expected_vault_sha256 = expected_vault_sha256(server_vault),
-                        storage_key_ids = org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
+                        storage_key_ids = org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(
+                            vault_obj,
+                            replaced_storage_key,
+                        ),
+                        storage_key_ids_version = org.astermail.android.crypto.storage_rotation.STORAGE_KEY_IDS_VERSION,
                         vault_history_absorbed = vault_history_absorbed_field(absorbed_history_digests != null),
                         vault_history_absorbed_sha256 = absorbed_history_digests,
                     )
@@ -4661,6 +4666,8 @@ class AuthRepository @Inject constructor(
                                     org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(vault_obj),
                                 storage_key_ids =
                                     org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
+                                storage_key_ids_version =
+                                    org.astermail.android.crypto.storage_rotation.STORAGE_KEY_IDS_VERSION,
                                 archived_key_set_rewraps = archived_move?.archived_key_set_rewraps,
                                 archived_key_sets_kept = archived_move?.archived_key_sets_kept,
                             )
