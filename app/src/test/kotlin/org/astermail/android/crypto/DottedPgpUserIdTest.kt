@@ -46,8 +46,8 @@ class DottedPgpUserIdTest {
     @Test
     fun identity_addresses_cover_both_forms_on_aster_domains() {
         assertEquals(
-            listOf("murati.balazs@astermail.org", "muratibalazs@astermail.org"),
-            identity_addresses_for("murati.balazs@astermail.org"),
+            listOf("alice.example@astermail.org", "aliceexample@astermail.org"),
+            identity_addresses_for("alice.example@astermail.org"),
         )
         assertEquals(listOf("a.b@aster.cx", "ab@aster.cx"), identity_addresses_for("a.b@aster.cx"))
         assertEquals(listOf("a.b@aster.me", "ab@aster.me"), identity_addresses_for("a.b@aster.me"))
@@ -62,23 +62,23 @@ class DottedPgpUserIdTest {
     @Test
     fun new_key_for_dotted_address_carries_both_with_dotted_primary() {
         val result = PgpKeyGenerator.generate(
-            "murati.balazs",
-            "murati.balazs@astermail.org",
+            "alice.example",
+            "alice.example@astermail.org",
             passphrase.toCharArray(),
         )
 
-        val expected = listOf("murati.balazs@astermail.org", "muratibalazs@astermail.org")
+        val expected = listOf("alice.example@astermail.org", "aliceexample@astermail.org")
         assertEquals(expected, pgp_key_user_emails(result.armored_public_key))
         assertEquals(expected, pgp_key_user_emails(result.armored_private_key))
 
         val public_master = read_public(result.armored_public_key)
-        assertEquals("murati.balazs@astermail.org", primary_email(public_master))
+        assertEquals("alice.example@astermail.org", primary_email(public_master))
         assert_all_certifications_verify(public_master)
         assertEquals(
             emptyList<String>(),
             account_addresses_missing_from_pgp_key(
                 result.armored_public_key,
-                "murati.balazs@astermail.org",
+                "alice.example@astermail.org",
             ),
         )
     }
@@ -94,23 +94,23 @@ class DottedPgpUserIdTest {
     @Test
     fun heal_adds_dotted_primary_to_a_dotless_key_without_changing_the_fingerprint() {
         val legacy = PgpKeyGenerator.generate(
-            "muratibalazs",
-            "muratibalazs@astermail.org",
+            "aliceexample",
+            "aliceexample@astermail.org",
             passphrase.toCharArray(),
         )
         assertEquals(
-            listOf("murati.balazs@astermail.org"),
+            listOf("alice.example@astermail.org"),
             account_addresses_missing_from_pgp_key(
                 legacy.armored_public_key,
-                "murati.balazs@astermail.org",
+                "alice.example@astermail.org",
             ),
         )
 
         val healed = add_account_addresses_to_pgp_key(
             legacy.armored_private_key,
             passphrase.toCharArray(),
-            "Balazs",
-            "murati.balazs@astermail.org",
+            "Example",
+            "alice.example@astermail.org",
         )
         assertNotNull(healed)
 
@@ -118,10 +118,10 @@ class DottedPgpUserIdTest {
         val after = read_secret(healed!!)
         assertArrayEquals(before.publicKey.fingerprint, after.publicKey.fingerprint)
         assertEquals(
-            setOf("murati.balazs@astermail.org", "muratibalazs@astermail.org"),
+            setOf("alice.example@astermail.org", "aliceexample@astermail.org"),
             pgp_key_user_emails(healed).toSet(),
         )
-        assertEquals("murati.balazs@astermail.org", primary_email(after.publicKey))
+        assertEquals("alice.example@astermail.org", primary_email(after.publicKey))
         assert_all_certifications_verify(after.publicKey)
         assertEquals(2, after.secretKeys.asSequence().count())
 
@@ -133,8 +133,8 @@ class DottedPgpUserIdTest {
             add_account_addresses_to_pgp_key(
                 healed,
                 passphrase.toCharArray(),
-                "Balazs",
-                "murati.balazs@astermail.org",
+                "Example",
+                "alice.example@astermail.org",
             ),
         )
     }
