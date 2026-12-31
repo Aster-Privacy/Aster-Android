@@ -81,6 +81,8 @@ class SafetyNumberEngineTest {
         override fun fingerprint_of(armored_public_key: String): String? = fingerprints[armored_public_key]
         override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus = status
         override suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus = status
+        var pending_change = false
+        override fun has_pending_change(email: String): Boolean = pending_change
         override fun now(): Long = 1000L
     }
 
@@ -152,6 +154,19 @@ class SafetyNumberEngineTest {
         source.pin = SafetyNumberContactPin.Found(bob_new_fp)
         assertEquals(SafetyNumberState.CHANGED, engine.read_state(contact))
         assertEquals(SafetyNumberState.CHANGED, engine.load(contact)!!.state)
+    }
+
+    @Test
+    fun blocked_key_change_is_not_shown_as_verified() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        val view = engine.load(contact)!!
+        assertTrue(engine.mark_verified(view))
+        source.pending_change = true
+        assertEquals(SafetyNumberState.CHANGED, engine.read_state(contact))
+        assertEquals(SafetyNumberState.CHANGED, engine.load(contact)!!.state)
+        assertFalse(engine.mark_verified(view))
     }
 
     @Test

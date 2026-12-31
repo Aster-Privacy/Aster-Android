@@ -129,6 +129,8 @@ class SafetyNumberRepository @Inject constructor(
 
     val identity_changes = pins.unacknowledged_changes
 
+    override fun has_pending_change(email: String): Boolean = pins.has_pending_change(email)
+
     override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus =
         pins.identity_status(email, owner_fingerprint)
 

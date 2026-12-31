@@ -354,6 +354,17 @@ class RatchetIdentityPinStore @Inject constructor(
         }.getOrDefault(false)
     }
 
+    fun has_pending_change(email: String): Boolean {
+        val contact = contact_of(email) ?: return false
+        refresh_scope()
+        return synchronized(pending_guard) {
+            pending.value.any {
+                owner_change_contact_id(it.conversation_id) == contact.id ||
+                    (!it.conversation_id.startsWith(owner_change_prefix) && contact_of(it.sender_email)?.id == contact.id)
+            }
+        }
+    }
+
     suspend fun adopt_sibling_identity(peer_email: String, identity_key_b64: String): Boolean = mutex.withLock {
         val contact = contact_of(peer_email) ?: return@withLock false
         val current = fingerprint(identity_key_b64) ?: return@withLock false
