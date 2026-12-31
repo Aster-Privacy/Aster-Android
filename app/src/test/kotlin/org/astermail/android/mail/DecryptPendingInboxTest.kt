@@ -100,4 +100,17 @@ class DecryptPendingInboxTest {
         assertFalse(replaced.is_decrypt_pending)
         assertTrue(replaced.is_undecryptable)
     }
+
+    @Test
+    fun a_loading_or_failed_row_keeps_the_attachment_mark_from_the_server() = runTest {
+        val waiting = waiting_row()
+        val marked = waiting.copy(raw_item = waiting.raw_item.copy(has_attachments = true))
+
+        for (settled in listOf(false, true)) {
+            every { session_key_store.keys_settled() } returns settled
+
+            assertTrue(repo.settle_pending_rows(listOf(marked)).getValue("m1").has_attachments)
+            assertFalse(repo.settle_pending_rows(listOf(waiting)).getValue("m1").has_attachments)
+        }
+    }
 }

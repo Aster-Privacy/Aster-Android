@@ -1125,20 +1125,6 @@ class MailRepositoryTest {
         coVerify(atLeast = 1) { mail_api.batch_messages(listOf("i1")) }
     }
 
-    @Test
-    fun `a row that is still loading keeps the attachment mark from the server`() = runTest {
-        answer_lists(
-            listOf(
-                fake_mail_item("with_file").copy(has_attachments = true),
-                fake_mail_item("without_file").copy(has_attachments = false),
-            ),
-        )
-
-        val page = repo.fetch_inbox(has_attachments = true).getOrThrow()
-
-        assertEquals(listOf(true, false), page.items.map { it.has_attachments })
-    }
-
     private val sent_moves_store = mockk<android.content.SharedPreferences>(relaxed = true)
 
     private fun support_sent_moves(supported: Boolean) {
