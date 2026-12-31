@@ -1415,6 +1415,39 @@ class RatchetDecryptorTest {
         assertTrue("msg_lane" in marks.undecided)
     }
 
+    private class SwitchingLaneVault(
+        private val keys: SessionKeyStore = SessionKeyStore(null).also { it.put_user_id("user1") },
+    ) : LaneReplayVault(mockk(relaxed = true), keys) {
+        private var account = 1
+
+        override suspend fun record(sender_email: String): LaneReplayRecord {
+            account += 1
+            keys.put_user_id("user$account")
+            return LaneReplay.EMPTY
+        }
+
+        override suspend fun stored_senders(): List<String> = emptyList()
+    }
+
+    @Test
+    fun `a lane is not recorded once the account changed while it was being judged`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
+        val pins = spyk(known_sender_store(fixture))
+        val decryptor = lane_decryptor(
+            fixture,
+            stale_state,
+            tracking_cache(OpeningMarks()),
+            escrow_returning(null),
+            pins,
+            SwitchingLaneVault(),
+        )
+
+        assertEquals("third message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"))
+
+        coVerify(exactly = 0) { pins.claim_lane_nonce(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
     @Test
     fun `a replayed sender-bound lane keeps the warning`() = runTest {
         val fixture = build_fixture()

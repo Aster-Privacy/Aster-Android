@@ -112,7 +112,23 @@ class LaneReplayVaultTest {
                 }
             }
         }
-        val vault = LaneReplayVault(mockk<VaultUpdates>().also { every { it.session() } returns updater }, keys)
+        val vault = restarted()
+
+        fun restarted() = LaneReplayVault(mockk<VaultUpdates>().also { every { it.session() } returns updater }, keys)
+    }
+
+    @Test
+    fun `records that could not be saved are kept across a restart`() = runTest {
+        val setup = switching_vault()
+        setup.vault.queue(sender, LaneReplayRecord(100L, emptyList()))
+        setup.on_open = { throw java.io.IOException("offline") }
+        assertFalse(setup.vault.flush())
+
+        setup.on_open = {}
+        val restarted = setup.restarted()
+
+        assertTrue(restarted.flush())
+        assertEquals(100L, setup.stored.getJSONObject(LANE_REPLAY_FIELD).getJSONObject(sender).getLong("f"))
     }
 
     @Test
