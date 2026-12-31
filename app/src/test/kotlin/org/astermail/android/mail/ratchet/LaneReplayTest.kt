@@ -42,6 +42,9 @@ class LaneReplayTest {
         every { android.util.Base64.encodeToString(any(), any()) } answers {
             java.util.Base64.getEncoder().encodeToString(firstArg())
         }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            java.util.Base64.getMimeDecoder().decode(firstArg<String>())
+        }
     }
 
     @After
@@ -213,6 +216,28 @@ class LaneReplayTest {
         assertEquals(24, key.length)
         assertFalse(key == LaneReplay.key("conv", "other"))
         assertFalse(key == LaneReplay.key("other", "nonce"))
+    }
+
+    private fun second_opening(snonce: String): LaneFreshness {
+        val first = LaneReplay.claim(LaneReplay.EMPTY, LaneReplay.key("conv", honest_nonce), "m1", 10)
+        return LaneReplay.claim(first.record, LaneReplay.key("conv", snonce), "m2", 10).freshness
+    }
+
+    private val honest_nonce = "q83vEjRWeJCrze8SNFZ4kA=="
+
+    @Test
+    fun an_unchanged_lane_nonce_under_a_new_item_is_a_repeat() {
+        assertEquals(LaneFreshness.REPLAYED, second_opening(honest_nonce))
+    }
+
+    @Test
+    fun a_lane_nonce_with_a_line_break_under_a_new_item_is_a_repeat() {
+        assertEquals(LaneFreshness.REPLAYED, second_opening(honest_nonce.take(8) + "\n" + honest_nonce.drop(8)))
+    }
+
+    @Test
+    fun a_lane_nonce_without_padding_under_a_new_item_is_a_repeat() {
+        assertEquals(LaneFreshness.REPLAYED, second_opening(honest_nonce.trimEnd('=')))
     }
 
     @Test

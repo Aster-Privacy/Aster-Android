@@ -75,7 +75,8 @@ object LaneReplay {
             RatchetCrypto.sha256(value.toByteArray(Charsets.UTF_8)).copyOfRange(0, DIGEST_BYTES),
         )
 
-    fun key(conversation_id: String, snonce: String): String = short_digest("$conversation_id\n$snonce")
+    fun key(conversation_id: String, snonce: String): String =
+        short_digest("$conversation_id\n${canonical_text(snonce)}")
 
     fun message(message_id: String): String = short_digest(message_id)
 
