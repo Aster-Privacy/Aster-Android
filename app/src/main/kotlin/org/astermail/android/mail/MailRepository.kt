@@ -9235,6 +9235,7 @@ class MailRepository @Inject constructor(
         suspend fun sealed_sent_envelope(
             client_copies: Map<String, String>?,
             internal_copy_is_encrypted: Boolean,
+            listed_files: org.json.JSONArray?,
         ): Pair<String, String> {
             val evidence = SentEncryptionEvidenceRules.build(
                 all_recipients = to + cc + bcc,
@@ -9252,6 +9253,7 @@ class MailRepository @Inject constructor(
                     cc = cc,
                     bcc = bcc,
                     raw_headers = MailPriorityRules.headers(MailPriorityRules.from_wire(priority)),
+                    listed_files = listed_files,
                 ),
                 evidence,
             )
@@ -9315,7 +9317,11 @@ class MailRepository @Inject constructor(
                 used_acknowledgments = used_acknowledgments,
                 sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email()),
             )
-            val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(client_copies, internal_copy_is_encrypted = true)
+            val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(
+                client_copies,
+                internal_copy_is_encrypted = true,
+                listed_files = attachment_plan?.manifest,
+            )
             val mixed_attachments = if (attachments.isNotEmpty()) {
                 build_mixed_attachments(
                     shared_internal + hidden_bcc,
@@ -9422,7 +9428,12 @@ class MailRepository @Inject constructor(
                 used_acknowledgments = used_acknowledgments,
                 sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email()),
             )
-            val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(client_copies, internal_copy_is_encrypted = true)
+            val sent_copy_plan = if (client_copies != null) plan_outbound_attachments(attachments) else null
+            val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(
+                client_copies,
+                internal_copy_is_encrypted = true,
+                listed_files = sent_copy_plan?.manifest,
+            )
             val secure_message = if (uses_password_sealed_message(expiry_password)) {
                 withContext(Dispatchers.Default) {
                     build_secure_message_payload(
@@ -9504,8 +9515,9 @@ class MailRepository @Inject constructor(
             )
             val sent_item_id = result.mail_item_id
             if (result.success && !sent_item_id.isNullOrBlank() && attachments.isNotEmpty()) {
-                link_sender_attachments(sent_item_id, attachments)
+                link_sender_attachments(sent_item_id, attachments, sent_copy_plan)
             }
+            sent_copy_plan?.wipe()
             SimpleSendResponse(
                 success = result.success,
                 message = result.message,
@@ -9554,6 +9566,7 @@ class MailRepository @Inject constructor(
             val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(
                 client_copies = null,
                 internal_copy_is_encrypted = ratchet_body != null,
+                listed_files = attachment_plan?.manifest,
             )
 
             val internal_attachments = if (attachments.isNotEmpty()) {
@@ -10171,12 +10184,13 @@ class MailRepository @Inject constructor(
     internal suspend fun link_sender_attachments(
         mail_item_id: String,
         attachments: List<ExternalAttachmentPayload>,
+        plan: SealedAttachmentPlan? = null,
     ) {
         var failed = 0
         attachments.forEachIndexed { index, att ->
             val outcome = runCatching {
                 val raw = android.util.Base64.decode(att.data, android.util.Base64.DEFAULT)
-                val session_key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                val session_key = plan?.key_for(index) ?: ByteArray(32).also { SecureRandom().nextBytes(it) }
                 val data_nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
                 val encrypted_data = seal_attachment_data(raw, session_key, data_nonce, index)
 
@@ -11270,6 +11284,7 @@ class MailRepository @Inject constructor(
         attachments: List<ExternalAttachmentPayload> = emptyList(),
         raw_headers: List<Pair<String, String>> = emptyList(),
         send_options: DraftSendOptions = DraftSendOptions(),
+        listed_files: org.json.JSONArray? = null,
     ): String {
         val obj = org.json.JSONObject()
         obj.put("subject", subject)
@@ -11299,6 +11314,7 @@ class MailRepository @Inject constructor(
                 }
             })
         }
+        listed_files?.takeIf { it.length() > 0 }?.let { obj.put("attachment_manifest", it) }
         send_options.write_to(obj)
         return obj.toString()
     }

@@ -1019,6 +1019,52 @@ class MailRepositoryTest {
         assertTrue(request.captured.attachments.isEmpty())
     }
 
+    private fun open_sent_envelope(ciphertext: String, nonce: String): org.json.JSONObject {
+        val key = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("test_identity_keyastermail-envelope-v1".toByteArray(Charsets.UTF_8))
+        val plain = org.astermail.android.crypto.AesGcm.decrypt(
+            key,
+            java.util.Base64.getDecoder().decode(nonce),
+            java.util.Base64.getDecoder().decode(ciphertext),
+        )
+        return org.json.JSONObject(String(plain, Charsets.UTF_8))
+    }
+
+    @Test
+    fun `an outside send keeps the file list with the sent copy`() = runTest {
+        val passphrase = "pw".toCharArray()
+        outside_key(passphrase)
+        val guarded = required_encryption_send_repo()
+        val uploaded = mutableListOf<org.astermail.android.api.mail.CreateAttachmentRequestBody>()
+        coEvery { mail_api.create_attachment("m1", capture(uploaded)) } returns mockk(relaxed = true)
+        val request = slot<org.astermail.android.api.send.ExternalSendRequest>()
+
+        val result = guarded.send_email(
+            to = listOf("pin@outside.example"),
+            subject = "Files",
+            body_html = "<p>files</p>",
+            sender_email = "me@astermail.org",
+            attachments = listOf(
+                org.astermail.android.api.send.ExternalAttachmentPayload(
+                    data = java.util.Base64.getEncoder().encodeToString("contents".toByteArray()),
+                    filename = "report.pdf",
+                    content_type = "application/pdf",
+                    size_bytes = 8,
+                ),
+            ),
+        )
+
+        assertTrue(result.exceptionOrNull()?.toString(), result.isSuccess)
+        coVerify(exactly = 1) { send_api.send_external(capture(request)) }
+        val envelope = open_sent_envelope(request.captured.encrypted_envelope!!, request.captured.envelope_nonce!!)
+        val listed = envelope.getJSONArray("attachment_manifest")
+        assertEquals(1, listed.length())
+        assertEquals("report.pdf", listed.getJSONObject(0).getString("filename"))
+        val meta = uploaded.single().encrypted_meta
+        val stored = open_sent_envelope(meta, uploaded.single().meta_nonce)
+        assertEquals(stored.getString("session_key"), listed.getJSONObject(0).getString("key"))
+    }
+
     @Test
     fun `required encryption refuses outside mail when a recipient has no key`() = runTest {
         coEvery { keys_api.discover_external_keys_batch(any()) } returns listOf(
