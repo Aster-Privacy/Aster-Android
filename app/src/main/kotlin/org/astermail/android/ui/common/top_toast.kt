@@ -62,15 +62,18 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -273,6 +276,8 @@ private fun toast_card(
     val current_edge by rememberUpdatedState(edge)
     var offset by remember { mutableFloatStateOf(0f) }
     var toast_height by remember { mutableFloatStateOf(0f) }
+    var swiped_away by remember { mutableStateOf(false) }
+    var exit_alpha by remember { mutableFloatStateOf(1f) }
     var consumed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var settle by remember { mutableStateOf<Job?>(null) }
@@ -295,6 +300,8 @@ private fun toast_card(
             settle?.cancel()
             consumed = false
             offset = 0f
+            swiped_away = false
+            exit_alpha = 1f
         }
     }
     val report_bounds = local_toast_card_bounds.current
@@ -309,7 +316,7 @@ private fun toast_card(
         .graphicsLayer {
             val shown_fraction = presence().coerceIn(0f, 1f)
             val margin = toast_hidden_margin.toPx()
-            val hidden = if (reduce_motion) 0f else toast_hidden_offset(edge, toast_height, margin)
+            val hidden = if (reduce_motion || swiped_away) 0f else toast_hidden_offset(edge, toast_height, margin)
             val raw = offset
             translationY = hidden * (1f - shown_fraction) + toast_drag_translation(edge, raw, toast_pull_resistance)
             val toward_edge = raw * toast_enter_sign(edge) > 0f
@@ -318,7 +325,7 @@ private fun toast_card(
             } else {
                 1f
             }
-            alpha = shown_fraction * drag_alpha
+            alpha = shown_fraction * drag_alpha * exit_alpha
             compositingStrategy = CompositingStrategy.Offscreen
         }
         .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -346,6 +353,8 @@ private fun toast_card(
         }
         .pointerInput(Unit) {
             val tracker = VelocityTracker()
+            var travelled = 0f
+            var has_sample = false
             val spring_back: (Float) -> Unit = { velocity ->
                 settle?.cancel()
                 settle = scope.launch {
@@ -360,6 +369,8 @@ private fun toast_card(
             detectVerticalDragGestures(
                 onDragStart = {
                     tracker.resetTracking()
+                    travelled = 0f
+                    has_sample = false
                     settle?.cancel()
                     set_dragging(true)
                 },
@@ -381,15 +392,16 @@ private fun toast_card(
                     if (dismisses && active && !consumed) {
                         settle?.cancel()
                         settle = scope.launch {
-                            val off_screen = sign * (toast_height + 120f)
+                            val start = offset
+                            val distance = toast_swipe_exit_distance(start, toast_height, toast_hidden_margin.toPx())
+                            swiped_away = true
                             animate(
-                                initialValue = offset,
-                                targetValue = off_screen,
-                                initialVelocity = if (sign < 0f) velocity.coerceAtMost(0f) else velocity.coerceAtLeast(0f),
-                                animationSpec = AsterSpring.fast_spatial(),
+                                initialValue = 0f,
+                                targetValue = 1f,
+                                animationSpec = tween(toast_swipe_exit_ms(distance, velocity), easing = LinearEasing),
                             ) { value, _ ->
-                                offset = value
-                                if (value * sign >= toast_height) finish { it.on_close?.invoke() }
+                                offset = start + sign * distance * value
+                                exit_alpha = 1f - value
                             }
                             finish { it.on_close?.invoke() }
                         }
@@ -398,7 +410,12 @@ private fun toast_card(
                     }
                 },
             ) { change, drag ->
-                tracker.addPosition(change.uptimeMillis, change.position)
+                if (!has_sample) {
+                    has_sample = true
+                    tracker.addPosition(change.previousUptimeMillis, Offset.Zero)
+                }
+                travelled += change.positionChangeIgnoreConsumed().y
+                tracker.addPosition(change.uptimeMillis, Offset(0f, travelled))
                 change.consume()
                 offset += drag
             }

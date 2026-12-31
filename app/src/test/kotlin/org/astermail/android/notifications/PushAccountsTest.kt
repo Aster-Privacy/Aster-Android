@@ -82,6 +82,7 @@ class PushAccountsTest {
         assertTrue(push_payload_wants_alert("""{"type":"new_mail","item_id":"a"}"""))
         assertTrue(push_payload_wants_alert("""{"type":"wake"}"""))
         assertFalse(push_payload_wants_alert("""{"type":"login_alert"}"""))
+        assertFalse(push_payload_wants_alert("""{"type":"wake","reason":"mutation"}"""))
         assertFalse(push_payload_wants_alert("not json"))
     }
 

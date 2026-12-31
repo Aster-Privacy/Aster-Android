@@ -49,7 +49,9 @@ fun push_pref_key(instance: String, base: String): String =
 
 fun push_payload_wants_alert(payload: String?): Boolean {
     if (payload == null) return true
-    val type = runCatching { org.json.JSONObject(payload).optString("type") }.getOrNull() ?: return false
+    val parsed = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return false
+    val type = parsed.optString("type")
+    if (is_mutation_wake(type, parsed.optString("reason"))) return false
     return type == "new_mail" || type == "wake"
 }
 

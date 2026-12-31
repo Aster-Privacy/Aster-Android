@@ -381,12 +381,13 @@ class PersistentPushService : Service() {
     }
 
     private suspend fun fetch_and_notify() {
+        val trigger_ms = System.currentTimeMillis()
         val lock = acquire_wake_lock(FETCH_WAKE_LOCK_TIMEOUT_MS)
         try {
             val completed = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
-                runCatching { MailPollingWorker.notify_now(applicationContext) }.isSuccess
+                runCatching { MailPollingWorker.notify_now(applicationContext, trigger_ms = trigger_ms) }.isSuccess
             } == true
-            if (!completed) runCatching { MailPollingWorker.enqueue_forced_notify(this) }
+            if (!completed) runCatching { MailPollingWorker.enqueue_forced_notify(this, trigger_ms) }
         } finally {
             release_wake_lock(lock)
         }
