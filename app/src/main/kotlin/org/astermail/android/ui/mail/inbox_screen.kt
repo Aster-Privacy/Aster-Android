@@ -1909,7 +1909,6 @@ fun InboxScreen(
         val to_remove = selected_ids.toSet()
         if (current_folder == "scheduled") {
             ids.forEach { mail_vm.cancel_scheduled(it) }
-            emails.removeAll { (thread_row_covers(it, to_remove, grouping_enabled)) }
             exit_select_mode()
             return
         }
@@ -4946,7 +4945,7 @@ internal fun swipe_action_icon(action: String): androidx.compose.ui.graphics.vec
     else -> TablerIcons.Archive
 }
 
-private fun execute_swipe_action(
+internal fun execute_swipe_action(
     action: String,
     ids: List<String>,
     mail_vm: MailViewModel,
@@ -4962,7 +4961,6 @@ private fun execute_swipe_action(
     if (current_folder == "scheduled") {
         if (action == "delete" || action == "trash" || action == "delete_permanent") {
             ids.forEach { mail_vm.cancel_scheduled(it) }
-            emails.removeAll { (thread_row_covers(it, thread_id, grouping_enabled)) }
         }
         return
     }
