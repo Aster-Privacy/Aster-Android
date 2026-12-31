@@ -207,6 +207,13 @@ class RatchetStateStore @Inject constructor(
         return StorageWriteKey.without_login_proof(session_key_store, candidates)
     }
 
+    fun identity_jwk_candidates(): List<String> {
+        val current = session_key_store.get_ratchet_identity_jwk()
+        val previous = ratchet_sets_of(session_key_store.get_ratchet_previous_keys_json())
+            .map { it.optString("ratchet_identity_key", "") }
+        return (listOfNotNull(current) + previous).filter { it.isNotBlank() }.distinct()
+    }
+
     fun note_master_key_use(master: ByteArray) {
         StorageWriteKey.note_if_public(session_key_store, master)
     }
