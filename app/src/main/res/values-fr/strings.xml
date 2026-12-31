@@ -2954,6 +2954,9 @@
     <string name="suspended_alert_terms">Conditions d\'utilisation d\'Aster.</string>
     <string name="suspended_since_with_deletion">Ce compte est indisponible depuis le %1$s. À partir du %2$s, il pourra être supprimé.</string>
     <string name="suspended_since">Ce compte est indisponible depuis le %1$s.</string>
+    <string name="suspended_reason_bulk_email">Ce compte a envoyé des e-mails en masse non sollicités.</string>
+    <string name="suspended_reason_impersonation">Ce compte a été utilisé pour usurper l’identité d’une personne ou d’une entreprise, ou pour tromper d’autres personnes.</string>
+    <string name="suspended_reason_too_many_accounts">Ce compte dépasse le nombre de comptes autorisé par personne.</string>
     <string name="suspended_title">Ce compte est suspendu</string>
     <string name="suspended_limited_access">Tant que ce compte est suspendu, vous pouvez faire appel, télécharger vos données ou vous déconnecter.</string>
     <string name="suspended_appeal_hint">Si vous pensez qu\'il s\'agit d\'une erreur, vous pouvez faire appel. Aster examine chaque appel et répond par e-mail.</string>

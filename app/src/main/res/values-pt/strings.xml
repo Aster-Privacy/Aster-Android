@@ -2925,6 +2925,9 @@
     <string name="suspended_alert_terms">Termos de Serviço do Aster.</string>
     <string name="suspended_since_with_deletion">Esta conta ficou indisponível em %1$s. A partir de %2$s, pode ser considerada para eliminação.</string>
     <string name="suspended_since">Esta conta ficou indisponível em %1$s.</string>
+    <string name="suspended_reason_bulk_email">Esta conta enviou e-mails em massa não solicitados.</string>
+    <string name="suspended_reason_impersonation">Esta conta foi utilizada para se fazer passar por uma pessoa ou empresa, ou para enganar outras pessoas.</string>
+    <string name="suspended_reason_too_many_accounts">Esta conta ultrapassa o número de contas que uma pessoa pode ter.</string>
     <string name="suspended_title">Esta conta está suspensa</string>
     <string name="suspended_limited_access">Enquanto esta conta estiver suspensa, pode enviar um recurso, transferir os seus dados ou terminar sessão.</string>
     <string name="suspended_appeal_hint">Se considera que isto é um engano, pode enviar um recurso. A Aster analisa todos os recursos e responde por e-mail.</string>

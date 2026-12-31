@@ -2984,6 +2984,9 @@
     <string name="suspended_alert_terms">شروط خدمة Aster.</string>
     <string name="suspended_since_with_deletion">أصبح هذا الحساب غير متاح في %1$s. اعتبارًا من %2$s، قد يُنظر في حذفه.</string>
     <string name="suspended_since">أصبح هذا الحساب غير متاح في %1$s.</string>
+    <string name="suspended_reason_bulk_email">أرسل هذا الحساب رسائل بريد إلكتروني جماعية غير مرغوب فيها.</string>
+    <string name="suspended_reason_impersonation">استُخدم هذا الحساب لانتحال شخصية فرد أو شركة أو لخداع الآخرين.</string>
+    <string name="suspended_reason_too_many_accounts">يتجاوز هذا الحساب عدد الحسابات المسموح به لكل شخص.</string>
     <string name="suspended_title">هذا الحساب معلّق</string>
     <string name="suspended_limited_access">أثناء تعليق هذا الحساب، يمكنك بدء طعن أو تنزيل بياناتك أو تسجيل الخروج.</string>
     <string name="suspended_appeal_hint">إذا كنت تعتقد أن هذا خطأ، يمكنك تقديم طعن. تراجع Aster كل طعن وترد عبر البريد الإلكتروني.</string>

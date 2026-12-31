@@ -305,6 +305,10 @@ fun SuspendedAccountGate(
                             append(stringResource(R.string.suspended_alert_terms))
                         }
                         pop()
+                        state.reason?.let { reason ->
+                            append("\n")
+                            append(stringResource(reason))
+                        }
                     }
                     @Suppress("DEPRECATION")
                     ClickableText(

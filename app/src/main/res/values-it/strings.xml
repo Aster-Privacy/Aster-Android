@@ -2925,6 +2925,9 @@
     <string name="suspended_alert_terms">Termini di servizio di Aster.</string>
     <string name="suspended_since_with_deletion">Questo account non è più disponibile dal %1$s. A partire dal %2$s, potrebbe essere preso in considerazione per l\'eliminazione.</string>
     <string name="suspended_since">Questo account non è più disponibile dal %1$s.</string>
+    <string name="suspended_reason_bulk_email">Questo account ha inviato email di massa non richieste.</string>
+    <string name="suspended_reason_impersonation">Questo account è stato usato per fingersi una persona o un\'azienda, o per ingannare altre persone.</string>
+    <string name="suspended_reason_too_many_accounts">Questo account supera il numero di account che una persona può avere.</string>
     <string name="suspended_title">Questo account è sospeso</string>
     <string name="suspended_limited_access">Finché questo account è sospeso, puoi presentare ricorso, scaricare i tuoi dati o uscire.</string>
     <string name="suspended_appeal_hint">Se pensi che si tratti di un errore, puoi presentare un ricorso. Aster esamina ogni ricorso e risponde via email.</string>

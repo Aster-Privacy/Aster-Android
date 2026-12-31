@@ -2946,6 +2946,9 @@
     <string name="suspended_alert_terms">Условий использования Aster.</string>
     <string name="suspended_since_with_deletion">Эта учётная запись недоступна с %1$s. Начиная с %2$s, она может быть удалена.</string>
     <string name="suspended_since">Эта учётная запись недоступна с %1$s.</string>
+    <string name="suspended_reason_bulk_email">С этого аккаунта отправлялись нежелательные массовые письма.</string>
+    <string name="suspended_reason_impersonation">Этот аккаунт использовался, чтобы выдавать себя за другого человека или компанию либо вводить людей в заблуждение.</string>
+    <string name="suspended_reason_too_many_accounts">Этот аккаунт превышает количество аккаунтов, разрешенное для одного человека.</string>
     <string name="suspended_title">Эта учётная запись приостановлена</string>
     <string name="suspended_limited_access">Пока эта учетная запись заблокирована, вы можете подать апелляцию, скачать свои данные или выйти.</string>
     <string name="suspended_appeal_hint">Если вы считаете, что это ошибка, вы можете подать апелляцию. Aster рассматривает каждую апелляцию и отвечает по электронной почте.</string>

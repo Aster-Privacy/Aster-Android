@@ -2890,6 +2890,9 @@
     <string name="suspended_alert_terms">Aster 服务条款。</string>
     <string name="suspended_since_with_deletion">此账户自 %1$s 起不可用。从 %2$s 起，此账户可能会被删除。</string>
     <string name="suspended_since">此账户自 %1$s 起不可用。</string>
+    <string name="suspended_reason_bulk_email">此帐户发送了未经请求的群发邮件。</string>
+    <string name="suspended_reason_impersonation">此帐户被用于冒充个人或企业，或欺骗他人。</string>
+    <string name="suspended_reason_too_many_accounts">此帐户超出了每个人可拥有的帐户数量。</string>
     <string name="suspended_title">此账户已被暂停</string>
     <string name="suspended_limited_access">此账户被暂停期间，你可以提出申诉、下载你的数据或退出登录。</string>
     <string name="suspended_appeal_hint">如果您认为这是误判，可以提交申诉。Aster 会审核每一份申诉并通过电子邮件回复。</string>
