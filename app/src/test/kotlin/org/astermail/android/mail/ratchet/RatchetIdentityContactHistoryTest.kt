@@ -1533,4 +1533,64 @@ class RatchetIdentityContactHistoryTest {
         failing_commits = false
         assertTrue(store.unacknowledged_changes.value.isEmpty())
     }
+
+    private suspend fun pin_for_notice(): Pair<AddressKeySource, AddressKeySource> {
+        val first = new_source()
+        store.pin_if_absent(first_conversation, peer_alias, alias_key(first))
+        return first to new_source()
+    }
+
+    @Test
+    fun `a received key change stays until you confirm it`() = runTest {
+        val (_, second) = pin_for_notice()
+        store.flag_sender_rotation(first_conversation, peer_alias, alias_key(second), 1L)
+
+        store.drop_reverted_changes(peer_alias)
+
+        assertTrue(store.has_pending_change(peer_alias))
+        store.drop_reverted_changes(peer_alias, user_confirmed = true)
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `a blocked send notice is dropped once the change is reverted`() = runTest {
+        val (_, second) = pin_for_notice()
+        store.flag_identity_change(first_conversation, peer_alias, alias_key(second), 1L)
+
+        store.drop_reverted_changes(peer_alias)
+
+        assertFalse(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `a later send notice does not release a received key change`() = runTest {
+        val (_, second) = pin_for_notice()
+        store.flag_sender_rotation(first_conversation, peer_alias, alias_key(second), 1L)
+        store.flag_identity_change(first_conversation, peer_alias, alias_key(new_source()), 2L)
+
+        store.drop_reverted_changes(peer_alias)
+
+        assertTrue(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `an adopted key does not release an earlier received key change`() = runTest {
+        val (_, second) = pin_for_notice()
+        store.flag_sender_rotation(first_conversation, peer_alias, alias_key(second), 1L)
+        assertTrue(store.adopt_endorsed_identity(first_conversation, peer_alias, alias_key(new_source()), 2L))
+
+        store.drop_reverted_changes(peer_alias)
+
+        assertTrue(store.has_pending_change(peer_alias))
+    }
+
+    @Test
+    fun `the source of a notice is kept across a restart`() = runTest {
+        val (_, second) = pin_for_notice()
+        store.flag_identity_change(first_conversation, peer_alias, alias_key(second), 1L)
+
+        val reopened = RatchetIdentityPinStore(mockk(relaxed = true), session_key_store)
+
+        assertTrue(reopened.unacknowledged_changes.value.single().revertible)
+    }
 }

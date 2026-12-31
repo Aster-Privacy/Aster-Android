@@ -135,7 +135,11 @@ class SafetyNumberRepository @Inject constructor(
     override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus =
         pins.identity_status(email, owner_fingerprint)
 
-    override suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus {
+    override suspend fun confirm_identity(
+        email: String,
+        owner_fingerprint: String,
+        user_confirmed: Boolean,
+    ): IdentityProofStatus {
         if (!pins.own_addresses_known()) return IdentityProofStatus.UNKNOWN
         val lookup = recipient_lookup_address(email)
         val username = recipient_lookup_username(lookup).takeIf { it.isNotBlank() }
@@ -174,7 +178,7 @@ class SafetyNumberRepository @Inject constructor(
                         used.identity_key,
                     )
                 ) {
-                    pins.drop_reverted_changes(email)
+                    pins.drop_reverted_changes(email, user_confirmed)
                 }
                 IdentityProofStatus.CONFIRMED
             }

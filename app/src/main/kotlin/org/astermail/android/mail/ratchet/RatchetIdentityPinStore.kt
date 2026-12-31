@@ -48,6 +48,7 @@ data class IdentityChange(
     val previous_fingerprint: String,
     val current_fingerprint: String,
     val observed_at: Long,
+    val revertible: Boolean = false,
 )
 
 data class OwnAddressPins(
@@ -194,6 +195,9 @@ class RatchetIdentityPinStore @Inject constructor(
         val toward_retired = is_retired_or_unreadable(scope, conversation_id, peer_email, current)
         synchronized(pending_guard) {
             if (toward_retired && pending.value.any { it.conversation_id == conversation_id }) return@withLock
+            val revertible = pending.value
+                .filter { it.conversation_id == conversation_id }
+                .all { it.revertible && it.current_fingerprint == current }
             val updated = pending.value.filterNot { it.conversation_id == conversation_id } +
                 IdentityChange(
                     conversation_id = conversation_id,
@@ -201,6 +205,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     previous_fingerprint = stored,
                     current_fingerprint = current,
                     observed_at = observed_at,
+                    revertible = revertible,
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated
@@ -364,11 +369,11 @@ class RatchetIdentityPinStore @Inject constructor(
         owner_change_contact_id(change.conversation_id) == contact.id ||
             (!change.conversation_id.startsWith(owner_change_prefix) && contact_of(change.sender_email)?.id == contact.id)
 
-    suspend fun drop_reverted_changes(email: String): Unit = mutex.withLock {
+    suspend fun drop_reverted_changes(email: String, user_confirmed: Boolean = false): Unit = mutex.withLock {
         val contact = contact_of(email) ?: return@withLock
         val scope = refresh_scope()
         synchronized(pending_guard) {
-            val updated = pending.value.filterNot { concerns(it, contact) }
+            val updated = pending.value.filterNot { concerns(it, contact) && (user_confirmed || it.revertible) }
             if (updated.size != pending.value.size) {
                 prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
                 pending.value = updated
@@ -808,7 +813,11 @@ class RatchetIdentityPinStore @Inject constructor(
         }
         val saved = synchronized(pending_guard) {
             val updated = notice?.let { change ->
-                pending.value.filterNot { it.conversation_id == conversation_id } + change
+                val revertible = pending.value
+                    .filter { it.conversation_id == conversation_id }
+                    .all { it.revertible && it.current_fingerprint == current }
+                pending.value.filterNot { it.conversation_id == conversation_id } +
+                    change.copy(revertible = revertible)
             }
             updated?.let { editor.putString(scoped(scope, pending_key), encode_pending(it)) }
             val committed = synchronized(contact_guard) {
@@ -1083,13 +1092,17 @@ class RatchetIdentityPinStore @Inject constructor(
         entry: SavedKeyEntry,
         served_fingerprint: String,
         observed_at: Long,
+        from_send: Boolean = false,
     ) {
         val stored = entry.values.firstOrNull { !it.equals(served_fingerprint, ignoreCase = true) } ?: return
         val marker = owner_change_marker(contact.id)
         synchronized(pending_guard) {
             val same_owner = pending.value.filter { owner_change_contact_id(it.conversation_id) == contact.id }
             val known = same_owner.singleOrNull()
-            if (known != null && known.conversation_id == marker &&
+            val revertible = from_send && same_owner.all {
+                it.revertible && it.current_fingerprint.equals(served_fingerprint, ignoreCase = true)
+            }
+            if (known != null && known.conversation_id == marker && known.revertible == revertible &&
                 known.current_fingerprint.equals(served_fingerprint, ignoreCase = true)
             ) return
             val updated = pending.value.filterNot { owner_change_contact_id(it.conversation_id) == contact.id } +
@@ -1099,6 +1112,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     previous_fingerprint = stored,
                     current_fingerprint = served_fingerprint,
                     observed_at = observed_at,
+                    revertible = revertible,
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated
@@ -1905,7 +1919,14 @@ class RatchetIdentityPinStore @Inject constructor(
         val contact = contact_of(recipient_email) ?: return@withLock
         if (served_fingerprint.isBlank()) return@withLock
         val scope = refresh_scope()
-        flag_owner_change(scope, contact, read_owner_entry(scope, contact), served_fingerprint, observed_at)
+        flag_owner_change(
+            scope,
+            contact,
+            read_owner_entry(scope, contact),
+            served_fingerprint,
+            observed_at,
+            from_send = true,
+        )
     }
 
     fun pq_prekey_consumer(key_id: Int): String? =
@@ -2151,6 +2172,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     previous_fingerprint = row.optString("p"),
                     current_fingerprint = row.optString("n"),
                     observed_at = row.optLong("t"),
+                    revertible = row.optBoolean("r", false),
                 ),
             )
         }
@@ -2166,7 +2188,8 @@ class RatchetIdentityPinStore @Inject constructor(
                     .put("s", change.sender_email)
                     .put("p", change.previous_fingerprint)
                     .put("n", change.current_fingerprint)
-                    .put("t", change.observed_at),
+                    .put("t", change.observed_at)
+                    .put("r", change.revertible),
             )
         }
         return array.toString()

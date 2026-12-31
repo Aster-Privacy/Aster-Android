@@ -80,7 +80,11 @@ class SafetyNumberEngineTest {
         override suspend fun published_key(email: String): SafetyNumberPublishedKey? = published
         override fun fingerprint_of(armored_public_key: String): String? = fingerprints[armored_public_key]
         override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus = status
-        override suspend fun confirm_identity(email: String, owner_fingerprint: String): IdentityProofStatus = status
+        override suspend fun confirm_identity(
+            email: String,
+            owner_fingerprint: String,
+            user_confirmed: Boolean,
+        ): IdentityProofStatus = status
         var pending_change = false
         override fun has_pending_change(email: String): Boolean = pending_change
         override fun now(): Long = 1000L
