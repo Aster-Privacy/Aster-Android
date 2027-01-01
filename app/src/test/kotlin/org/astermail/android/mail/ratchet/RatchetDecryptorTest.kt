@@ -904,6 +904,58 @@ class RatchetDecryptorTest {
         coVerify(exactly = 1) { auth_repo.try_refresh_vault_keys() }
     }
 
+    private suspend fun reopen_on_new_device(restarted: Boolean): Pair<RatchetStateStore, RatchetStateSyncer> {
+        val keys = FixtureKeys()
+        val fixture = build_fixture(keys = keys)
+
+        val opening = recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "first message"))
+        val server_state = receiver_state_from(fixture)
+        assertEquals("first message", DoubleRatchet.decrypt(server_state, opening))
+        val reply = recipient_data_for(fixture, DoubleRatchet.encrypt(server_state, "reply"))
+        assertEquals("reply", DoubleRatchet.decrypt(fixture.sender_state, reply))
+        val third = recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "third message"))
+        assertEquals("third message", DoubleRatchet.decrypt(server_state, third))
+        assertTrue(server_state.dh_remote_public != opening.header.dh_public)
+
+        val next = if (restarted) build_fixture(keys = keys) else fixture
+        val delivered = if (restarted) {
+            recipient_data_for(next, DoubleRatchet.encrypt(next.sender_state, "restarted"))
+        } else {
+            opening
+        }
+        val body = envelope_json(next.sender_identity_raw, delivered)
+
+        val state_store = mockk<RatchetStateStore>(relaxed = true)
+        coEvery { state_store.load(fixture.conversation_id) } returns null
+        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
+        coEvery { syncer.fetch_from_server(fixture.conversation_id) } returns server_state
+        coEvery { syncer.sync(any(), any()) } returns true
+        val session_key_store = SessionKeyStore(null)
+        seed_session_key_store(session_key_store, fixture.receiver_keys)
+
+        val decryptor = new_decryptor(state_store, session_key_store, mockk(relaxed = true), syncer, mockk(relaxed = true))
+        val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email)
+
+        assertEquals(if (restarted) "restarted" else "first message", result)
+        return state_store to syncer
+    }
+
+    @Test
+    fun `reopened first message leaves the synced session in place`() = runTest {
+        val (state_store, syncer) = reopen_on_new_device(restarted = false)
+
+        coVerify(exactly = 0) { syncer.sync(any(), any()) }
+        coVerify(exactly = 0) { state_store.save_replacing(any(), any()) }
+    }
+
+    @Test
+    fun `new session is saved when the synced session never received its key`() = runTest {
+        val (state_store, syncer) = reopen_on_new_device(restarted = true)
+
+        coVerify(exactly = 1) { syncer.sync(any(), any()) }
+        coVerify(exactly = 1) { state_store.save_replacing(any(), any()) }
+    }
+
     @Test
     fun `continuation message with corrupted local ratchet state recovers via server refetch`() = runTest {
         val fixture = build_fixture()

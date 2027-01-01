@@ -620,9 +620,11 @@ class RatchetDecryptor @Inject constructor(
             } else {
                 null
             }
+            var server_chains = emptySet<String>()
             if (state == null && archived_opening == null) {
                 val from_server = syncer.fetch_from_server(conversation_id)
                 if (from_server != null) {
+                    server_chains = received_dh_chains(from_server)
                     state = RatchetStateMerge.pending_copy(from_server, archived)
                 }
             }
@@ -1112,7 +1114,15 @@ class RatchetDecryptor @Inject constructor(
                     remember_sender_identity(sender_email, identity_key)
                 }
             }
-            settle(resolved, unconfirmed_sender, final_state, downgraded_from_account_bound, sender_held)
+            val held_on_server = bootstrapped && !state_loaded_locally &&
+                LaneReplay.holds_point(server_chains, recipient.header.dh_public)
+            settle(
+                resolved,
+                unconfirmed_sender,
+                final_state.takeUnless { held_on_server },
+                downgraded_from_account_bound,
+                sender_held,
+            )
             upload_escrow(
                 message_id,
                 recipient,
@@ -1129,10 +1139,18 @@ class RatchetDecryptor @Inject constructor(
                     continuity = continuity,
                 ),
             )
-            if (!stays_archived) syncer.sync(conversation_id, final_state)
+            if (!stays_archived && !held_on_server) syncer.sync(conversation_id, final_state)
             resolved
         }
     }
+
+    private fun received_dh_chains(state: RatchetState): Set<String> =
+        (
+            listOfNotNull(state.dh_remote_public) +
+                state.received_chains.orEmpty().map { it.dh_public } +
+                state.skipped_message_keys.map { it.dh_public } +
+                state.consumed_message_keys.map { it.dh_public }
+            ).toHashSet()
 
     private suspend fun pending_archived_sessions(
         conversation_id: String,
