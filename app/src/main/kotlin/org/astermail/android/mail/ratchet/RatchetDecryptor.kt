@@ -693,7 +693,6 @@ class RatchetDecryptor @Inject constructor(
             if (plaintext == null && can_bootstrap && !unverified_sender && !below_minimum && !refused_uncommitted) {
                 val tried = mutableSetOf<String>()
                 val account_binding = verified_sender_fingerprint?.let { account_binding_for(it, matched_address) }
-                val opened_at_ms = received_at_us?.let { it / 1000L }
                 var recovered = decrypt_with_key_sets(
                     conversation_id,
                     envelope.sender_identity_key,
@@ -701,7 +700,6 @@ class RatchetDecryptor @Inject constructor(
                     tried,
                     matched_address,
                     account_binding,
-                    opened_at_ms,
                 )
                 if (recovered == null) {
                     refresh_vault_keys()
@@ -712,7 +710,6 @@ class RatchetDecryptor @Inject constructor(
                         tried,
                         matched_address,
                         account_binding,
-                        opened_at_ms,
                     )
                 }
                 if (recovered != null) {
@@ -2177,7 +2174,6 @@ class RatchetDecryptor @Inject constructor(
         tried: MutableSet<String>,
         own_address: String? = null,
         account_binding: HandshakeV5.Binding? = null,
-        opened_at_ms: Long? = null,
     ): BootstrapOpening? {
         val key_sets = order_receiver_key_sets(receiver_key_sets(own_address), recipient)
         if (org.astermail.android.BuildConfig.DEBUG) {
@@ -2188,7 +2184,7 @@ class RatchetDecryptor @Inject constructor(
             val tag = receiver_key_set_tag(keys.identity_public_b64, keys.identity_jwk, keys.signed_prekey_public_b64)
             if (!tried.add(tag)) continue
             val candidates = try {
-                bootstrap(conversation_id, sender_identity_key_b64, recipient, keys, account_binding, opened_at_ms)
+                bootstrap(conversation_id, sender_identity_key_b64, recipient, keys, account_binding)
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (unreadable: UnreadableUseRecord) {
@@ -2257,7 +2253,6 @@ class RatchetDecryptor @Inject constructor(
         recipient: RatchetRecipientData,
         keys: ReceiverKeySet,
         account_binding: HandshakeV5.Binding? = null,
-        opened_at_ms: Long? = null,
     ): List<RatchetState> {
         val ephemeral_b64 = recipient.ephemeral_key ?: return emptyList()
         if (!X3dh.is_readable_version(recipient.x3dh_v)) {
@@ -2403,7 +2398,6 @@ class RatchetDecryptor @Inject constructor(
                     shared_secret = shared_secret,
                     own_signed_prekey_jwk = spk_jwk,
                     own_signed_prekey_public_b64 = spk_pub_b64,
-                    opened_at_ms = opened_at_ms,
                 ).also {
                     it.remote_identity_key = sender_identity_key_b64
                     it.session_binding = secret.session_binding?.let { binding -> RatchetCrypto.b64_encode(binding) }

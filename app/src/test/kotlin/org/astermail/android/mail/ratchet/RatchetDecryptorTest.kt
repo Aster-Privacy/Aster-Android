@@ -444,46 +444,6 @@ class RatchetDecryptorTest {
         assertEquals("hello kchaos", result)
     }
 
-    private suspend fun first_session_saved_at(received_at_us: Long?): RatchetState {
-        val fixture = build_fixture()
-        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
-        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
-
-        val saved = mutableListOf<RatchetState>()
-        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
-        coEvery { syncer.fetch_from_server(any()) } returns null
-        coEvery { syncer.sync(any(), any()) } returns true
-
-        val session_key_store = SessionKeyStore(null)
-        seed_session_key_store(session_key_store, fixture.receiver_keys)
-
-        val decryptor = new_decryptor(
-            stateful_store(saved),
-            session_key_store,
-            directory_publishing(RatchetCrypto.b64_encode(fixture.sender_identity_raw)),
-            syncer,
-            mockk(relaxed = true),
-        )
-        val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_dated", received_at_us)
-
-        assertEquals("hello kchaos", result)
-        return saved.last()
-    }
-
-    @Test
-    fun `a new session is dated by the opening message time`() = runTest {
-        val saved = first_session_saved_at(1_700_000_000_000_000L)
-
-        assertEquals(1_700_000_000_000L, saved.created_at)
-    }
-
-    @Test
-    fun `a new session is never dated later than now`() = runTest {
-        val saved = first_session_saved_at((System.currentTimeMillis() + 3_600_000L) * 1000L)
-
-        assertTrue(saved.created_at <= System.currentTimeMillis())
-    }
-
     @Test
     fun `a first session whose replay check cannot decide opens unverified without being adopted`() = runTest {
         val fixture = build_fixture()
