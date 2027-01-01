@@ -201,23 +201,36 @@ internal class SealedAttachmentPlan(
 private fun sealed_sha256_hex(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
+private fun sent_file_key(seed: ByteArray, seq: Int, sha256: String): ByteArray =
+    org.astermail.android.crypto.storage_rotation.hkdf_sha256(
+        seed,
+        ByteArray(0),
+        "aster-sent-file-v1|att=$seq|sha256=$sha256".toByteArray(Charsets.UTF_8),
+    )
+
 internal fun plan_sealed_attachments(
     attachments: List<ExternalAttachmentPayload>,
     decode: (String) -> ByteArray,
     random: SecureRandom = SecureRandom(),
+    sent_file_seed: ByteArray? = null,
 ): SealedAttachmentPlan? {
     if (attachments.isEmpty()) return null
     val session_keys = ArrayList<ByteArray>(attachments.size)
     val manifest = JSONArray()
     for ((seq, attachment) in attachments.withIndex()) {
         val raw = decode(attachment.data)
-        val key = ByteArray(32).also { random.nextBytes(it) }
+        val sha256 = sealed_sha256_hex(raw)
+        val key = if (sent_file_seed != null) {
+            sent_file_key(sent_file_seed, seq, sha256)
+        } else {
+            ByteArray(32).also { random.nextBytes(it) }
+        }
         session_keys.add(key)
         manifest.put(JSONObject().apply {
             put("seq", seq)
             put("key", java.util.Base64.getEncoder().encodeToString(key))
             put("size", raw.size.toLong())
-            put("sha256", sealed_sha256_hex(raw))
+            put("sha256", sha256)
             put("filename", attachment.filename)
             put("content_type", attachment.content_type.ifBlank { SEALED_ATTACHMENT_DEFAULT_CONTENT_TYPE })
             attachment.content_id?.takeIf { it.isNotEmpty() }?.let { put("content_id", it) }
