@@ -61,8 +61,6 @@ import org.astermail.android.settings.reauth_demand_of
 import org.astermail.android.settings.reauthorize
 import org.astermail.android.storage.SessionKeyStore
 
-private const val EXTENSION_DEVICE_TYPE = "extension"
-
 enum class LinkDeviceStep { INPUT, CONFIRM, SUCCESS }
 
 enum class LinkDeviceError {
@@ -91,6 +89,7 @@ data class LinkDeviceUiState(
     val is_verifying: Boolean = false,
     val is_confirming: Boolean = false,
     val error: LinkDeviceError? = null,
+    val request_failed: Boolean = false,
     val pending_activates_at: String? = null,
     val reauth: ReauthPrompt? = null,
 ) {
@@ -134,7 +133,7 @@ class LinkDeviceViewModel @Inject constructor(
         val current = _state.value
         if (current.is_verifying || current.is_confirming) return
         if (!current.is_code_complete) {
-            _state.value = current.copy(error = LinkDeviceError.INVALID_CODE)
+            _state.value = current.copy(error = LinkDeviceError.INVALID_CODE, request_failed = false)
             return
         }
 
@@ -153,6 +152,7 @@ class LinkDeviceViewModel @Inject constructor(
                     _state.value.copy(
                         is_verifying = false,
                         error = LinkDeviceError.INVALID_DEVICE_KEYS,
+                        request_failed = true,
                     )
                 } else {
                     _state.value.copy(
@@ -169,6 +169,7 @@ class LinkDeviceViewModel @Inject constructor(
                 _state.value = _state.value.copy(
                     is_verifying = false,
                     error = classify(throwable),
+                    request_failed = true,
                 )
             }
         }
@@ -180,7 +181,7 @@ class LinkDeviceViewModel @Inject constructor(
         if (current.is_confirming) return
         val typed = current.typed_fingerprint
         if (typed == null || !current.fingerprint_matches) {
-            _state.value = current.copy(error = LinkDeviceError.FINGERPRINT_MISMATCH)
+            _state.value = current.copy(error = LinkDeviceError.FINGERPRINT_MISMATCH, request_failed = false)
             return
         }
 
@@ -262,7 +263,7 @@ class LinkDeviceViewModel @Inject constructor(
             guard_link_outcome.needs_device -> throw GuardNoDeviceException()
             is guard_link_outcome.signed -> outcome.action
         }
-        val proof_code = if (shows_proof_code(device)) DeviceLinkProof.generate_code() else null
+        val proof_code = DeviceLinkProof.generate_code()
         val envelope = withContext(Dispatchers.Default) {
             seal_for(device, typed_fingerprint, code, proof_code)
         }
@@ -293,16 +294,10 @@ class LinkDeviceViewModel @Inject constructor(
             code_input = if (restart) "" else _state.value.code_input,
             is_confirming = false,
             error = error,
+            request_failed = true,
             reauth = null,
         )
     }
-
-    private fun shows_proof_code(device: PendingDevice): Boolean =
-        device.device_type != EXTENSION_DEVICE_TYPE &&
-            DeviceEnvelope.choose_link_envelope_version(
-                server_offered = device.envelope_versions,
-                peer_offered = null,
-            ) == DeviceEnvelope.ENVELOPE_V2
 
     private fun linked(device: PendingDevice, machine_name: String, activates_at: String?) {
         reauth_signer = null
@@ -343,8 +338,11 @@ class LinkDeviceViewModel @Inject constructor(
         device: PendingDevice,
         confirmed_fingerprint: String,
         link_code: String,
-        proof_code: String?,
+        proof_code: String,
     ): String {
+        if (device.envelope_versions.isNotEmpty() && DeviceEnvelope.ENVELOPE_V2 !in device.envelope_versions) {
+            throw DeviceEnvelope.InvalidDeviceKeyException("device does not accept the current envelope")
+        }
         val ed25519_pk = DeviceEnvelope.base64url_decode(device.ed25519_pk)
         val mlkem_pk = DeviceEnvelope.base64url_decode(device.mlkem_pk)
         val x25519_pk = DeviceEnvelope.base64url_decode(device.x25519_pk)
@@ -364,23 +362,12 @@ class LinkDeviceViewModel @Inject constructor(
         val passphrase = session_key_store.get_passphrase() ?: throw SessionExpiredException()
         val recipient = DeviceEnvelope.DeviceRecipient(ed25519_pk, mlkem_pk, x25519_pk)
         try {
-            val sealed = if (proof_code == null) {
-                DeviceEnvelope.seal_secret_for_device(
-                    secret = passphrase,
-                    recipient = recipient,
-                    version = DeviceEnvelope.choose_link_envelope_version(
-                        server_offered = device.envelope_versions,
-                        peer_offered = null,
-                    ),
-                )
-            } else {
-                DeviceEnvelope.seal_secret_for_linked_device(
-                    secret = passphrase,
-                    recipient = recipient,
-                    link_code = link_code,
-                    proof_code = proof_code,
-                )
-            }
+            val sealed = DeviceEnvelope.seal_secret_for_linked_device(
+                secret = passphrase,
+                recipient = recipient,
+                link_code = link_code,
+                proof_code = proof_code,
+            )
             return DeviceEnvelope.base64url_encode(sealed)
         } finally {
             zeroize(passphrase)

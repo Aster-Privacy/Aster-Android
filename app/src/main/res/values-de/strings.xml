@@ -2828,7 +2828,8 @@
     <string name="link_device_success_title">Gerät verknüpft</string>
     <string name="link_device_success_description">%1$s kann die Einrichtung jetzt abschließen und Ihr Postfach öffnen.</string>
     <string name="link_device_proof_label">Bestätigungscode</string>
-    <string name="link_device_proof_hint">Wenn Ihr neues Gerät nach einem Code fragt, geben Sie diesen ein. Lassen Sie diesen Bildschirm geöffnet, bis die Anmeldung auf dem neuen Gerät abgeschlossen ist.</string>
+    <string name="link_device_proof_hint">Wenn Ihr neues Gerät nach einem Code fragt, geben Sie diesen ein. Wenn es nicht danach fragt, benötigen Sie den Code nicht. Lassen Sie diesen Bildschirm geöffnet, bis die Anmeldung auf dem neuen Gerät abgeschlossen ist.</string>
+    <string name="link_device_failed_hint">Wenn Ihr neues Gerät nach einem Code fragt, fahren Sie dort nicht fort. Wählen Sie auf dem neuen Gerät „Neuen Code holen“ und verknüpfen Sie es dann erneut.</string>
     <string name="link_device_link_another">Weiteres Gerät verknüpfen</string>
     <string name="link_device_type_desktop">Desktop-App</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

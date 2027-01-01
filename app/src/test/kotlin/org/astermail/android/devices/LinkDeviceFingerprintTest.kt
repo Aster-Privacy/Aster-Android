@@ -48,6 +48,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -247,15 +248,51 @@ class LinkDeviceFingerprintTest {
     }
 
     @Test
-    fun `no confirmation code is shown where the device cannot check one`() = runTest(dispatcher) {
+    fun `the confirmation code is shown whatever the server reports about the device`() = runTest(dispatcher) {
         val mlkem = DeviceEnvelope.base64url_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val device = pending(mlkem = mlkem)
 
-        assertNull(link_and_capture(pending(mlkem = mlkem)).first.state.value.proof_code)
-        assertNull(
-            link_and_capture(
-                pending(mlkem = mlkem).copy(envelope_versions = listOf(2), device_type = "extension"),
-            ).first.state.value.proof_code,
-        )
+        for (reported in listOf(
+            device,
+            device.copy(envelope_versions = listOf(2), device_type = "extension"),
+            device.copy(envelope_versions = listOf(1, 2), device_type = "bridge"),
+            device.copy(device_type = ""),
+        )) {
+            val (vm, envelope) = link_and_capture(reported)
+            assertNotNull(vm.state.value.proof_code)
+            assertEquals("AEV2", String(envelope, 0, 4))
+        }
+    }
+
+    @Test
+    fun `a device that only offers the first envelope version is refused`() = runTest(dispatcher) {
+        every { session_key_store.get_passphrase() } answers { "vault-passphrase".toByteArray() }
+        val mlkem = DeviceEnvelope.base64url_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val vm = run_flow(pending(mlkem = mlkem).copy(envelope_versions = listOf(1)))
+        vm.on_fingerprint_change(vm.state.value.fingerprint)
+        confirm_and_settle(vm)
+
+        assertEquals(LinkDeviceError.INVALID_DEVICE_KEYS, vm.state.value.error)
+        assertTrue(vm.state.value.request_failed)
+        assertNull(vm.state.value.proof_code)
+        coVerify(exactly = 0) { api.confirm_code(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a failed approval asks for a new code and a local mistake does not`() = runTest(dispatcher) {
+        every { session_key_store.get_passphrase() } answers { "vault-passphrase".toByteArray() }
+        coEvery { api.confirm_code(any(), any(), any()) } throws IllegalStateException("offline")
+        val mlkem = DeviceEnvelope.base64url_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val vm = run_flow(pending(mlkem = mlkem))
+        confirm_and_settle(vm)
+        assertEquals(LinkDeviceError.FINGERPRINT_MISMATCH, vm.state.value.error)
+        assertFalse(vm.state.value.request_failed)
+
+        vm.on_fingerprint_change(vm.state.value.fingerprint)
+        confirm_and_settle(vm)
+
+        assertEquals(LinkDeviceError.FAILED, vm.state.value.error)
+        assertTrue(vm.state.value.request_failed)
     }
 
     @Test

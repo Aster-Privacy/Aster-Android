@@ -2844,7 +2844,8 @@
     <string name="link_device_success_title">Dispositivo collegato</string>
     <string name="link_device_success_description">%1$s può ora completare la configurazione e aprire la tua casella.</string>
     <string name="link_device_proof_label">Codice di conferma</string>
-    <string name="link_device_proof_hint">Se il nuovo dispositivo chiede un codice, inserisci questo. Tieni aperta questa schermata finché il nuovo dispositivo non ha completato l’accesso.</string>
+    <string name="link_device_proof_hint">Se il nuovo dispositivo chiede un codice, inserisci questo. Se non lo chiede, il codice non ti serve. Tieni aperta questa schermata finché il nuovo dispositivo non ha completato l’accesso.</string>
+    <string name="link_device_failed_hint">Se il nuovo dispositivo chiede un codice, non continuare su quel dispositivo. Seleziona Ottieni nuovo codice sul nuovo dispositivo, quindi collegalo di nuovo.</string>
     <string name="link_device_link_another">Collega un altro dispositivo</string>
     <string name="link_device_type_desktop">App desktop</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

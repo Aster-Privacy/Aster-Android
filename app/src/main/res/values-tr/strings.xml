@@ -2827,7 +2827,8 @@
     <string name="link_device_success_title">Cihaz bağlandı</string>
     <string name="link_device_success_description">%1$s artık kurulumu tamamlayıp posta kutunuzu açabilir.</string>
     <string name="link_device_proof_label">Onay kodu</string>
-    <string name="link_device_proof_hint">Yeni cihazınız kod isterse bu kodu girin. Yeni cihazda oturum açma tamamlanana kadar bu ekranı açık tutun.</string>
+    <string name="link_device_proof_hint">Yeni cihazınız kod isterse bu kodu girin. Kod istemezse bu koda ihtiyacınız yoktur. Yeni cihazda oturum açma tamamlanana kadar bu ekranı açık tutun.</string>
+    <string name="link_device_failed_hint">Yeni cihazınız kod isterse o cihazda devam etmeyin. Yeni cihazda Yeni kod al seçeneğini belirleyin ve cihazı yeniden bağlayın.</string>
     <string name="link_device_link_another">Başka bir cihaz bağla</string>
     <string name="link_device_type_desktop">Masaüstü uygulaması</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

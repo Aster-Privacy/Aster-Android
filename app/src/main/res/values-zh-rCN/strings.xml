@@ -2809,7 +2809,8 @@
     <string name="link_device_success_title">已关联设备</string>
     <string name="link_device_success_description">%1$s 现在可以完成设置并打开您的邮箱。</string>
     <string name="link_device_proof_label">确认码</string>
-    <string name="link_device_proof_hint">如果新设备要求输入代码，请输入此代码。在新设备完成登录之前，请保持此屏幕打开。</string>
+    <string name="link_device_proof_hint">如果新设备要求输入代码，请输入此代码。如果新设备没有要求输入代码，则不需要此代码。在新设备完成登录之前，请保持此屏幕打开。</string>
+    <string name="link_device_failed_hint">如果新设备要求输入代码，请不要在该设备上继续。请在新设备上选择“获取新验证码”，然后重新关联。</string>
     <string name="link_device_link_another">关联其他设备</string>
     <string name="link_device_type_desktop">桌面应用</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

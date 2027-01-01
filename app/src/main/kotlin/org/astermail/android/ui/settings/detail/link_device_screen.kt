@@ -167,6 +167,15 @@ fun LinkDeviceScreen(
                 message = stringResource(link_device_error_res(it)),
                 title = stringResource(R.string.link_device_error_title),
             )
+            if (state.request_failed) {
+                v_gap(AsterSpacing.sm)
+                Text(
+                    text = stringResource(R.string.link_device_failed_hint),
+                    color = AsterMaterial.colors.text_tertiary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.testTag("link_device_failed_hint"),
+                )
+            }
             v_gap(AsterSpacing.lg)
         }
 

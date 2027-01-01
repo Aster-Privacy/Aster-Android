@@ -2811,7 +2811,8 @@
     <string name="link_device_success_title">デバイスをリンクしました</string>
     <string name="link_device_success_description">%1$s でセットアップを完了し、メールボックスを開けます。</string>
     <string name="link_device_proof_label">確認コード</string>
-    <string name="link_device_proof_hint">新しいデバイスでコードを求められたら、このコードを入力してください。新しいデバイスのサインインが完了するまで、この画面を開いたままにしてください。</string>
+    <string name="link_device_proof_hint">新しいデバイスでコードを求められたら、このコードを入力してください。コードを求められない場合、このコードは必要ありません。新しいデバイスのサインインが完了するまで、この画面を開いたままにしてください。</string>
+    <string name="link_device_failed_hint">新しいデバイスでコードを求められた場合は、そのデバイスで続行しないでください。新しいデバイスで「新しいコードを取得」を選択してから、もう一度リンクしてください。</string>
     <string name="link_device_link_another">別のデバイスをリンク</string>
     <string name="link_device_type_desktop">デスクトップアプリ</string>
     <string name="link_device_type_bridge">Aster Bridge</string>
