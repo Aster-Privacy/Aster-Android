@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">再開</string>
+    <string name="import_cancel">キャンセル</string>
     <string name="import_cancel_upload">アップロードをキャンセル</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">一時停止中</string>
     <string name="import_upload_continues">このページを離れてもアップロードは続きます。完了するまで Aster Mail を開いたままにしてください。</string>
     <string name="import_pause_failed">インポートを一時停止できませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="import_resume_failed">インポートを再開できませんでした。しばらくしてからもう一度お試しください。</string>

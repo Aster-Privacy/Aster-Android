@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">استئناف</string>
+    <string name="import_cancel">إلغاء</string>
     <string name="import_cancel_upload">إلغاء الرفع</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">موقوفة مؤقتًا</string>
     <string name="import_upload_continues">يستمر الرفع إذا غادرت هذه الصفحة. أبقِ Aster Mail مفتوحًا حتى يكتمل.</string>
     <string name="import_pause_failed">تعذّر إيقاف الاستيراد مؤقتًا. حاول مرة أخرى بعد قليل.</string>
     <string name="import_resume_failed">تعذّر استئناف الاستيراد. حاول مرة أخرى بعد قليل.</string>

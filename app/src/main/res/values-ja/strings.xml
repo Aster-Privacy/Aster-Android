@@ -3959,7 +3959,7 @@
     <string name="onboarding_password_note">パスワードが読み取れる形でこのデバイスの外に出ることはないため、Aster がパスワードをリセットすることはできません。</string>
     <string name="onboarding_generating_subtitle">Aster がこのデバイスで暗号鍵を作成しています。数秒かかります。</string>
     <string name="onboarding_keys_note">秘密鍵は保存される前にこのデバイス上でパスワードを使って暗号化されるため、Aster が読み取ることはできません。</string>
-    <string name="onboarding_recovery_subtitle">これらのコードを安全な場所に保管してください。パスワードを忘れた場合にアカウントを復元できる唯一の方法です。</string>
+    <string name="onboarding_recovery_subtitle">パスワードマネージャーや印刷したコピーなど、安全な場所に保管してください。各コードは一度だけ使用できます。</string>
     <string name="onboarding_recovery_note">Aster はパスワードを見ることも、メールを読むこともできません。パスワードを忘れた場合、アカウントの復元にはこれらのコードが必要です。</string>
     <string name="onboarding_plan_subtitle">ご自身に合ったプランを選んでください。いつでも変更やキャンセルができます。</string>
     <string name="onboarding_plan_value_subtitle">どのプランでもメールは暗号化され、広告はありません。有料プランではストレージ、エイリアス、独自ドメインが増えます。</string>

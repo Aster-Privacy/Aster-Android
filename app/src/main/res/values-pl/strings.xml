@@ -4052,7 +4052,7 @@
     <string name="onboarding_password_note">Twoje hasło nigdy nie opuszcza tego urządzenia w czytelnej postaci, więc Aster nie może go zresetować za Ciebie.</string>
     <string name="onboarding_generating_subtitle">Aster tworzy Twoje klucze szyfrowania na tym urządzeniu. To potrwa kilka sekund.</string>
     <string name="onboarding_keys_note">Twoje klucze prywatne są szyfrowane hasłem na tym urządzeniu przed zapisaniem, więc Aster nie może ich odczytać.</string>
-    <string name="onboarding_recovery_subtitle">Przechowuj te kody w bezpiecznym miejscu. To jedyny sposób na odzyskanie konta, jeśli zapomnisz hasła.</string>
+    <string name="onboarding_recovery_subtitle">Przechowuj je w bezpiecznym miejscu, na przykład w menedżerze haseł lub na wydruku. Każdy kod działa raz.</string>
     <string name="onboarding_recovery_note">Aster nie widzi Twojego hasła ani nie czyta Twojej poczty. Jeśli zapomnisz hasła, potrzebujesz tych kodów, aby odzyskać konto.</string>
     <string name="onboarding_plan_subtitle">Wybierz plan, który Ci odpowiada. Możesz go zmienić lub anulować w dowolnym momencie.</string>
     <string name="onboarding_plan_value_subtitle">Każdy plan zapewnia szyfrowaną pocztę bez reklam. Płatne plany dodają miejsce, aliasy i własne domeny.</string>

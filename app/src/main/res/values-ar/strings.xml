@@ -4119,7 +4119,7 @@
     <string name="onboarding_password_note">لا تغادر كلمة مرورك هذا الجهاز أبدًا بصيغة مقروءة، لذا لا يمكن لـ Aster إعادة تعيينها نيابةً عنك.</string>
     <string name="onboarding_generating_subtitle">ينشئ Aster مفاتيح التشفير الخاصة بك على هذا الجهاز. يستغرق ذلك بضع ثوانٍ.</string>
     <string name="onboarding_keys_note">تُشفَّر مفاتيحك الخاصة بكلمة مرورك على هذا الجهاز قبل تخزينها، لذا لا يمكن لـ Aster قراءتها.</string>
-    <string name="onboarding_recovery_subtitle">احفظ هذه الرموز في مكان آمن. إنها الطريقة الوحيدة لاستعادة حسابك إذا نسيت كلمة المرور.</string>
+    <string name="onboarding_recovery_subtitle">احفظ هذه الرموز في مكان آمن، مثل مدير كلمات المرور أو نسخة مطبوعة. يعمل كل رمز مرة واحدة.</string>
     <string name="onboarding_recovery_note">لا يمكن لـ Aster رؤية كلمة مرورك أو قراءة بريدك. إذا نسيت كلمة المرور، فستحتاج إلى هذه الرموز لاستعادة حسابك.</string>
     <string name="onboarding_plan_subtitle">اختر الخطة التي تناسبك. يمكنك تغييرها أو إلغاؤها في أي وقت.</string>
     <string name="onboarding_plan_value_subtitle">تحافظ كل خطة على بريدك مشفرًا وخاليًا من الإعلانات. تضيف الخطط المدفوعة مساحة تخزين وأسماء مستعارة ونطاقاتك الخاصة.</string>

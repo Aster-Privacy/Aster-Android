@@ -4010,7 +4010,7 @@
     <string name="onboarding_password_note">Sua senha nunca sai deste dispositivo de forma legível, então a Aster não pode redefini-la para você.</string>
     <string name="onboarding_generating_subtitle">O Aster está criando suas chaves de criptografia neste dispositivo. Isso leva alguns segundos.</string>
     <string name="onboarding_keys_note">Suas chaves privadas são criptografadas com sua senha neste dispositivo antes de serem armazenadas, então a Aster não consegue lê-las.</string>
-    <string name="onboarding_recovery_subtitle">Guarde estes códigos em um lugar seguro. Eles são a única forma de recuperar sua conta se você esquecer a senha.</string>
+    <string name="onboarding_recovery_subtitle">Guarde-os em um lugar seguro, como um gerenciador de senhas ou uma cópia impressa. Cada código funciona uma vez.</string>
     <string name="onboarding_recovery_note">A Aster não consegue ver sua senha nem ler seus e-mails. Se você esquecer a senha, precisa destes códigos para recuperar a conta.</string>
     <string name="onboarding_plan_subtitle">Escolha o plano ideal para você. Você pode mudar ou cancelar quando quiser.</string>
     <string name="onboarding_plan_value_subtitle">Todos os planos mantêm seu e-mail criptografado e sem anúncios. Os planos pagos adicionam armazenamento, aliases e domínios próprios.</string>

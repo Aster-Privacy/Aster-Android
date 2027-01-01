@@ -1779,7 +1779,7 @@ class AuthRepository @Inject constructor(
             }
         }
 
-        runCatching { system_folder_bootstrap.ensure_system_folders() }
+        background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
 
         runCatching { login_salt_records.put(login_record_keys(user_hash, canonical_email), salt_bytes) }
         start_login_enrollment(

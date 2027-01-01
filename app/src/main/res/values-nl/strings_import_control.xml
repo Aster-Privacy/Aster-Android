@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">Hervatten</string>
+    <string name="import_cancel">Annuleren</string>
     <string name="import_cancel_upload">Upload annuleren</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">Gepauzeerd</string>
     <string name="import_upload_continues">De upload gaat door als je deze pagina verlaat. Houd Aster Mail open tot de upload klaar is.</string>
     <string name="import_pause_failed">Kan het importeren niet pauzeren. Probeer het zo opnieuw.</string>
     <string name="import_resume_failed">Kan het importeren niet hervatten. Probeer het zo opnieuw.</string>

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">Sürdür</string>
+    <string name="import_cancel">İptal</string>
     <string name="import_cancel_upload">Yüklemeyi iptal et</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">Duraklatıldı</string>
     <string name="import_upload_continues">Bu sayfadan ayrılsanız da yükleme devam eder. Tamamlanana kadar Aster Mail\'i açık tutun.</string>
     <string name="import_pause_failed">İçe aktarma duraklatılamadı. Birazdan tekrar deneyin.</string>
     <string name="import_resume_failed">İçe aktarma sürdürülemedi. Birazdan tekrar deneyin.</string>
