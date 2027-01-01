@@ -31,6 +31,7 @@ import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.UploadLaneKeyRequest
 import org.astermail.android.crypto.ratchet.OwnLaneIdentity
 import org.astermail.android.crypto.ratchet.RecoveryLaneKey
+import org.astermail.android.crypto.ratchet.RecoveryLaneKeyed
 import org.astermail.android.crypto.storage_rotation.VaultUpdates
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.TokenStore
@@ -227,6 +228,17 @@ class RecoveryLaneKeyStore @Inject constructor(
         } finally {
             built.secret.wipe()
         }
+    }
+
+    suspend fun readable_version(identity_jwk: String, identity_public: String): Int {
+        if (!has_current_lane_key(identity_jwk, identity_public)) return 0
+        if (verified_pq_public(session_key_store?.get_ratchet_pq_identity_secret()) == null) return RecoveryLaneKeyed.VERSION
+        val sealed_rows = load_own_rows(identity_public, false).filter {
+            RecoveryLaneKey.is_seal_key_sealed_private(it.sealed_private) &&
+                RecoveryLaneKey.verify_signature(it.record, identity_public) != null
+        }
+        val readable = usable_own_keys(sealed_rows, OwnLaneIdentity(identity_jwk, identity_public, null))
+        return if (readable.size == sealed_rows.size) RecoveryLaneKey.SEALED_STORAGE_VERSION else RecoveryLaneKeyed.VERSION
     }
 
     suspend fun has_current_lane_key(identity_jwk: String, identity_public: String): Boolean {

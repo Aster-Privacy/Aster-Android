@@ -108,6 +108,27 @@ object RatchetCrypto {
         return MlKemEncapsulation(encap.encapsulation, encap.secret)
     }
 
+    fun ml_kem_768_verified_public(secret_key: ByteArray): ByteArray? {
+        if (secret_key.size != ML_KEM_768_SECRET_LEN) return null
+        val public_key = secret_key.copyOfRange(ML_KEM_768_PUBLIC_OFFSET, ML_KEM_768_PUBLIC_OFFSET + ML_KEM_768_PUBLIC_LEN)
+        val shared = mutableListOf<ByteArray>()
+        return try {
+            val sealed = ml_kem_768_encapsulate(public_key)
+            shared.add(sealed.shared_secret)
+            val opened = ml_kem_768_decapsulate(sealed.ciphertext, secret_key)
+            shared.add(opened)
+            public_key.takeIf { java.security.MessageDigest.isEqual(opened, sealed.shared_secret) }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            shared.forEach { it.fill(0) }
+        }
+    }
+
+    private const val ML_KEM_768_SECRET_LEN = 2400
+    private const val ML_KEM_768_PUBLIC_OFFSET = 1152
+    private const val ML_KEM_768_PUBLIC_LEN = 1184
+
     data class MlKemKeyPair(
         val seed: ByteArray,
         val secret_key: ByteArray,

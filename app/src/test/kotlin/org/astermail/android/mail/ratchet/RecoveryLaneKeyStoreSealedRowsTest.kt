@@ -26,14 +26,18 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.ratchet.OwnLaneKeyRow
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.OwnLaneIdentity
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -246,6 +250,56 @@ class RecoveryLaneKeyStoreSealedRowsTest {
         assertEquals(1, reloads)
         now += 2_000L
         assertNotNull(store.open(case))
+    }
+
+    private fun identity_sealed_row(case: SealCase): OwnLaneKeyRow {
+        val built = RecoveryLaneKey.generate(case.jwk, case.public, now / 1000)
+        return OwnLaneKeyRow(built.record, RecoveryLaneKey.seal_private(case.jwk, built.record, built.secret))
+    }
+
+    private suspend fun reported_version(case: SealCase, vararg rows: OwnLaneKeyRow): Int? {
+        RecoveryLaneKeyStore.clear()
+        val store = serve(*rows)
+        val request = slot<ReportEnvelopeCapabilityRequest>()
+        coEvery { api.report_envelope_capability(capture(request)) } returns null
+        val service = RatchetBootstrapService(
+            session,
+            api,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            lane_key_store = { store },
+        )
+        withContext(PublishOwner("user-a") { "user-a" }) {
+            call_private_suspend(service, "report_capability", "user-a", case.public, "", true)
+        }
+        return request.captured.recovery_lane_version
+    }
+
+    @Test
+    fun `an unreadable sealed row is not reported as supported`() = runTest {
+        val case = cases.first { it.form == null }
+        hold(case.vault())
+        assertEquals(3, reported_version(case, case.row, identity_sealed_row(case)))
+        hold(with_other_pair(case))
+        assertEquals(2, reported_version(case, case.row, identity_sealed_row(case)))
+    }
+
+    @Test
+    fun `sealed rows are reported only with a valid ML-KEM secret`() = runTest {
+        val case = cases.first { it.form == null }
+        val row = identity_sealed_row(case)
+        hold(case.vault())
+        assertEquals(3, reported_version(case, row))
+        val damaged = RatchetCrypto.b64_decode(checkNotNull(expand_pq_identity_secret(case.seed)))
+        damaged[7] = (damaged[7].toInt() xor 1).toByte()
+        hold(case.vault().put("ratchet_pq_identity_key", RatchetCrypto.b64_encode(damaged)))
+        assertEquals(2, reported_version(case, row))
+        hold(case.vault().also { it.remove("ratchet_pq_identity_seed") })
+        assertEquals(2, reported_version(case, row))
     }
 
     @Test

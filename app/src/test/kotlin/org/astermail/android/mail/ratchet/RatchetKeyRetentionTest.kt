@@ -175,6 +175,99 @@ class RatchetKeyRetentionTest {
         assertEquals("id_0", kept.getJSONObject(0).getString("ratchet_identity_key"))
     }
 
+    private fun pq_entry(identity: String, secret: ByteArray, public_key: ByteArray): JSONObject = JSONObject()
+        .put("ratchet_identity_key", identity)
+        .put("ratchet_signed_prekey", "x".repeat(20 * 1024))
+        .put("ratchet_pq_identity_key", RatchetCrypto.b64_encode(secret))
+        .put("ratchet_pq_identity_public", RatchetCrypto.b64_encode(public_key))
+
+    @Test
+    fun `a damaged PQ secret does not count as a copy of a good one`() {
+        val pair = RatchetCrypto.ml_kem_768_generate_keypair()
+        val damaged = pair.secret_key.copyOf().also { it[7] = (it[7].toInt() xor 1).toByte() }
+        val good_secret = RatchetCrypto.b64_encode(pair.secret_key)
+        val damaged_secret = RatchetCrypto.b64_encode(damaged)
+
+        fun kept_secrets(first: ByteArray, last: ByteArray): List<String> {
+            val entries = listOf(pq_entry("id_first", first, pair.public_key)) +
+                (1..max_retained_ratchet_key_sets).map {
+                    JSONObject().put("ratchet_identity_key", "id_$it").put("ratchet_signed_prekey", "x".repeat(20 * 1024))
+                } +
+                pq_entry("id_last", last, pair.public_key)
+            return cap_retained_ratchet_keys(entries).mapNotNull {
+                it.optString("ratchet_pq_identity_key", "").takeIf(String::isNotBlank)
+            }
+        }
+
+        assertEquals(listOf(damaged_secret, good_secret), kept_secrets(damaged, pair.secret_key))
+        assertEquals(listOf(good_secret), kept_secrets(pair.secret_key, damaged))
+        assertEquals(listOf(good_secret), kept_secrets(pair.secret_key, pair.secret_key))
+    }
+
+    @Test
+    fun `different PQ secrets are kept without deriving a key`() {
+        var derived = 0
+        val reader = PqSecretReader(
+            expand = { derived += 1; null },
+            verify = { derived += 1; null },
+        )
+        val entries = (1..200).map {
+            JSONObject()
+                .put("ratchet_pq_identity_key", "key_$it")
+                .put("ratchet_pq_identity_seed", "seed_$it")
+                .put("ratchet_pq_identity_public", "public_$it")
+        }
+
+        assertEquals(200, keep_dropped_pq_secrets(entries.take(32), entries.drop(32), reader).size)
+        assertEquals(0, derived)
+    }
+
+    @Test
+    fun `each PQ secret is read once when many entries name one key`() {
+        var derived = 0
+        val reader = PqSecretReader(
+            expand = { derived += 1; null },
+            verify = { derived += 1; null },
+        )
+        val entries = (1..200).map {
+            JSONObject()
+                .put("ratchet_pq_identity_key", "key_$it")
+                .put("ratchet_pq_identity_public", "public")
+        }
+
+        assertEquals(200, keep_dropped_pq_secrets(entries.take(32), entries.drop(32), reader).size)
+        assertEquals(200, derived)
+    }
+
+    @Test
+    fun `a working seed is kept apart from a damaged key in either order`() {
+        val seed_only = JSONObject()
+            .put("ratchet_identity_key", "id")
+            .put("ratchet_pq_identity_public", "public")
+            .put("ratchet_pq_identity_seed", "seed")
+        val damaged = JSONObject()
+            .put("ratchet_identity_key", "id")
+            .put("ratchet_pq_identity_public", "public")
+            .put("ratchet_pq_identity_key", "damaged")
+        val damaged_with_seed = JSONObject(damaged.toString()).put("ratchet_pq_identity_seed", "other_seed")
+
+        fun merged(vararg entries: JSONObject): List<JSONObject> {
+            val source = JSONArray().also { array -> entries.forEach { array.put(it) } }
+            val result = JSONArray(merge_retained_ratchet_keys(source.toString()))
+            return (0 until result.length()).map { result.getJSONObject(it) }
+        }
+
+        for (order in listOf(merged(seed_only, damaged), merged(damaged, seed_only))) {
+            assertEquals(2, order.size)
+            assertEquals("", order.single { it.has("ratchet_pq_identity_seed") }.optString("ratchet_pq_identity_key"))
+        }
+        val with_seed = JSONObject(damaged.toString()).put("ratchet_pq_identity_seed", "seed")
+        assertEquals(
+            setOf("seed", "other_seed"),
+            merged(with_seed, damaged_with_seed).map { it.getString("ratchet_pq_identity_seed") }.toSet(),
+        )
+    }
+
     @Test
     fun `merge over the byte budget keeps every PQ secret`() {
         val count = max_retained_ratchet_key_sets + 20
