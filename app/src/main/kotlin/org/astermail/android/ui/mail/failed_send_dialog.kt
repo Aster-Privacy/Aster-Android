@@ -80,6 +80,13 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             )
             org.astermail.android.mail.SendFailureReason.OTHER -> stringResource(R.string.send_problem_failed_message)
         }
+        val unsigned_text = if (identity_change_pending) {
+            org.astermail.android.mail.unsigned_key_contacts(open_failed_send.recipients, pending_identity_changes)
+                .map { "\n\n" + stringResource(R.string.identity_key_unsigned, it) }
+                .joinToString("")
+        } else {
+            ""
+        }
         val subject_text = open_failed_send.subject.ifBlank { stringResource(R.string.no_subject) }
         val shown_recipients = open_failed_send.recipients.take(3).joinToString(", ")
         val hidden_recipients = open_failed_send.recipients.size - 3
@@ -94,7 +101,7 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { mail_vm.dismiss_failed_send(failed_id) },
             title = stringResource(R.string.outbox_failed_title),
-            message = reason_text + "\n\n" + detail_text + waiting_text,
+            message = reason_text + unsigned_text + "\n\n" + detail_text + waiting_text,
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
                     label = stringResource(R.string.discard),

@@ -3076,6 +3076,7 @@
     <string name="domain_status_verifying">確認中</string>
     <string name="generate_ghost_alias_message">Aster が受信トレイに転送されるランダムなアドレスを作成します。ほかのアドレスに影響を与えずに、いつでも期限切れにできます。</string>
     <string name="identity_changed_description">%1$s の暗号化キーが、以前に表示されたものと異なります。これは相手が新しいデバイスでサインインしたときやアカウントをリセットしたときに起こりますが、誰かがメッセージを傍受している可能性もあります。この会話を信頼する前に、別の手段で相手に確認してください。</string>
+    <string name="identity_key_unsigned">この新しい鍵は、%1$s について保存したアカウントキーで確認できませんでした。連絡先がアカウントをリセットした場合や、アカウントキーを更新した場合にも起こりますが、別の人が鍵を公開した可能性もあります。信頼する前に、別の方法で %1$s に連絡し、鍵を比較してください。</string>
     <string name="identity_changed_dismiss">確認しました</string>
     <string name="identity_changed_title">暗号化鍵が変更されました</string>
     <string name="mail_rules_aliases_loading">エイリアスを読み込んでいます…</string>

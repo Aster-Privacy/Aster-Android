@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.mail.ratchet.IdentityChange
 import org.astermail.android.mail.ratchet.PinIdentity
 import java.util.Locale
 
@@ -80,6 +81,15 @@ fun replay_blocked_by_key_change(recipients: List<String>, changes: List<Recipie
 fun identity_change_pending_for(recipients: List<String>, changed_senders: List<String>): Boolean {
     val wanted = recipients.filter { it.isNotBlank() }.map { PinIdentity.canonical_id(it) }.toSet()
     return changed_senders.any { it.isNotBlank() && PinIdentity.canonical_id(it) in wanted }
+}
+
+fun unsigned_key_contacts(recipients: List<String>, changes: List<IdentityChange>): List<String> {
+    val noted = changes.filter { it.unsigned && it.sender_email.isNotBlank() }
+        .map { PinIdentity.canonical_id(it.sender_email) }
+        .toSet()
+    return recipients
+        .filter { it.isNotBlank() && PinIdentity.canonical_id(it) in noted }
+        .distinctBy { PinIdentity.canonical_id(it) }
 }
 
 const val MIN_MESSAGE_PASSWORD_LENGTH = 12

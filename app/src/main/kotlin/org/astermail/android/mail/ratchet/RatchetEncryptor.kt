@@ -616,6 +616,7 @@ class RatchetEncryptor @Inject constructor(
                             peer_email = recipient_email,
                             identity_key_b64 = bundle.kem_identity_key,
                             observed_at = observed_at,
+                            signature_checked = true,
                         )
                     }
                 }
@@ -679,6 +680,7 @@ class RatchetEncryptor @Inject constructor(
                         peer_email = recipient_email,
                         identity_key_b64 = bundle.kem_identity_key,
                         observed_at = System.currentTimeMillis(),
+                        signature_checked = true,
                     )
                 }
                 throw RatchetIdentityPinException(
@@ -744,22 +746,36 @@ class RatchetEncryptor @Inject constructor(
         throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
     }
 
-    private suspend fun fetch_verifying_key(recipient_email: String, report_unavailable: Boolean = false): String? {
+    private suspend fun fetch_verifying_key(
+        recipient_email: String,
+        report_unavailable: Boolean = false,
+        require_answer: Boolean = false,
+    ): String? {
         val lookup_email = recipient_lookup_address(recipient_email)
         val cache_key = lookup_email.lowercase(java.util.Locale.ROOT)
         verifying_key_cache[cache_key]?.let { return it }
         val username = recipient_lookup_username(lookup_email).ifEmpty { return null }
         var unavailable: Throwable? = null
+        var unanswered: Throwable? = null
         repeat(2) {
             val key = runCatching {
                 keys_api.get_recipient_public_key(username, lookup_email).public_key
-            }.onFailure { unavailable = it.takeIf(::is_lookup_unavailable) }.getOrNull()
+            }.onSuccess { unanswered = null }.onFailure {
+                unavailable = it.takeIf(::is_lookup_unavailable)
+                unanswered = it.takeUnless { failure -> failure is org.astermail.android.api.ApiError.NotFoundError }
+            }.getOrNull()
             if (!key.isNullOrBlank()) {
                 verifying_key_cache[cache_key] = key
                 return key
             }
         }
         if (report_unavailable) unavailable?.let { throw it }
+        if (require_answer) {
+            unanswered?.let {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                throw RecipientLookupUnavailableException(recipient_email, it)
+            }
+        }
         return null
     }
 
@@ -944,6 +960,7 @@ class RatchetEncryptor @Inject constructor(
                     null
                 }
                 if (pinned == null || pinned != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
+                    check_account_signature(conversation_id, recipient_email, bundle)
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
                 if (downgraded_bundle_refused(identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id))) {
@@ -993,6 +1010,31 @@ class RatchetEncryptor @Inject constructor(
         }
     }
 
+    private suspend fun check_account_signature(
+        conversation_id: String,
+        recipient_email: String,
+        bundle: PrekeyBundleResponse,
+    ) {
+        val pinned_owner = try {
+            identity_pins.owner_key_pin(recipient_email)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            throw RecipientLookupUnavailableException(recipient_email, t)
+        }
+        if (pinned_owner.isNullOrBlank()) return
+        if (PrekeyBindingVerifier.is_pgp_signature(bundle.signed_prekey_signature)) {
+            fetch_verifying_key(recipient_email, require_answer = true)
+        }
+        try {
+            checked_prekey_binding(conversation_id, recipient_email, bundle, commit = false)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return
+        }
+    }
+
     private suspend fun reject_directory_bundle(
         conversation_id: String,
         recipient_email: String,
@@ -1004,6 +1046,7 @@ class RatchetEncryptor @Inject constructor(
                 peer_email = recipient_email,
                 identity_key_b64 = bundle.kem_identity_key,
                 observed_at = System.currentTimeMillis(),
+                signature_checked = true,
             )
         }
         throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")

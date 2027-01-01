@@ -3094,6 +3094,7 @@
     <string name="domain_status_verifying">Doğrulanıyor</string>
     <string name="generate_ghost_alias_message">Aster, gelen kutunuza yönlendiren rastgele bir adres oluşturur. Diğer adreslerinizi etkilemeden istediğiniz zaman bu adresin süresini sonlandırabilirsiniz.</string>
     <string name="identity_changed_description">%1$s için şifreleme anahtarı, daha önce gördüğünüzden farklı. Bu, biri yeni bir cihazda oturum açtığında veya hesabını sıfırladığında olur, ancak birinin iletilerinizi ele geçirdiği anlamına da gelebilir. Bu yazışmaya güvenmeden önce başka bir kanaldan doğrulayın.</string>
+    <string name="identity_key_unsigned">Bu yeni anahtar, %1$s için kaydettiğiniz hesap anahtarıyla doğrulanamadı. Bu, bir kişi hesabını sıfırladığında veya hesap anahtarlarını yenilediğinde olur, ancak anahtarı başka biri de yayımlamış olabilir. Anahtara güvenmeden önce %1$s ile başka bir yoldan iletişime geçin ve anahtarı karşılaştırın.</string>
     <string name="identity_changed_dismiss">Bunu doğruladım</string>
     <string name="identity_changed_title">Şifreleme anahtarı değişti</string>
     <string name="mail_rules_aliases_loading">Takma adlarınız yükleniyor…</string>
