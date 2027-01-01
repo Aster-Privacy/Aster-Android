@@ -946,7 +946,7 @@ class RatchetEncryptor @Inject constructor(
                     null
                 }
                 if (pinned == null || pinned != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
-                    runCatching { checked_prekey_binding(conversation_id, recipient_email, bundle, commit = false) }
+                    check_account_signature(conversation_id, recipient_email, bundle)
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
                 if (downgraded_bundle_refused(identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id))) {
@@ -993,6 +993,31 @@ class RatchetEncryptor @Inject constructor(
                 runCatching { identity_pins.mark_address_rooted(conversation_id, recipient_email) }
                 true
             }
+        }
+    }
+
+    private suspend fun check_account_signature(
+        conversation_id: String,
+        recipient_email: String,
+        bundle: PrekeyBundleResponse,
+    ) {
+        val pinned_owner = try {
+            identity_pins.owner_key_pin(recipient_email)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            throw RecipientLookupUnavailableException(recipient_email, t)
+        }
+        if (pinned_owner.isNullOrBlank()) return
+        if (PrekeyBindingVerifier.is_pgp_signature(bundle.signed_prekey_signature)) {
+            fetch_verifying_key(recipient_email) ?: throw RecipientLookupUnavailableException(recipient_email)
+        }
+        try {
+            checked_prekey_binding(conversation_id, recipient_email, bundle, commit = false)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return
         }
     }
 

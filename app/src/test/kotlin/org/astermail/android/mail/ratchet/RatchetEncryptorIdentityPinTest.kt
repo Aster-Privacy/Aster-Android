@@ -233,6 +233,32 @@ class RatchetEncryptorIdentityPinTest {
     }
 
     @Test
+    fun `a new key is not noted as unsigned when the account key lookup fails`() = runTest {
+        every { identity_pins.is_address_rooted(conversation_id) } returns true
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "saved"
+        every { identity_pins.fingerprint_of(recipient_identity_b64) } returns "served"
+        every { identity_pins.owner_key_pin(any()) } returns
+            PrekeyBindingVerifier.owner_fingerprint(public_armor(fixture_owner))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } throws java.io.IOException("offline")
+
+        var thrown: Throwable? = null
+        try {
+            new_encryptor().encrypt_confirmed(
+                sender_email,
+                listOf(recipient_email),
+                "hello",
+                allow_non_post_quantum = true,
+                granted_identities = mapOf(recipient_email to recipient_identity_b64),
+            )
+        } catch (t: Throwable) {
+            thrown = t
+        }
+
+        assertTrue(thrown != null && is_lookup_unavailable(thrown))
+        coVerify(exactly = 0) { identity_pins.flag_identity_change(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `first contact bundle is pinned and sent`() = runTest {
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
             IdentityPinOutcome.FIRST_CONTACT
