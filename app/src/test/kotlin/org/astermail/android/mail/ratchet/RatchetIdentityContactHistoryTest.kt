@@ -474,6 +474,22 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
+    fun `a replaced account key is noted`() = runTest {
+        verified_primary(owner_signed_account_bundle(new_source()))
+        store.check_sender_key(peer_alias, "B".repeat(40), 3L)
+
+        assertTrue(store.unacknowledged_changes.value.single().unsigned)
+    }
+
+    @Test
+    fun `a new key carries no note when no account key is saved`() = runTest {
+        store.pin_if_absent(own_conversation, peer_alias, alias_key(new_source()))
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L, signature_checked = true)
+
+        assertFalse(store.unacknowledged_changes.value.single().unsigned)
+    }
+
+    @Test
     fun `a key whose signature was not checked carries no note`() = runTest {
         verified_primary(owner_signed_account_bundle(new_source()))
         store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)

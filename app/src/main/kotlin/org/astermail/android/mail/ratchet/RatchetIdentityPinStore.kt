@@ -234,9 +234,8 @@ class RatchetIdentityPinStore @Inject constructor(
 
     private fun lacks_known_account_signature(scope: String, peer_email: String, identity: String): Boolean = runCatching {
         val contact = contact_of(peer_email) ?: return@runCatching false
-        val signer = synchronized(contact_guard) { identity_proofs(scope, contact)[identity] }
-            ?: return@runCatching true
         val known = read_owner_entry(scope, contact).values
+        val signer = synchronized(contact_guard) { identity_proofs(scope, contact)[identity] }
         known.isNotEmpty() && known.none { it.equals(signer, ignoreCase = true) }
     }.getOrDefault(false)
 
@@ -1160,7 +1159,7 @@ class RatchetIdentityPinStore @Inject constructor(
             }
             val holds_send = from_send || same_owner.any { it.holds_send }
             if (known != null && known.conversation_id == marker && known.revertible == revertible &&
-                known.holds_send == holds_send && !(from_send && known.matches_saved_keys) &&
+                known.holds_send == holds_send && known.unsigned && !(from_send && known.matches_saved_keys) &&
                 known.current_fingerprint.equals(served_fingerprint, ignoreCase = true)
             ) return
             val updated = pending.value.filterNot { owner_change_contact_id(it.conversation_id) == contact.id } +
@@ -1172,6 +1171,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     observed_at = observed_at,
                     revertible = revertible,
                     holds_send = holds_send,
+                    unsigned = true,
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated

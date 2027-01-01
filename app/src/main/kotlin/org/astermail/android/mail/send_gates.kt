@@ -84,10 +84,11 @@ fun identity_change_pending_for(recipients: List<String>, changed_senders: List<
 }
 
 fun unsigned_key_contacts(recipients: List<String>, changes: List<IdentityChange>): List<String> {
-    val wanted = recipients.filter { it.isNotBlank() }.map { PinIdentity.canonical_id(it) }.toSet()
-    return changes
-        .filter { it.unsigned && it.sender_email.isNotBlank() && PinIdentity.canonical_id(it.sender_email) in wanted }
-        .map { it.sender_email }
+    val noted = changes.filter { it.unsigned && it.sender_email.isNotBlank() }
+        .map { PinIdentity.canonical_id(it.sender_email) }
+        .toSet()
+    return recipients
+        .filter { it.isNotBlank() && PinIdentity.canonical_id(it) in noted }
         .distinctBy { PinIdentity.canonical_id(it) }
 }
 

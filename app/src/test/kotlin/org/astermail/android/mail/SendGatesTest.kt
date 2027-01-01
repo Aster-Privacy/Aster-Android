@@ -276,7 +276,7 @@ class SendGatesTest {
         )
 
         assertEquals(
-            listOf("bob@astermail.org"),
+            listOf("Bob@AsterMail.org"),
             unsigned_key_contacts(listOf("Bob@AsterMail.org", "amy@astermail.org"), changes),
         )
     }

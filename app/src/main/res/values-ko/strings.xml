@@ -3074,7 +3074,7 @@
     <string name="domain_status_verifying">확인 중</string>
     <string name="generate_ghost_alias_message">Aster가 받은편지함으로 전달되는 임의의 주소를 만듭니다. 다른 주소에 영향을 주지 않고 언제든지 만료시킬 수 있습니다.</string>
     <string name="identity_changed_description">%1$s의 암호화 키가 이전에 본 것과 다릅니다. 상대방이 새 기기에서 로그인하거나 계정을 재설정할 때 이런 일이 생기지만, 누군가 메시지를 가로채고 있다는 뜻일 수도 있습니다. 이 대화를 신뢰하기 전에 다른 경로로 확인하세요.</string>
-    <string name="identity_key_unsigned">%1$s의 알려진 계정 키가 이 암호화 키에 서명하지 않았으므로 다른 사람이 게시했을 수 있습니다.</string>
+    <string name="identity_key_unsigned">%1$s에 대해 저장한 계정 키가 이 새 키에 서명하지 않았습니다. 연락처가 계정을 재설정하면 이런 일이 생기지만, 다른 사람이 키를 게시했을 수도 있습니다. 신뢰하기 전에 다른 방법으로 %1$s에 연락하여 키를 비교하세요.</string>
     <string name="identity_changed_dismiss">확인했습니다</string>
     <string name="identity_changed_title">암호화 키가 변경됨</string>
     <string name="mail_rules_aliases_loading">별칭을 불러오는 중…</string>

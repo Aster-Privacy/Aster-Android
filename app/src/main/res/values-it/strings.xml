@@ -3114,7 +3114,7 @@
     <string name="domain_status_verifying">Verifica in corso</string>
     <string name="generate_ghost_alias_message">Aster crea un indirizzo casuale che inoltra alla tua posta in arrivo. Puoi farlo scadere in qualsiasi momento senza conseguenze sugli altri indirizzi.</string>
     <string name="identity_changed_description">La chiave di crittografia di %1$s è diversa da quella vista in precedenza. Questo accade quando qualcuno accede da un nuovo dispositivo o reimposta il proprio account, ma può anche significare che qualcuno sta intercettando i tuoi messaggi. Verifica con l\'altra persona tramite un canale diverso prima di fidarti di questa conversazione.</string>
-    <string name="identity_key_unsigned">La chiave dell\'account nota di %1$s non ha firmato questa chiave di crittografia, quindi potrebbe averla pubblicata qualcun altro.</string>
+    <string name="identity_key_unsigned">La chiave dell\'account che hai salvato per %1$s non ha firmato questa nuova chiave. Succede quando un contatto reimposta il proprio account, ma la chiave potrebbe anche essere stata pubblicata da qualcun altro. Prima di considerarla attendibile, contatta %1$s in un altro modo e confronta la chiave.</string>
     <string name="identity_changed_dismiss">Ho verificato</string>
     <string name="identity_changed_title">La chiave di crittografia è cambiata</string>
     <string name="mail_rules_aliases_loading">Caricamento degli alias…</string>

@@ -3113,7 +3113,7 @@
     <string name="domain_status_verifying">Verificando</string>
     <string name="generate_ghost_alias_message">O Aster cria um endereço aleatório que encaminha para sua caixa de entrada. Você pode fazê-lo expirar a qualquer momento sem afetar seus outros endereços.</string>
     <string name="identity_changed_description">A chave de criptografia de %1$s é diferente da que você viu antes. Isso acontece quando alguém entra em um novo dispositivo ou redefine a conta, mas também pode significar que alguém está interceptando suas mensagens. Confirme por outro canal antes de confiar nesta conversa.</string>
-    <string name="identity_key_unsigned">A chave da conta conhecida de %1$s não assinou esta chave de criptografia, então outra pessoa pode tê-la publicado.</string>
+    <string name="identity_key_unsigned">A chave da conta que você salvou para %1$s não assinou esta nova chave. Isso acontece quando um contato redefine a conta, mas outra pessoa também pode ter publicado a chave. Antes de confiar nela, fale com %1$s por outro meio e compare a chave.</string>
     <string name="identity_changed_dismiss">Verifiquei isto</string>
     <string name="identity_changed_title">A chave de criptografia mudou</string>
     <string name="mail_rules_aliases_loading">Carregando seus aliases…</string>
