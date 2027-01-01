@@ -47,6 +47,7 @@ class SignOutFamilyLinkTest {
     private val store = SessionKeyStore(null).also { it.put_user_id("user_a") }
     private val invites = mockk<FamilyInvitesController>(relaxed = true)
     private val mail = mockk<MailRepository>(relaxed = true)
+    private val app_lock = mockk<org.astermail.android.security.AppLockStore>(relaxed = true)
 
     @After
     fun tear_down() {
@@ -83,7 +84,7 @@ class SignOutFamilyLinkTest {
             login_pins = mockk(relaxed = true),
             external_pgp_key_store = mockk(relaxed = true),
             guard_device_store = mockk(relaxed = true),
-            app_lock_store = mockk(relaxed = true),
+            app_lock_store = dagger.Lazy { app_lock },
             family_invites = dagger.Lazy { invites },
             context = RuntimeEnvironment.getApplication(),
         )
@@ -103,6 +104,12 @@ class SignOutFamilyLinkTest {
     fun signing_out_of_every_account_forgets_the_invitation_link() = runBlocking<Unit> {
         auth_repository().logout_all()
         coVerify(exactly = 1) { invites.forget_link() }
+    }
+
+    @Test
+    fun signing_out_of_every_account_forgets_the_app_lock() = runBlocking<Unit> {
+        auth_repository().logout_all()
+        io.mockk.verify { app_lock.forget_after_last_sign_out() }
     }
 
     @Test

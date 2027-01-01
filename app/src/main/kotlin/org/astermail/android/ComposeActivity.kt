@@ -94,6 +94,8 @@ class ComposeActivity :
     @javax.inject.Inject
     lateinit var auth_repository: dagger.Lazy<org.astermail.android.auth.AuthRepository>
 
+    private val state_signing_out = "signing_out"
+
     private val is_signing_out = androidx.compose.runtime.mutableStateOf(false)
 
     private val secure_storage_ready = androidx.compose.runtime.mutableStateOf(
@@ -111,6 +113,10 @@ class ComposeActivity :
 
     override fun onCreate(saved_instance_state: Bundle?) {
         super.onCreate(saved_instance_state)
+        if (saved_instance_state?.getBoolean(state_signing_out) == true) {
+            is_signing_out.value = true
+            lifecycleScope.launch { open_main_after_sign_out() }
+        }
         enforce_secure_flag()
         LockdownStore.register_listener(applicationContext, lockdown_listener)
         lifecycleScope.launch {
@@ -176,17 +182,26 @@ class ComposeActivity :
     private fun sign_out_from_lock() {
         if (is_signing_out.value) return
         is_signing_out.value = true
-        close_compose_windows(this, except_task_id = taskId)
+        close_other_windows(this, kept_task_id = taskId)
         lifecycleScope.launch {
             auth_repository.get().logout_all()
-            lifecycle.withStarted {
-                startActivity(
-                    Intent(this@ComposeActivity, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-                )
-                finish()
-            }
+            open_main_after_sign_out()
         }
+    }
+
+    private suspend fun open_main_after_sign_out() {
+        lifecycle.withStarted {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+            finish()
+        }
+    }
+
+    override fun onSaveInstanceState(out_state: Bundle) {
+        super.onSaveInstanceState(out_state)
+        out_state.putBoolean(state_signing_out, is_signing_out.value)
     }
 
     private fun close_to_main_task() {

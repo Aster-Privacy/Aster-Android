@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.compose_lock_gate
 import org.astermail.android.design.AsterTheme
+import org.astermail.android.lock_sign_out_cover
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -101,5 +102,75 @@ class compose_lock_gate_test {
         show()
         is_locked = false
         assert_shown(draft = 1, lock = 0)
+    }
+
+    @Test
+    fun signing_out_from_the_main_window_stays_covered_until_it_finishes() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var shown by mutableStateOf(true)
+        lateinit var activity: ComponentActivity
+        rule.setContent {
+            activity = androidx.compose.ui.platform.LocalContext.current as ComponentActivity
+            AsterTheme(use_dark_theme = false) {
+                Text("inbox")
+                if (shown) {
+                    lock_sign_out_cover(
+                        background_argb = android.graphics.Color.WHITE,
+                        sign_out = { gate.await() },
+                        on_finished = { shown = false },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue(shown)
+        rule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue(shown)
+        org.junit.Assert.assertFalse(activity.isFinishing)
+        gate.complete(Unit)
+        rule.waitForIdle()
+        org.junit.Assert.assertFalse(shown)
+    }
+
+    private fun task(id: Int, activity: Class<*>): android.app.ActivityManager.AppTask {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val info = android.app.ActivityManager.RecentTaskInfo().apply {
+            this.id = id
+            baseIntent = android.content.Intent(app, activity)
+        }
+        return io.mockk.mockk(relaxed = true) { io.mockk.every { taskInfo } returns info }
+    }
+
+    private fun context_with(vararg tasks: android.app.ActivityManager.AppTask): android.content.Context {
+        val manager = io.mockk.mockk<android.app.ActivityManager> {
+            io.mockk.every { appTasks } returns tasks.toList()
+        }
+        return io.mockk.mockk {
+            io.mockk.every { getSystemService(android.content.Context.ACTIVITY_SERVICE) } returns manager
+        }
+    }
+
+    @Test
+    fun a_window_that_is_already_gone_does_not_keep_the_others_open() {
+        val gone = io.mockk.mockk<android.app.ActivityManager.AppTask> {
+            io.mockk.every { taskInfo } throws IllegalArgumentException("gone")
+        }
+        val main = task(1, org.astermail.android.MainActivity::class.java)
+        val draft = task(2, org.astermail.android.ComposeActivity::class.java)
+        org.astermail.android.close_compose_windows(context_with(gone, main, draft))
+        io.mockk.verify(exactly = 1) { draft.finishAndRemoveTask() }
+        io.mockk.verify(exactly = 0) { main.finishAndRemoveTask() }
+    }
+
+    @Test
+    fun signing_out_from_a_draft_closes_every_other_window() {
+        val main = task(1, org.astermail.android.MainActivity::class.java)
+        val draft = task(2, org.astermail.android.ComposeActivity::class.java)
+        val current = task(3, org.astermail.android.ComposeActivity::class.java)
+        org.astermail.android.close_other_windows(context_with(main, draft, current), kept_task_id = 3)
+        io.mockk.verify(exactly = 1) { main.finishAndRemoveTask() }
+        io.mockk.verify(exactly = 1) { draft.finishAndRemoveTask() }
+        io.mockk.verify(exactly = 0) { current.finishAndRemoveTask() }
     }
 }

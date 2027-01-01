@@ -26,7 +26,9 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import org.astermail.android.ui.common.app_lock_cover
 import org.astermail.android.ui.common.aster_boot_placeholder
@@ -55,14 +57,33 @@ internal fun compose_lock_gate(
     }
 }
 
-internal fun close_compose_windows(context: Context, except_task_id: Int? = null) {
+@Composable
+internal fun lock_sign_out_cover(
+    background_argb: Int,
+    sign_out: suspend () -> Unit,
+    on_finished: () -> Unit,
+) {
+    BackHandler {}
+    Box(modifier = Modifier.pointerInput(Unit) {}) { aster_boot_placeholder(background_argb) }
+    LaunchedEffect(Unit) {
+        sign_out()
+        on_finished()
+    }
+}
+
+internal fun close_compose_windows(context: Context) = close_windows(context) { task ->
+    task.taskInfo?.baseIntent?.component?.className == ComposeActivity::class.java.name
+}
+
+@Suppress("DEPRECATION")
+internal fun close_other_windows(context: Context, kept_task_id: Int) = close_windows(context) { task ->
+    task.taskInfo?.let { it.id != kept_task_id } == true
+}
+
+private fun close_windows(context: Context, should_close: (ActivityManager.AppTask) -> Boolean) {
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
-    runCatching {
-        manager.appTasks.forEach { task ->
-            val info = task.taskInfo ?: return@forEach
-            val is_compose = info.baseIntent.component?.className == ComposeActivity::class.java.name
-            @Suppress("DEPRECATION")
-            if (is_compose && info.id != except_task_id) task.finishAndRemoveTask()
-        }
+    val tasks = runCatching { manager.appTasks }.getOrNull().orEmpty()
+    tasks.forEach { task ->
+        runCatching { if (should_close(task)) task.finishAndRemoveTask() }
     }
 }
