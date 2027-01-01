@@ -42,6 +42,8 @@ import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.DeviceLinkProof
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.storage.SessionKeyStore
+import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
+import org.bouncycastle.crypto.params.X25519PublicKeyParameters
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -200,7 +202,11 @@ class LinkDeviceFingerprintTest {
     @Test
     fun `a linked device gets a confirmation code that matches its envelope`() = runTest(dispatcher) {
         val keys = RatchetCrypto.ml_kem_768_generate_keypair()
-        val device = pending(mlkem = DeviceEnvelope.base64url_encode(keys.public_key))
+        val x25519_sk = X25519PrivateKeyParameters(java.security.SecureRandom())
+        val device = pending(
+            mlkem = DeviceEnvelope.base64url_encode(keys.public_key),
+            x = DeviceEnvelope.base64url_encode(x25519_sk.generatePublicKey().encoded),
+        )
             .copy(envelope_versions = listOf(1, 2))
         val (vm, envelope) = link_and_capture(device)
         val shown = requireNotNull(vm.state.value.proof_code)
@@ -216,6 +222,13 @@ class LinkDeviceFingerprintTest {
         digest.update(recipient.mlkem_pk)
         digest.update(recipient.x25519_pk)
         digest.update(envelope, 4, header - 4)
+        val ct_start = 4 + DeviceEnvelope.X25519_PK_BYTES
+        val x25519_shared = ByteArray(32)
+        x25519_sk.generateSecret(X25519PublicKeyParameters(envelope, 4), x25519_shared, 0)
+        val shared_secrets = RatchetCrypto.ml_kem_768_decapsulate(
+            envelope.copyOfRange(ct_start, header),
+            keys.secret_key,
+        ) + x25519_shared
 
         assertTrue(Regex("([A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}").matches(shown))
         assertArrayEquals(
@@ -223,6 +236,7 @@ class LinkDeviceFingerprintTest {
                 DeviceLinkProof.derive_key(shown, code, recipient),
                 code,
                 digest.digest(),
+                shared_secrets,
                 "vault-passphrase".toByteArray(),
             ),
             envelope.copyOfRange(header, header + DeviceEnvelope.XNONCE_BYTES),

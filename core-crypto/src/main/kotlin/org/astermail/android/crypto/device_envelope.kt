@@ -107,8 +107,8 @@ object DeviceEnvelope {
         secure_random.nextBytes(eph_sk)
         val proof_key = DeviceLinkProof.derive_key(proof_code, link_code, recipient)
         try {
-            return seal_with_nonce(secret, recipient, ENVELOPE_V2, eph_sk) { transcript ->
-                DeviceLinkProof.nonce(proof_key, link_code, requireNotNull(transcript), secret)
+            return seal_with_nonce(secret, recipient, ENVELOPE_V2, eph_sk) { transcript, shared_secrets ->
+                DeviceLinkProof.nonce(proof_key, link_code, requireNotNull(transcript), shared_secrets, secret)
             }
         } finally {
             zeroize(eph_sk, proof_key)
@@ -123,7 +123,7 @@ object DeviceEnvelope {
         nonce: ByteArray,
     ): ByteArray {
         require(nonce.size == XNONCE_BYTES) { "nonce must be $XNONCE_BYTES bytes" }
-        return seal_with_nonce(secret, recipient, version, eph_sk) { nonce }
+        return seal_with_nonce(secret, recipient, version, eph_sk) { _, _ -> nonce }
     }
 
     private fun seal_with_nonce(
@@ -131,7 +131,7 @@ object DeviceEnvelope {
         recipient: DeviceRecipient,
         version: Int,
         eph_sk: ByteArray,
-        nonce_for: (ByteArray?) -> ByteArray,
+        nonce_for: (ByteArray?, ByteArray) -> ByteArray,
     ): ByteArray {
         require(version == ENVELOPE_V1 || version == ENVELOPE_V2) {
             "unsupported envelope version"
@@ -149,7 +149,7 @@ object DeviceEnvelope {
         } else {
             null
         }
-        val nonce = nonce_for(transcript)
+        val nonce = nonce_for(transcript, ikm)
         val shared_key = hkdf_sha256(ikm, nonce, envelope_info(transcript), 32)
 
         try {
@@ -269,7 +269,7 @@ object DeviceEnvelope {
     private fun x25519_public_key(secret_key: ByteArray): ByteArray =
         X25519PrivateKeyParameters(secret_key, 0).generatePublicKey().encoded
 
-    private fun x25519_agree(secret_key: ByteArray, public_key: ByteArray): ByteArray {
+    internal fun x25519_agree(secret_key: ByteArray, public_key: ByteArray): ByteArray {
         val agreement = X25519Agreement()
         agreement.init(X25519PrivateKeyParameters(secret_key, 0))
         val shared = ByteArray(agreement.agreementSize)

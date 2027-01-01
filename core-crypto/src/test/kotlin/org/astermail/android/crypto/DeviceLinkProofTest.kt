@@ -21,6 +21,7 @@
 
 package org.astermail.android.crypto
 
+import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +57,12 @@ class DeviceLinkProofTest {
         DeviceEnvelope.ENVELOPE_V2,
     )
 
-    private fun carries_proof(envelope: ByteArray, code: String, link: String): Boolean {
+    private fun carries_proof(
+        envelope: ByteArray,
+        code: String,
+        link: String,
+        changed_shared_byte: Int? = null,
+    ): Boolean {
         val eph_end = 4 + DeviceEnvelope.X25519_PK_BYTES
         val ct_end = eph_end + DeviceEnvelope.MLKEM_768_CT_BYTES
         val transcript = DeviceEnvelope.envelope_v2_transcript(
@@ -64,10 +70,16 @@ class DeviceLinkProofTest {
             envelope.copyOfRange(4, eph_end),
             envelope.copyOfRange(eph_end, ct_end),
         )
+        val shared_secrets = RatchetCrypto.ml_kem_768_decapsulate(
+            envelope.copyOfRange(eph_end, ct_end),
+            decode("mlkem_decaps"),
+        ) + DeviceEnvelope.x25519_agree(decode("x25519_scalar"), envelope.copyOfRange(4, eph_end))
+        changed_shared_byte?.let { shared_secrets[it] = (shared_secrets[it].toInt() xor 1).toByte() }
         val expected = DeviceLinkProof.nonce(
             DeviceLinkProof.derive_key(code, link, recipient),
             link,
             transcript,
+            shared_secrets,
             open(envelope),
         )
         return expected.contentEquals(envelope.copyOfRange(ct_end, ct_end + DeviceEnvelope.XNONCE_BYTES))
@@ -90,6 +102,14 @@ class DeviceLinkProofTest {
         assertTrue(carries_proof(envelope, proof_code, link_code))
         assertFalse(carries_proof(envelope, "ABCDEFGHJKLMNPQS", link_code))
         assertFalse(carries_proof(envelope, proof_code, "ABCD2346"))
+    }
+
+    @Test
+    fun the_proof_depends_on_both_shared_secrets() {
+        val envelope = decode("envelope_v2_proof_code")
+
+        assertFalse(carries_proof(envelope, proof_code, link_code, changed_shared_byte = 0))
+        assertFalse(carries_proof(envelope, proof_code, link_code, changed_shared_byte = 32))
     }
 
     @Test

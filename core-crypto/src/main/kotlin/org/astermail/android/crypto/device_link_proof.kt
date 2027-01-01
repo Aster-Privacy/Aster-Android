@@ -67,17 +67,24 @@ object DeviceLinkProof {
         key: ByteArray,
         link_code: String,
         transcript: ByteArray,
+        shared_secrets: ByteArray,
         secret: ByteArray,
     ): ByteArray {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        val payload = hmac(shared_secrets)
+        payload.update(LABEL)
+        payload.update(2.toByte())
+        payload.update(secret)
+        val mac = hmac(key)
         mac.update(LABEL)
         mac.update(1.toByte())
         mac.update(encode_link_code(link_code))
         mac.update(transcript)
-        mac.update(MessageDigest.getInstance("SHA-256").digest(secret))
+        mac.update(payload.doFinal())
         return mac.doFinal().copyOf(DeviceEnvelope.XNONCE_BYTES)
     }
+
+    private fun hmac(key: ByteArray): Mac =
+        Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
 
     private fun encode_code(raw: String): ByteArray {
         val code = raw.filter { it != '-' && !it.isWhitespace() }.uppercase()
