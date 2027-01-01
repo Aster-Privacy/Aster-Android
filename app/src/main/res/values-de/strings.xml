@@ -3985,7 +3985,7 @@
     <string name="onboarding_password_note">Ihr Passwort verlässt dieses Gerät nie in lesbarer Form, daher kann Aster es nicht für Sie zurücksetzen.</string>
     <string name="onboarding_generating_subtitle">Aster erstellt Ihre Verschlüsselungsschlüssel auf diesem Gerät. Das dauert einige Sekunden.</string>
     <string name="onboarding_keys_note">Ihre privaten Schlüssel werden auf diesem Gerät mit Ihrem Passwort verschlüsselt, bevor sie gespeichert werden, daher kann Aster sie nicht lesen.</string>
-    <string name="onboarding_recovery_subtitle">Bewahren Sie diese Codes an einem sicheren Ort auf. Sie sind die einzige Möglichkeit, Ihr Konto wiederherzustellen, wenn Sie Ihr Passwort vergessen.</string>
+    <string name="onboarding_recovery_subtitle">Bewahren Sie diese an einem sicheren Ort auf, etwa in einem Passwort-Manager oder als Ausdruck. Jeder Code funktioniert einmal.</string>
     <string name="onboarding_recovery_note">Aster kann Ihr Passwort nicht sehen und Ihre E-Mails nicht lesen. Wenn Sie Ihr Passwort vergessen, brauchen Sie diese Codes, um Ihr Konto wiederherzustellen.</string>
     <string name="onboarding_plan_subtitle">Wählen Sie den Tarif, der zu Ihnen passt. Sie können jederzeit wechseln oder kündigen.</string>
     <string name="onboarding_plan_value_subtitle">Jeder Tarif hält Ihre E-Mails verschlüsselt und werbefrei. Bezahlte Tarife bieten mehr Speicher, Aliasse und eigene Domains.</string>

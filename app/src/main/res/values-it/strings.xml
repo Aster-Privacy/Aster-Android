@@ -4010,7 +4010,7 @@
     <string name="onboarding_password_note">La tua password non lascia mai questo dispositivo in forma leggibile, quindi Aster non può reimpostarla per te.</string>
     <string name="onboarding_generating_subtitle">Aster sta creando le tue chiavi di crittografia su questo dispositivo. Ci vuole qualche secondo.</string>
     <string name="onboarding_keys_note">Le tue chiavi private vengono cifrate con la tua password su questo dispositivo prima di essere archiviate, quindi Aster non può leggerle.</string>
-    <string name="onboarding_recovery_subtitle">Conserva questi codici in un luogo sicuro. Sono l\'unico modo per recuperare l\'account se dimentichi la password.</string>
+    <string name="onboarding_recovery_subtitle">Conservali in un luogo sicuro, come un gestore di password o una copia stampata. Ogni codice funziona una sola volta.</string>
     <string name="onboarding_recovery_note">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l\'account.</string>
     <string name="onboarding_plan_subtitle">Scegli il piano più adatto a te. Puoi cambiarlo o annullarlo in qualsiasi momento.</string>
     <string name="onboarding_plan_value_subtitle">Ogni piano mantiene la tua posta cifrata e senza pubblicità. I piani a pagamento aggiungono spazio, alias e domini personali.</string>

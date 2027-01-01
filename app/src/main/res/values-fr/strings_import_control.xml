@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">Reprendre</string>
+    <string name="import_cancel">Annuler</string>
     <string name="import_cancel_upload">Annuler l\'envoi</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">En pause</string>
     <string name="import_upload_continues">L\'envoi se poursuit si vous quittez cette page. Gardez Aster Mail ouvert jusqu\'à la fin.</string>
     <string name="import_pause_failed">Impossible de suspendre l\'importation. Réessayez dans un instant.</string>
     <string name="import_resume_failed">Impossible de reprendre l\'importation. Réessayez dans un instant.</string>

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">继续</string>
+    <string name="import_cancel">取消</string>
     <string name="import_cancel_upload">取消上传</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">已暂停</string>
     <string name="import_upload_continues">离开此页面后，上传仍会继续。请保持 Aster Mail 打开，直到上传完成。</string>
     <string name="import_pause_failed">无法暂停导入。请稍后重试。</string>
     <string name="import_resume_failed">无法继续导入。请稍后重试。</string>

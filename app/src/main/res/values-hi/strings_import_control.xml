@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">फिर से शुरू करें</string>
+    <string name="import_cancel">रद्द करें</string>
     <string name="import_cancel_upload">अपलोड रद्द करें</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">रोका गया</string>
     <string name="import_upload_continues">इस पेज से जाने पर भी अपलोड जारी रहता है। पूरा होने तक Aster Mail खुला रखें।</string>
     <string name="import_pause_failed">इंपोर्ट रोका नहीं जा सका। थोड़ी देर में फिर से कोशिश करें।</string>
     <string name="import_resume_failed">इंपोर्ट फिर से शुरू नहीं हो सका। थोड़ी देर में फिर से कोशिश करें।</string>

@@ -4011,7 +4011,7 @@
     <string name="onboarding_password_note">Tu contraseña nunca sale de este dispositivo en forma legible, así que Aster no puede restablecerla por ti.</string>
     <string name="onboarding_generating_subtitle">Aster está creando tus claves de cifrado en este dispositivo. Tarda unos segundos.</string>
     <string name="onboarding_keys_note">Tus claves privadas se cifran con tu contraseña en este dispositivo antes de guardarse, así que Aster no puede leerlas.</string>
-    <string name="onboarding_recovery_subtitle">Guarda estos códigos en un lugar seguro. Son la única forma de recuperar tu cuenta si olvidas tu contraseña.</string>
+    <string name="onboarding_recovery_subtitle">Guárdalos en un lugar seguro, como un gestor de contraseñas o una copia impresa. Cada código funciona una vez.</string>
     <string name="onboarding_recovery_note">Aster no puede ver tu contraseña ni leer tu correo. Si olvidas tu contraseña, necesitas estos códigos para recuperar tu cuenta.</string>
     <string name="onboarding_plan_subtitle">Elige el plan que mejor se adapte a ti. Puedes cambiarlo o cancelarlo cuando quieras.</string>
     <string name="onboarding_plan_value_subtitle">Todos los planes mantienen tu correo cifrado y sin anuncios. Los planes de pago añaden almacenamiento, alias y tus propios dominios.</string>

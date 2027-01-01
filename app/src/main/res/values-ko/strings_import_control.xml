@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="import_resume">Resume</string>
-    <string name="import_cancel">Cancel</string>
+    <string name="import_resume">재개</string>
+    <string name="import_cancel">취소</string>
     <string name="import_cancel_upload">업로드 취소</string>
-    <string name="import_state_paused">Paused</string>
+    <string name="import_state_paused">일시중지됨</string>
     <string name="import_upload_continues">이 페이지를 나가도 업로드는 계속됩니다. 완료될 때까지 Aster Mail을 열어 두세요.</string>
     <string name="import_pause_failed">가져오기를 일시 중지하지 못했습니다. 잠시 후 다시 시도하세요.</string>
     <string name="import_resume_failed">가져오기를 재개하지 못했습니다. 잠시 후 다시 시도하세요.</string>
