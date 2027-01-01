@@ -440,6 +440,48 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
+    fun `a trusted key without the known account signature needs a new comparison`() = runTest {
+        val numbers = verified_primary(owner_signed_account_bundle(new_source()))
+        val replacement = alias_key(new_source())
+        store.flag_identity_change(own_conversation, peer_alias, replacement, 3L, signature_checked = true)
+
+        assertTrue(store.unacknowledged_changes.value.single().unsigned)
+        assertEquals(1, store.acknowledge_sender(peer_alias).size)
+        assertTrue(store.is_trusted_identity(peer_alias, replacement))
+        assertFalse(numbers.read_state(peer_alias) == SafetyNumberState.VERIFIED)
+    }
+
+    @Test
+    fun `a key signed by the known account key carries no note`() = runTest {
+        verified_primary(owner_signed_account_bundle(new_source()))
+        val replacement = alias_key(new_source())
+        store.record_identity_proof(peer_alias, replacement, store.owner_key_pin(peer_alias)!!)
+        store.flag_identity_change(own_conversation, peer_alias, replacement, 3L, signature_checked = true)
+
+        assertFalse(store.unacknowledged_changes.value.single().unsigned)
+    }
+
+    @Test
+    fun `a reset that replaced both keys is noted and can be trusted`() = runTest {
+        verified_primary(owner_signed_account_bundle(new_source()))
+        val replacement = alias_key(new_source())
+        store.record_identity_proof(peer_alias, replacement, "B".repeat(40))
+        store.flag_identity_change(own_conversation, peer_alias, replacement, 3L, signature_checked = true)
+
+        assertTrue(store.unacknowledged_changes.value.single().unsigned)
+        store.acknowledge_sender(peer_alias)
+        assertTrue(store.is_trusted_identity(peer_alias, replacement))
+    }
+
+    @Test
+    fun `a key whose signature was not checked carries no note`() = runTest {
+        verified_primary(owner_signed_account_bundle(new_source()))
+        store.flag_identity_change(own_conversation, peer_alias, alias_key(new_source()), 3L)
+
+        assertFalse(store.unacknowledged_changes.value.single().unsigned)
+    }
+
+    @Test
     fun `a blocked key change stays while a lookup fails`() = runTest {
         val numbers = verified_contact()
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null

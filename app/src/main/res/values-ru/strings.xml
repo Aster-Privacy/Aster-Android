@@ -3138,6 +3138,7 @@
     <string name="domain_status_verifying">Проверка</string>
     <string name="generate_ghost_alias_message">Aster создаёт случайный адрес, который пересылает письма в ваши «Входящие». Вы можете отозвать его в любой момент, не затрагивая другие адреса.</string>
     <string name="identity_changed_description">Ключ шифрования для %1$s отличается от того, который вы видели ранее. Так бывает, когда человек входит с нового устройства или сбрасывает аккаунт, но это может означать и то, что кто-то перехватывает ваши сообщения. Подтвердите это по другому каналу, прежде чем доверять этой переписке.</string>
+    <string name="identity_key_unsigned">Известный ключ аккаунта %1$s не подписывал этот ключ шифрования, поэтому его мог опубликовать кто-то другой.</string>
     <string name="identity_changed_dismiss">Проверено</string>
     <string name="identity_changed_title">Ключ шифрования изменился</string>
     <string name="mail_rules_aliases_loading">Загрузка ваших псевдонимов…</string>

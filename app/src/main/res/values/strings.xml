@@ -593,6 +593,7 @@
     <string name="phishing_signal_authentication_failed">%1$s did not pass sender authentication</string>
     <string name="identity_changed_title">Encryption key changed</string>
     <string name="identity_changed_description">The encryption key for %1$s is different from the one you saw before. This happens when someone signs in on a new device or resets their account, but it can also mean someone is intercepting your messages. Confirm with them through another channel before you trust this conversation.</string>
+    <string name="identity_key_unsigned">The known account key for %1$s didn\'t sign this encryption key, so someone else might have published it.</string>
     <string name="identity_changed_dismiss">I verified this</string>
     <string name="send_failed_title">This message wasn’t delivered</string>
     <string name="send_failed_help">Check the address, then send the message again.</string>

@@ -260,6 +260,28 @@ class SendGatesTest {
     }
 
     @Test
+    fun `only recipients whose new key lacks the account signature get the note`() {
+        fun change(email: String, unsigned: Boolean) = org.astermail.android.mail.ratchet.IdentityChange(
+            conversation_id = "conv-$email",
+            sender_email = email,
+            previous_fingerprint = "old",
+            current_fingerprint = "new",
+            observed_at = 1L,
+            unsigned = unsigned,
+        )
+        val changes = listOf(
+            change("bob@astermail.org", true),
+            change("eve@astermail.org", true),
+            change("amy@astermail.org", false),
+        )
+
+        assertEquals(
+            listOf("bob@astermail.org"),
+            unsigned_key_contacts(listOf("Bob@AsterMail.org", "amy@astermail.org"), changes),
+        )
+    }
+
+    @Test
     fun `pending identity change matches the contact the pin store uses`() {
         assertTrue(identity_change_pending_for(listOf("b.ob@astermail.org\u0085"), listOf("bob@astermail.org")))
         assertFalse(identity_change_pending_for(listOf("\u001cbob@astermail.org"), listOf("bob@astermail.org")))

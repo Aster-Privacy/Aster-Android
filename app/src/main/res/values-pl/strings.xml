@@ -3138,6 +3138,7 @@
     <string name="domain_status_verifying">Weryfikowanie</string>
     <string name="generate_ghost_alias_message">Aster tworzy losowy adres, który przekazuje wiadomości do Twojej skrzynki odbiorczej. W dowolnej chwili możesz go wygasić bez wpływu na pozostałe adresy.</string>
     <string name="identity_changed_description">Klucz szyfrowania dla %1$s różni się od tego, który widziano wcześniej. Dzieje się tak, gdy ktoś loguje się na nowym urządzeniu lub resetuje konto, ale może też oznaczać, że ktoś przechwytuje Twoje wiadomości. Potwierdź to innym kanałem, zanim zaufasz tej rozmowie.</string>
+    <string name="identity_key_unsigned">Znany klucz konta %1$s nie podpisał tego klucza szyfrowania, więc mógł go opublikować ktoś inny.</string>
     <string name="identity_changed_dismiss">Zweryfikowano</string>
     <string name="identity_changed_title">Klucz szyfrowania się zmienił</string>
     <string name="mail_rules_aliases_loading">Wczytywanie aliasów…</string>

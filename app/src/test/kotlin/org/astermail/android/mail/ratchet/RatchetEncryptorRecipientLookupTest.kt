@@ -331,7 +331,7 @@ class RatchetEncryptorRecipientLookupTest {
 
         assertTrue(thrown is RecipientKeyUntrustedException)
         assertFalse(thrown is UnverifiedPrekeyBundleException)
-        coVerify(exactly = 0) { identity_pins.flag_identity_change(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { identity_pins.flag_identity_change(any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { identity_pins.record_advertised_x3dh_version(any(), any(), any()) }
         coVerify(exactly = 0) { state_store.save(any()) }
     }

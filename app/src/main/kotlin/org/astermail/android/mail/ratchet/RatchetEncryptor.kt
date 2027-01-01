@@ -616,6 +616,7 @@ class RatchetEncryptor @Inject constructor(
                             peer_email = recipient_email,
                             identity_key_b64 = bundle.kem_identity_key,
                             observed_at = observed_at,
+                            signature_checked = true,
                         )
                     }
                 }
@@ -679,6 +680,7 @@ class RatchetEncryptor @Inject constructor(
                         peer_email = recipient_email,
                         identity_key_b64 = bundle.kem_identity_key,
                         observed_at = System.currentTimeMillis(),
+                        signature_checked = true,
                     )
                 }
                 throw RatchetIdentityPinException(
@@ -954,7 +956,9 @@ class RatchetEncryptor @Inject constructor(
                 require_current_bundle_keys(conversation_id, recipient_email, bundle, signed_at)
                 covers
             }
-            DirectoryTrust.REPLACED, DirectoryTrust.INVALID ->
+            DirectoryTrust.REPLACED ->
+                reject_directory_bundle(conversation_id, recipient_email, bundle, signature_checked = true)
+            DirectoryTrust.INVALID ->
                 reject_directory_bundle(conversation_id, recipient_email, bundle)
             DirectoryTrust.ENTRY -> {
                 if (resolved.owner_pin == null) require_pinned_owner(recipient_email)
@@ -997,6 +1001,7 @@ class RatchetEncryptor @Inject constructor(
         conversation_id: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
+        signature_checked: Boolean = false,
     ): Nothing {
         runCatching {
             identity_pins.flag_identity_change(
@@ -1004,6 +1009,7 @@ class RatchetEncryptor @Inject constructor(
                 peer_email = recipient_email,
                 identity_key_b64 = bundle.kem_identity_key,
                 observed_at = System.currentTimeMillis(),
+                signature_checked = signature_checked,
             )
         }
         throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")

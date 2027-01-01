@@ -51,6 +51,7 @@ data class IdentityChange(
     val revertible: Boolean = false,
     val holds_send: Boolean = false,
     val matches_saved_keys: Boolean = false,
+    val unsigned: Boolean = false,
 )
 
 data class OwnAddressPins(
@@ -133,6 +134,7 @@ class RatchetIdentityPinStore @Inject constructor(
                                 current_fingerprint = current,
                                 observed_at = observed_at,
                                 holds_send = holds_send_locked(conversation_id),
+                                unsigned = flagged_unsigned_locked(conversation_id, current),
                             )
                         prefs.edit()
                             .putString(scoped(scope, pending_key), encode_pending(updated))
@@ -184,6 +186,7 @@ class RatchetIdentityPinStore @Inject constructor(
         peer_email: String,
         identity_key_b64: String,
         observed_at: Long,
+        signature_checked: Boolean = false,
     ): Unit = mutex.withLock {
         if (conversation_id.isBlank()) return@withLock
         val current = fingerprint(identity_key_b64) ?: return@withLock
@@ -196,6 +199,7 @@ class RatchetIdentityPinStore @Inject constructor(
         if (stored == current) return@withLock
         if (is_unreadable(scope, conversation_id, peer_email)) return@withLock
         val toward_retired = is_retired_or_unreadable(scope, conversation_id, peer_email, current)
+        val unsigned = signature_checked && lacks_known_account_signature(scope, peer_email, current)
         synchronized(pending_guard) {
             if (toward_retired && pending.value.any { it.conversation_id == conversation_id }) {
                 val held = pending.value.map {
@@ -221,11 +225,20 @@ class RatchetIdentityPinStore @Inject constructor(
                     observed_at = observed_at,
                     revertible = revertible,
                     holds_send = true,
+                    unsigned = unsigned,
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated
         }
     }
+
+    private fun lacks_known_account_signature(scope: String, peer_email: String, identity: String): Boolean = runCatching {
+        val contact = contact_of(peer_email) ?: return@runCatching false
+        val signer = synchronized(contact_guard) { identity_proofs(scope, contact)[identity] }
+            ?: return@runCatching true
+        val known = read_owner_entry(scope, contact).values
+        known.isNotEmpty() && known.none { it.equals(signer, ignoreCase = true) }
+    }.getOrDefault(false)
 
     fun fingerprint_of(identity_key_b64: String): String? =
         if (identity_key_b64.isBlank()) null else fingerprint(identity_key_b64)
@@ -402,6 +415,9 @@ class RatchetIdentityPinStore @Inject constructor(
 
     private fun holds_send_locked(conversation_id: String): Boolean =
         pending.value.any { it.conversation_id == conversation_id && it.holds_send }
+
+    private fun flagged_unsigned_locked(conversation_id: String, identity: String): Boolean =
+        pending.value.any { it.conversation_id == conversation_id && it.current_fingerprint == identity && it.unsigned }
 
     private fun concerns(change: IdentityChange, contact: PinContact): Boolean =
         owner_change_contact_id(change.conversation_id) == contact.id ||
@@ -982,6 +998,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     current_fingerprint = current,
                     observed_at = observed_at,
                     holds_send = holds_send_locked(conversation_id),
+                    unsigned = flagged_unsigned_locked(conversation_id, current),
                 )
             prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
             pending.value = updated
@@ -2218,6 +2235,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     revertible = row.optBoolean("r", false),
                     holds_send = row.optBoolean("h", false),
                     matches_saved_keys = row.optBoolean("m", false),
+                    unsigned = row.optBoolean("u", false),
                 ),
             )
         }
@@ -2236,7 +2254,8 @@ class RatchetIdentityPinStore @Inject constructor(
                     .put("t", change.observed_at)
                     .put("r", change.revertible)
                     .put("h", change.holds_send)
-                    .put("m", change.matches_saved_keys),
+                    .put("m", change.matches_saved_keys)
+                    .put("u", change.unsigned),
             )
         }
         return array.toString()

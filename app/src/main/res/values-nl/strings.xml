@@ -3094,6 +3094,7 @@
     <string name="domain_status_verifying">Verifiëren</string>
     <string name="generate_ghost_alias_message">Aster maakt een willekeurig adres dat doorstuurt naar je Postvak IN. Je kunt het op elk moment laten verlopen zonder gevolgen voor je andere adressen.</string>
     <string name="identity_changed_description">De versleutelingssleutel voor %1$s verschilt van de sleutel die je eerder zag. Dit gebeurt wanneer iemand inlogt op een nieuw apparaat of zijn account herstelt, maar het kan ook betekenen dat iemand je berichten onderschept. Bevestig dit via een ander kanaal voordat je dit gesprek vertrouwt.</string>
+    <string name="identity_key_unsigned">De bekende accountsleutel van %1$s heeft deze versleutelingssleutel niet ondertekend, dus mogelijk heeft iemand anders de sleutel gepubliceerd.</string>
     <string name="identity_changed_dismiss">Ik heb dit geverifieerd</string>
     <string name="identity_changed_title">Versleutelingssleutel gewijzigd</string>
     <string name="mail_rules_aliases_loading">Je aliassen worden geladen…</string>

@@ -200,7 +200,7 @@ class RatchetEncryptorIdentityPinTest {
         assertEquals(recipient_email, (thrown as RatchetIdentityPinException).recipient)
         coVerify(exactly = 0) { state_store.save(any()) }
         coVerify(exactly = 1) {
-            identity_pins.flag_identity_change(conversation_id, recipient_email, recipient_identity_b64, any())
+            identity_pins.flag_identity_change(conversation_id, recipient_email, recipient_identity_b64, any(), true)
         }
     }
 
@@ -235,7 +235,7 @@ class RatchetEncryptorIdentityPinTest {
         )
 
         assertNotNull(envelope)
-        coVerify(exactly = 0) { identity_pins.flag_identity_change(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { identity_pins.flag_identity_change(any(), any(), any(), any(), any()) }
     }
 
     private val pgp_passphrase = "prekey-binding-fixture"

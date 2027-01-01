@@ -3114,6 +3114,7 @@
     <string name="domain_status_verifying">A verificar</string>
     <string name="generate_ghost_alias_message">O Aster cria um endereço aleatório que reencaminha para a sua caixa de entrada. Pode fazê-lo expirar em qualquer altura sem afetar os seus outros endereços.</string>
     <string name="identity_changed_description">A chave de encriptação de %1$s é diferente da que viu anteriormente. Isto acontece quando alguém inicia sessão num novo dispositivo ou repõe a conta, mas também pode significar que alguém está a intercetar as suas mensagens. Confirme por outro canal antes de confiar nesta conversa.</string>
+    <string name="identity_key_unsigned">A chave da conta conhecida de %1$s não assinou esta chave de encriptação, pelo que outra pessoa pode tê-la publicado.</string>
     <string name="identity_changed_dismiss">Verifiquei isto</string>
     <string name="identity_changed_title">A chave de encriptação mudou</string>
     <string name="mail_rules_aliases_loading">A carregar os seus aliases…</string>

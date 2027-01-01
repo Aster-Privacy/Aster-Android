@@ -509,6 +509,7 @@
     <string name="phishing_signal_authentication_failed">%1$s प्रेषक प्रमाणीकरण में पास नहीं हुआ</string>
     <string name="identity_changed_title">एन्क्रिप्शन कुंजी बदल गई</string>
     <string name="identity_changed_description">%1$s की एन्क्रिप्शन कुंजी उससे अलग है जो आपने पहले देखी थी। ऐसा तब होता है जब कोई नए डिवाइस पर साइन इन करता है या अपना खाता रीसेट करता है, लेकिन इसका मतलब यह भी हो सकता है कि कोई आपके संदेश बीच में पढ़ रहा है। इस बातचीत पर भरोसा करने से पहले उनसे किसी दूसरे माध्यम पर पुष्टि करें।</string>
+    <string name="identity_key_unsigned">%1$s की ज्ञात खाता कुंजी ने इस एन्क्रिप्शन कुंजी पर हस्ताक्षर नहीं किए हैं, इसलिए हो सकता है कि इसे किसी और ने प्रकाशित किया हो।</string>
     <string name="identity_changed_dismiss">मैंने इसकी पुष्टि कर ली</string>
     <string name="send_failed_title">यह संदेश डिलीवर नहीं हुआ</string>
     <string name="send_failed_help">पता जांचें, फिर संदेश दोबारा भेजें.</string>

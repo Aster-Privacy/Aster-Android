@@ -794,6 +794,11 @@ fun MailDetailScreen(
                 ?.let { e -> org.astermail.android.mail.ratchet.PinIdentity.canonical_id(e) }
         }.toSet()
     }
+    val unsigned_key_senders = remember(identity_changes) {
+        identity_changes.filter { it.unsigned }
+            .map { org.astermail.android.mail.ratchet.PinIdentity.canonical_id(it.sender_email) }
+            .toSet()
+    }
     val reaction_picker_open_state = remember { mutableStateOf(false) }
     val left_after_unread_state = remember(email_id) { mutableStateOf(false) }
 
@@ -2090,6 +2095,9 @@ fun MailDetailScreen(
                                 pending_attachments = pending_attachment_slots_by_id[msg.id].orEmpty(),
                                 on_retry_attachments = { mail_vm.retry_thread_attachments() },
                                 identity_changed = identity_changed_senders.contains(
+                                    org.astermail.android.mail.ratchet.PinIdentity.canonical_id(msg.sender_email),
+                                ),
+                                identity_unsigned = unsigned_key_senders.contains(
                                     org.astermail.android.mail.ratchet.PinIdentity.canonical_id(msg.sender_email),
                                 ),
                                 sender_unauthenticated = msg.id in unauthenticated_message_ids,
@@ -3945,6 +3953,7 @@ internal fun expanded_message(
     show_raw_headers: Boolean = false,
     show_header_reply: Boolean = true,
     identity_changed: Boolean = false,
+    identity_unsigned: Boolean = false,
     sender_unauthenticated: Boolean = false,
     on_acknowledge_identity: () -> Unit = {},
     is_pending_send: Boolean = false,
@@ -4556,6 +4565,7 @@ internal fun expanded_message(
         AsterExpandVisibility(visible = identity_changed) {
             identity_changed_banner(
                 sender = displayed_sender_email(msg.display_sender_email, msg.sender_email),
+                unsigned = identity_unsigned,
                 on_acknowledge = on_acknowledge_identity,
             )
         }
@@ -11192,7 +11202,7 @@ private fun auth_result_label(result: org.astermail.android.security.EmailAuthCh
     }
 
 @Composable
-private fun identity_changed_banner(sender: String, on_acknowledge: () -> Unit) {
+private fun identity_changed_banner(sender: String, unsigned: Boolean, on_acknowledge: () -> Unit) {
     val colors = AsterMaterial.colors
     Row(
         modifier = Modifier
@@ -11225,6 +11235,15 @@ private fun identity_changed_banner(sender: String, on_acknowledge: () -> Unit) 
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
+            if (unsigned) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.identity_key_unsigned, sender),
+                    color = colors.text_secondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.identity_changed_dismiss),
