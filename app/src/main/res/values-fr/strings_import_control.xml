@@ -2,14 +2,14 @@
 <resources>
     <string name="import_resume">Resume</string>
     <string name="import_cancel">Cancel</string>
-    <string name="import_cancel_upload">Cancel upload</string>
+    <string name="import_cancel_upload">Annuler l\'envoi</string>
     <string name="import_state_paused">Paused</string>
-    <string name="import_upload_continues">The upload keeps going if you leave this page. Keep Aster Mail open until it finishes.</string>
-    <string name="import_pause_failed">Couldn\'t pause the import. Try again in a moment.</string>
-    <string name="import_resume_failed">Couldn\'t resume the import. Try again in a moment.</string>
-    <string name="import_cancel_failed">Couldn\'t cancel the import. Try again in a moment.</string>
-    <string name="import_retry_error">Couldn\'t retry the failed messages. Try again in a moment.</string>
-    <string name="import_error_offline">You\'re offline. Check your connection and try again.</string>
-    <string name="import_job_state_changed">This import already changed. The list now shows its current status.</string>
-    <string name="import_jobs_load_failed">Couldn\'t load your imports. Check your connection, then refresh this page.</string>
+    <string name="import_upload_continues">L\'envoi se poursuit si vous quittez cette page. Gardez Aster Mail ouvert jusqu\'à la fin.</string>
+    <string name="import_pause_failed">Impossible de suspendre l\'importation. Réessayez dans un instant.</string>
+    <string name="import_resume_failed">Impossible de reprendre l\'importation. Réessayez dans un instant.</string>
+    <string name="import_cancel_failed">Impossible d\'annuler l\'importation. Réessayez dans un instant.</string>
+    <string name="import_retry_error">Impossible de relancer l\'importation des messages en échec. Réessayez dans un instant.</string>
+    <string name="import_error_offline">Vous êtes hors ligne. Vérifiez votre connexion et réessayez.</string>
+    <string name="import_job_state_changed">Cette importation a déjà changé. La liste affiche maintenant son état actuel.</string>
+    <string name="import_jobs_load_failed">Impossible de charger vos importations. Vérifiez votre connexion, puis actualisez cette page.</string>
 </resources>

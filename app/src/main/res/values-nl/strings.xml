@@ -1618,8 +1618,6 @@
     <string name="confirm_delete_permanent_title">Definitief verwijderen?</string>
     <string name="confirm_delete_permanent_message">Deze e-mail definitief verwijderen? Dit kan niet ongedaan worden gemaakt.</string>
     <string name="compose_task_label">Opstellen</string>
-    <string name="compose_locked_title">Aster is vergrendeld</string>
-    <string name="compose_locked_message">Ontgrendel Aster om verder te schrijven. Je concept is veilig.</string>
     <string name="standard">Standaard</string>
     <string name="react">Reageren</string>
     <string name="add_reaction">Reactie toevoegen</string>

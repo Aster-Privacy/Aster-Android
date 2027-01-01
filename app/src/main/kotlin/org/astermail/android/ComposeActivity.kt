@@ -29,36 +29,14 @@ import org.astermail.android.ui.common.apply_secure_window
 import org.astermail.android.ui.common.note_app_lock_launch
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import compose.icons.TablerIcons
-import compose.icons.tablericons.Lock
+import androidx.lifecycle.withStarted
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.astermail.android.design.AsterMaterial
 import org.astermail.android.security.AppLockViewModel
 import org.astermail.android.security.LockdownStore
 import org.astermail.android.ui.common.aster_theme_root
@@ -113,6 +91,13 @@ class ComposeActivity :
     @javax.inject.Inject
     lateinit var app_lock_store: org.astermail.android.security.AppLockStore
 
+    @javax.inject.Inject
+    lateinit var auth_repository: dagger.Lazy<org.astermail.android.auth.AuthRepository>
+
+    private val state_signing_out = "signing_out"
+
+    private val is_signing_out = androidx.compose.runtime.mutableStateOf(false)
+
     private val secure_storage_ready = androidx.compose.runtime.mutableStateOf(
         org.astermail.android.storage.SecurePrefs.warm_complete.value,
     )
@@ -128,6 +113,10 @@ class ComposeActivity :
 
     override fun onCreate(saved_instance_state: Bundle?) {
         super.onCreate(saved_instance_state)
+        if (saved_instance_state?.getBoolean(state_signing_out) == true) {
+            is_signing_out.value = true
+            lifecycleScope.launch { open_main_after_sign_out() }
+        }
         enforce_secure_flag()
         LockdownStore.register_listener(applicationContext, lockdown_listener)
         lifecycleScope.launch {
@@ -158,8 +147,22 @@ class ComposeActivity :
             aster_theme_root {
                 val lock_vm: AppLockViewModel = hiltViewModel()
                 val is_locked by lock_vm.store.is_locked.collectAsStateWithLifecycle()
-                Box(
-                    modifier = if (is_locked) Modifier.clearAndSetSemantics {} else Modifier,
+                val reveal_started by lock_vm.store.reveal_started.collectAsStateWithLifecycle()
+                compose_lock_gate(
+                    is_locked = is_locked,
+                    is_revealing = reveal_started,
+                    is_signing_out = is_signing_out.value,
+                    background_argb = boot_background_argb,
+                    lock_screen = {
+                        org.astermail.android.ui.security.AppLockScreen(
+                            store = lock_vm.store,
+                            on_sign_out = { sign_out_from_lock() },
+                        )
+                    },
+                    hosts = {
+                        org.astermail.android.ui.common.sending_limit_host()
+                        org.astermail.android.ui.mail.mail_link_host(warn = true)
+                    },
                 ) {
                     ComposeScreen(
                         on_back = { finish() },
@@ -172,14 +175,33 @@ class ComposeActivity :
                         selected_alias = selected_alias,
                     )
                 }
-                if (is_locked) {
-                    compose_locked_overlay()
-                } else {
-                    org.astermail.android.ui.common.sending_limit_host()
-                    org.astermail.android.ui.mail.mail_link_host(warn = true)
-                }
             }
         }
+    }
+
+    private fun sign_out_from_lock() {
+        if (is_signing_out.value) return
+        is_signing_out.value = true
+        close_other_windows(this, kept_task_id = taskId)
+        lifecycleScope.launch {
+            auth_repository.get().logout_all()
+            open_main_after_sign_out()
+        }
+    }
+
+    private suspend fun open_main_after_sign_out() {
+        lifecycle.withStarted {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+            finish()
+        }
+    }
+
+    override fun onSaveInstanceState(out_state: Bundle) {
+        super.onSaveInstanceState(out_state)
+        out_state.putBoolean(state_signing_out, is_signing_out.value)
     }
 
     private fun close_to_main_task() {
@@ -255,52 +277,5 @@ class ComposeActivity :
     ) {
         app_lock_store.begin_external_flow()
         super.startIntentSenderForResult(intent, request_code, fill_in_intent, flags_mask, flags_values, extra_flags, options)
-    }
-}
-
-@Composable
-private fun compose_locked_overlay() {
-    val colors = AsterMaterial.colors
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(
-            dismissOnBackPress = false,
-            dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-            securePolicy = SecureFlagPolicy.SecureOn,
-        ),
-    ) {
-        org.astermail.android.ui.security.lock_dialog_window_effect()
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.solid_bg)
-                .pointerInput(Unit) {},
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(24.dp),
-            ) {
-                Icon(
-                    imageVector = TablerIcons.Lock,
-                    contentDescription = null,
-                    tint = colors.text_secondary,
-                )
-                Text(
-                    text = stringResource(R.string.compose_locked_title),
-                    color = colors.text_primary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(R.string.compose_locked_message),
-                    color = colors.text_secondary,
-                    fontSize = 14.sp,
-                )
-            }
-        }
     }
 }

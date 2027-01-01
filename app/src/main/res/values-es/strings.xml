@@ -1623,8 +1623,6 @@
     <string name="confirm_delete_permanent_title">¿Eliminar definitivamente?</string>
     <string name="confirm_delete_permanent_message">¿Eliminar este correo definitivamente? No se puede deshacer.</string>
     <string name="compose_task_label">Redactar</string>
-    <string name="compose_locked_title">Aster está bloqueado</string>
-    <string name="compose_locked_message">Desbloquea Aster para seguir escribiendo. Tu borrador está a salvo.</string>
     <string name="standard">Estándar</string>
     <string name="react">Reaccionar</string>
     <string name="add_reaction">Añadir reacción</string>

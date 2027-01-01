@@ -383,7 +383,17 @@ fun UpgradeHost(on_navigate_to_billing: () -> Unit) {
                 on_navigate_to_billing()
             }
 
-            if (plan_options.isEmpty()) {
+            val on_top_plan = plan_options.isEmpty() && plans.any { it.is_current && plan_monthly_equivalent_cents(it) > 0 }
+            if (on_top_plan) {
+                Text(
+                    text = stringResource(R.string.billing_top_plan_title),
+                    color = colors.text_primary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (plan_options.isEmpty()) {
                 UpgradePerk(text = stringResource(R.string.upgrade_perk_storage))
                 UpgradePerk(text = stringResource(R.string.upgrade_perk_aliases))
                 UpgradePerk(text = stringResource(R.string.upgrade_perk_domains))
@@ -443,34 +453,36 @@ fun UpgradeHost(on_navigate_to_billing: () -> Unit) {
 
             Spacer(Modifier.height(AsterSpacing.lg))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = TablerIcons.ShieldCheck,
-                    contentDescription = null,
-                    tint = colors.accent_blue,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(AsterSpacing.xs))
+            if (!on_top_plan) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = TablerIcons.ShieldCheck,
+                        contentDescription = null,
+                        tint = colors.accent_blue,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(AsterSpacing.xs))
+                    Text(
+                        text = stringResource(R.string.upgrade_reassurance),
+                        color = colors.text_secondary,
+                        fontSize = 13.sp,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.upgrade_reassurance),
-                    color = colors.text_secondary,
-                    fontSize = 13.sp,
+                    text = stringResource(R.string.upgrade_trust_line),
+                    color = colors.text_muted,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.upgrade_trust_line),
-                color = colors.text_muted,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
 
-            Spacer(Modifier.height(AsterSpacing.lg))
+                Spacer(Modifier.height(AsterSpacing.lg))
+            }
 
             if (state.reason == UpgradeReason.StorageFull) {
                 AsterSecondaryButton(

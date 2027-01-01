@@ -1612,8 +1612,6 @@
     <string name="confirm_delete_permanent_title">完全に削除しますか？</string>
     <string name="confirm_delete_permanent_message">このメールを完全に削除しますか？元に戻せません。</string>
     <string name="compose_task_label">作成</string>
-    <string name="compose_locked_title">Asterはロックされています</string>
-    <string name="compose_locked_message">続けて書くにはAsterのロックを解除してください。下書きは保存されています。</string>
     <string name="standard">標準</string>
     <string name="react">リアクション</string>
     <string name="add_reaction">リアクションを追加</string>

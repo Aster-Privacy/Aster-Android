@@ -2,14 +2,14 @@
 <resources>
     <string name="import_resume">Resume</string>
     <string name="import_cancel">Cancel</string>
-    <string name="import_cancel_upload">Cancel upload</string>
+    <string name="import_cancel_upload">取消上传</string>
     <string name="import_state_paused">Paused</string>
-    <string name="import_upload_continues">The upload keeps going if you leave this page. Keep Aster Mail open until it finishes.</string>
-    <string name="import_pause_failed">Couldn\'t pause the import. Try again in a moment.</string>
-    <string name="import_resume_failed">Couldn\'t resume the import. Try again in a moment.</string>
-    <string name="import_cancel_failed">Couldn\'t cancel the import. Try again in a moment.</string>
-    <string name="import_retry_error">Couldn\'t retry the failed messages. Try again in a moment.</string>
-    <string name="import_error_offline">You\'re offline. Check your connection and try again.</string>
-    <string name="import_job_state_changed">This import already changed. The list now shows its current status.</string>
-    <string name="import_jobs_load_failed">Couldn\'t load your imports. Check your connection, then refresh this page.</string>
+    <string name="import_upload_continues">离开此页面后，上传仍会继续。请保持 Aster Mail 打开，直到上传完成。</string>
+    <string name="import_pause_failed">无法暂停导入。请稍后重试。</string>
+    <string name="import_resume_failed">无法继续导入。请稍后重试。</string>
+    <string name="import_cancel_failed">无法取消导入。请稍后重试。</string>
+    <string name="import_retry_error">无法重试失败的邮件。请稍后再试。</string>
+    <string name="import_error_offline">您已离线。请检查网络连接，然后重试。</string>
+    <string name="import_job_state_changed">此导入的状态已发生变化。列表现在显示的是当前状态。</string>
+    <string name="import_jobs_load_failed">无法加载您的导入。请检查网络连接，然后刷新此页面。</string>
 </resources>

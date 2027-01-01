@@ -2,14 +2,14 @@
 <resources>
     <string name="import_resume">Resume</string>
     <string name="import_cancel">Cancel</string>
-    <string name="import_cancel_upload">Cancel upload</string>
+    <string name="import_cancel_upload">Upload abbrechen</string>
     <string name="import_state_paused">Paused</string>
-    <string name="import_upload_continues">The upload keeps going if you leave this page. Keep Aster Mail open until it finishes.</string>
-    <string name="import_pause_failed">Couldn\'t pause the import. Try again in a moment.</string>
-    <string name="import_resume_failed">Couldn\'t resume the import. Try again in a moment.</string>
-    <string name="import_cancel_failed">Couldn\'t cancel the import. Try again in a moment.</string>
-    <string name="import_retry_error">Couldn\'t retry the failed messages. Try again in a moment.</string>
-    <string name="import_error_offline">You\'re offline. Check your connection and try again.</string>
-    <string name="import_job_state_changed">This import already changed. The list now shows its current status.</string>
-    <string name="import_jobs_load_failed">Couldn\'t load your imports. Check your connection, then refresh this page.</string>
+    <string name="import_upload_continues">Der Upload läuft weiter, wenn Sie diese Seite verlassen. Lassen Sie Aster Mail geöffnet, bis er abgeschlossen ist.</string>
+    <string name="import_pause_failed">Der Import konnte nicht pausiert werden. Versuchen Sie es gleich noch einmal.</string>
+    <string name="import_resume_failed">Der Import konnte nicht fortgesetzt werden. Versuchen Sie es gleich noch einmal.</string>
+    <string name="import_cancel_failed">Der Import konnte nicht abgebrochen werden. Versuchen Sie es gleich noch einmal.</string>
+    <string name="import_retry_error">Die fehlgeschlagenen Nachrichten konnten nicht erneut importiert werden. Versuchen Sie es gleich noch einmal.</string>
+    <string name="import_error_offline">Sie sind offline. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+    <string name="import_job_state_changed">Dieser Import wurde bereits geändert. Die Liste zeigt jetzt den aktuellen Status.</string>
+    <string name="import_jobs_load_failed">Ihre Importe konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und aktualisieren Sie dann diese Seite.</string>
 </resources>

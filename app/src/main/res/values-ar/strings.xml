@@ -1642,8 +1642,6 @@
     <string name="confirm_delete_permanent_title">حذف نهائي؟</string>
     <string name="confirm_delete_permanent_message">حذف هذا البريد نهائيًا؟ لا يمكن التراجع عن ذلك.</string>
     <string name="compose_task_label">كتابة</string>
-    <string name="compose_locked_title">Aster مقفل</string>
-    <string name="compose_locked_message">افتح قفل Aster لمتابعة الكتابة. مسودتك محفوظة.</string>
     <string name="standard">قياسي</string>
     <string name="react">تفاعل</string>
     <string name="add_reaction">إضافة تفاعل</string>

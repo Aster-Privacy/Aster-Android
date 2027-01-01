@@ -142,6 +142,7 @@ import org.astermail.android.ui.settings.detail.payment_method_crypto
 import org.astermail.android.ui.settings.detail.payment_review_dialog
 import org.astermail.android.ui.settings.detail.review_offer_price
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import org.astermail.android.SITE_TERMS_URL
 
 private val link_padding = PaddingValues(vertical = 8.dp)
@@ -228,6 +229,8 @@ fun special_offer_view_model(): SpecialOfferViewModel {
     return if (activity != null) hiltViewModel(activity) else hiltViewModel()
 }
 
+private const val SYNCED_PREFERENCES_WAIT_MS = 8_000L
+
 private val deferred_domain_offers = mutableSetOf<String>()
 
 @Composable
@@ -281,6 +284,14 @@ internal fun domain_announcement(
         }
         if (checked) return@LaunchedEffect
         delay(1500)
+        val synced = kotlinx.coroutines.withTimeoutOrNull(SYNCED_PREFERENCES_WAIT_MS) {
+            settings.state.first { it.preferences_authoritative && it.preferences != null }.preferences
+        }
+        if (synced?.new_domain_announcement_seen == true) {
+            prefs.edit().putBoolean(owner, true).apply()
+            checked = true
+            return@LaunchedEffect
+        }
         result = vm.domain_notice(owner)
         checked = true
     }
@@ -314,6 +325,12 @@ internal fun domain_announcement(
             LaunchedEffect(owner) {
                 prefs.edit().putBoolean(owner, true).apply()
                 deferred_domain_offers.add(owner)
+                org.astermail.android.ui.onboarding.TwoFactorBannerSession.dismiss()
+                val synced = settings.state.value
+                val current = synced.preferences
+                if (synced.preferences_authoritative && current != null && !current.new_domain_announcement_seen) {
+                    settings.save_preferences(current.copy(new_domain_announcement_seen = true))
+                }
             }
             Column(
                 Modifier.fillMaxWidth().clip(SPECIAL_OFFER_CARD_SHAPE)

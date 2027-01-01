@@ -1630,8 +1630,6 @@
     <string name="confirm_delete_permanent_title">Удалить навсегда?</string>
     <string name="confirm_delete_permanent_message">Удалить это письмо навсегда? Отменить будет нельзя.</string>
     <string name="compose_task_label">Написать</string>
-    <string name="compose_locked_title">Aster заблокирован</string>
-    <string name="compose_locked_message">Разблокируйте Aster, чтобы продолжить. Черновик сохранён.</string>
     <string name="standard">Стандартный</string>
     <string name="react">Реакция</string>
     <string name="add_reaction">Добавить реакцию</string>

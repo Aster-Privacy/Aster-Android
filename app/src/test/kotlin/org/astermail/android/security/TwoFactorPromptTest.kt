@@ -40,13 +40,13 @@ class TwoFactorPromptTest {
     ) = should_show_two_factor_prompt(now, created_at_ms, totp_enabled, hardware_key_count, snoozed_until_ms)
 
     @Test
-    fun hides_for_an_account_under_a_day_old() {
-        assertFalse(eligible(created_at_ms = now - day + 1))
+    fun hides_for_an_account_under_two_days_old() {
+        assertFalse(eligible(created_at_ms = now - 2 * day + 1))
     }
 
     @Test
-    fun shows_for_an_account_exactly_a_day_old() {
-        assertTrue(eligible(created_at_ms = now - day))
+    fun shows_for_an_account_exactly_two_days_old() {
+        assertTrue(eligible(created_at_ms = now - 2 * day))
     }
 
     @Test

@@ -899,6 +899,8 @@ private fun AsterNavHost() {
     val is_locked by lock_vm.store.is_locked.collectAsStateWithLifecycle()
 
     val nav_scope = rememberCoroutineScope()
+    var is_lock_signing_out by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var lock_sign_out_started_here by remember { mutableStateOf(false) }
 
     val splash_was_shown = remember { mutableStateOf(!is_ready) }
     if (!is_ready) {
@@ -1331,7 +1333,7 @@ private fun AsterNavHost() {
     NavHost(
         navController = nav_controller,
         startDestination = start,
-        modifier = if (is_locked && is_signed_in_state) {
+        modifier = if (is_lock_signing_out || (is_locked && is_signed_in_state)) {
             Modifier.clearAndSetSemantics {}
         } else {
             Modifier
@@ -2655,16 +2657,35 @@ composable(routes.settings_detail("family")) {
         )
     }
 
-    if (is_locked && is_signed_in_state) {
+    if (is_lock_signing_out) {
+        lock_sign_out_cover(
+            background_argb = org.astermail.android.ui.common.theme_boot_background_argb(context),
+            started_here = lock_sign_out_started_here,
+            is_signed_in = { auth_gate.auth_repository.is_signed_in.value },
+            sign_out = {
+                close_compose_windows(context)
+                auth_gate.auth_repository.logout_all()
+            },
+            open_welcome = {
+                nav_controller.navigate(routes.welcome) {
+                    popUpTo(0) { inclusive = true }
+                }
+                nav_controller.currentBackStackEntry?.lifecycle?.currentStateFlow?.first {
+                    it == androidx.lifecycle.Lifecycle.State.RESUMED ||
+                        it == androidx.lifecycle.Lifecycle.State.DESTROYED
+                }
+            },
+            on_finished = {
+                is_lock_signing_out = false
+                lock_sign_out_started_here = false
+            },
+        )
+    } else if (is_locked && is_signed_in_state) {
         AppLockScreen(
             store = lock_vm.store,
             on_sign_out = {
-                nav_scope.launch {
-                    auth_gate.auth_repository.logout_all()
-                    nav_controller.navigate(routes.welcome) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                }
+                lock_sign_out_started_here = true
+                is_lock_signing_out = true
             },
         )
     }
@@ -4002,6 +4023,9 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         !show_codes_refresh_prompt
 
     if (show_codes_refresh_prompt || show_recovery_prompt || show_phrase_prompt || show_plan_prompt) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            org.astermail.android.ui.onboarding.TwoFactorBannerSession.dismiss()
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -4295,6 +4319,7 @@ private fun sign_out_current_account(
         } else {
             val next = accounts_vm.state.value.accounts.firstOrNull()
             val target = if (next != null) routes.sign_in_for(next.email) else routes.welcome
+            if (next == null) close_compose_windows(nav_controller.context)
             nav_controller.navigate(target) {
                 popUpTo(0) { inclusive = true }
             }
@@ -4307,6 +4332,7 @@ private fun sign_out_all_accounts(
     accounts_vm: org.astermail.android.accounts.AccountsViewModel,
     settings_vm: org.astermail.android.settings.SettingsViewModel,
 ) {
+    close_compose_windows(nav_controller.context)
     settings_vm.logout_all {
         accounts_vm.refresh()
         nav_controller.navigate(routes.welcome) {

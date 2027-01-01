@@ -1612,8 +1612,6 @@
     <string name="confirm_delete_permanent_title">영구 삭제할까요?</string>
     <string name="confirm_delete_permanent_message">이 메일을 영구 삭제할까요? 되돌릴 수 없습니다.</string>
     <string name="compose_task_label">작성</string>
-    <string name="compose_locked_title">Aster가 잠겼습니다</string>
-    <string name="compose_locked_message">계속 쓰려면 Aster 잠금을 해제하세요. 작성 중인 내용은 안전합니다.</string>
     <string name="standard">표준</string>
     <string name="react">반응하기</string>
     <string name="add_reaction">반응 추가</string>

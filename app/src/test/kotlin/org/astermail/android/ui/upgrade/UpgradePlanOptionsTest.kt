@@ -83,6 +83,13 @@ class UpgradePlanOptionsTest {
     }
 
     @Test
+    fun `offers the larger family plan to someone on duo`() {
+        val on_duo = combined_plans.map { it.copy(is_current = it.code == "duo") }
+
+        assertTrue(upgrade_plan_options(on_duo, limit = 10).any { it.code == "family" })
+    }
+
+    @Test
     fun `caps the number of options`() {
         val plans = listOf(
             plan("free", is_current = true),

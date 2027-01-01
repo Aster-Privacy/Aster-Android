@@ -233,8 +233,6 @@
     <string name="swipe_delete_forever">हमेशा के लिए हटाएं</string>
     <string name="swipe_not_spam">स्पैम नहीं</string>
     <string name="compose_task_label">लिखें</string>
-    <string name="compose_locked_title">Aster लॉक है</string>
-    <string name="compose_locked_message">लिखते रहने के लिए Aster अनलॉक करें। आपका ड्राफ़्ट सुरक्षित है।</string>
     <string name="swipe_read">पढ़े गए</string>
     <string name="swipe_unread">अपठित</string>
     <string name="swipe_star">तारा</string>

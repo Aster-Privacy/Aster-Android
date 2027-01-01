@@ -289,8 +289,6 @@
     <string name="swipe_delete_forever">Delete forever</string>
     <string name="swipe_not_spam">Not spam</string>
     <string name="compose_task_label">Compose</string>
-    <string name="compose_locked_title">Aster is locked</string>
-    <string name="compose_locked_message">Unlock Aster to keep writing. Your draft is safe.</string>
     <string name="swipe_read">Read</string>
     <string name="swipe_unread">Unread</string>
     <string name="swipe_star">Star</string>

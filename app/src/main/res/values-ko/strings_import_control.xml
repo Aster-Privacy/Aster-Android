@@ -2,14 +2,14 @@
 <resources>
     <string name="import_resume">Resume</string>
     <string name="import_cancel">Cancel</string>
-    <string name="import_cancel_upload">Cancel upload</string>
+    <string name="import_cancel_upload">업로드 취소</string>
     <string name="import_state_paused">Paused</string>
-    <string name="import_upload_continues">The upload keeps going if you leave this page. Keep Aster Mail open until it finishes.</string>
-    <string name="import_pause_failed">Couldn\'t pause the import. Try again in a moment.</string>
-    <string name="import_resume_failed">Couldn\'t resume the import. Try again in a moment.</string>
-    <string name="import_cancel_failed">Couldn\'t cancel the import. Try again in a moment.</string>
-    <string name="import_retry_error">Couldn\'t retry the failed messages. Try again in a moment.</string>
-    <string name="import_error_offline">You\'re offline. Check your connection and try again.</string>
-    <string name="import_job_state_changed">This import already changed. The list now shows its current status.</string>
-    <string name="import_jobs_load_failed">Couldn\'t load your imports. Check your connection, then refresh this page.</string>
+    <string name="import_upload_continues">이 페이지를 나가도 업로드는 계속됩니다. 완료될 때까지 Aster Mail을 열어 두세요.</string>
+    <string name="import_pause_failed">가져오기를 일시 중지하지 못했습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="import_resume_failed">가져오기를 재개하지 못했습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="import_cancel_failed">가져오기를 취소하지 못했습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="import_retry_error">실패한 메일을 다시 시도하지 못했습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="import_error_offline">오프라인 상태입니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="import_job_state_changed">이 가져오기의 상태가 이미 변경되었습니다. 이제 목록에 현재 상태가 표시됩니다.</string>
+    <string name="import_jobs_load_failed">가져오기 목록을 불러오지 못했습니다. 연결을 확인한 다음 이 페이지를 새로 고치세요.</string>
 </resources>

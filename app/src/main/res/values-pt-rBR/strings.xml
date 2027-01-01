@@ -1621,8 +1621,6 @@
     <string name="confirm_delete_permanent_title">Excluir definitivamente?</string>
     <string name="confirm_delete_permanent_message">Excluir este e-mail definitivamente? Não é possível desfazer.</string>
     <string name="compose_task_label">Redigir</string>
-    <string name="compose_locked_title">O Aster está bloqueado</string>
-    <string name="compose_locked_message">Desbloqueie o Aster para continuar escrevendo. Seu rascunho está salvo.</string>
     <string name="standard">Padrão</string>
     <string name="react">Reagir</string>
     <string name="add_reaction">Adicionar reação</string>
