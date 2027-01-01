@@ -610,6 +610,7 @@ object X3dh {
         shared_secret: ByteArray,
         own_signed_prekey_jwk: String,
         own_signed_prekey_public_b64: String,
+        opened_at_ms: Long? = null,
     ): RatchetState {
         val d_bytes = RatchetCrypto.jwk_extract_d_bytes(own_signed_prekey_jwk)
         val now = System.currentTimeMillis()
@@ -627,7 +628,7 @@ object X3dh {
             recv_message_number = 0,
             previous_chain_length = 0,
             version = 1,
-            created_at = now,
+            created_at = opened_at_ms?.takeIf { it > 0L }?.coerceAtMost(now) ?: now,
             updated_at = now,
         )
     }
