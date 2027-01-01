@@ -108,6 +108,7 @@ class compose_lock_gate_test {
     fun signing_out_from_the_main_window_stays_covered_until_it_finishes() {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         var shown by mutableStateOf(true)
+        var welcome_opened = 0
         lateinit var activity: ComponentActivity
         rule.setContent {
             activity = androidx.compose.ui.platform.LocalContext.current as ComponentActivity
@@ -116,7 +117,10 @@ class compose_lock_gate_test {
                 if (shown) {
                     lock_sign_out_cover(
                         background_argb = android.graphics.Color.WHITE,
+                        started_here = true,
+                        is_signed_in = { false },
                         sign_out = { gate.await() },
+                        open_welcome = { welcome_opened++ },
                         on_finished = { shown = false },
                     )
                 }
@@ -131,6 +135,35 @@ class compose_lock_gate_test {
         gate.complete(Unit)
         rule.waitForIdle()
         org.junit.Assert.assertFalse(shown)
+        org.junit.Assert.assertEquals(1, welcome_opened)
+    }
+
+    private fun restore(signed_in: Boolean): List<String> {
+        val calls = mutableListOf<String>()
+        rule.setContent {
+            AsterTheme(use_dark_theme = false) {
+                lock_sign_out_cover(
+                    background_argb = android.graphics.Color.WHITE,
+                    started_here = false,
+                    is_signed_in = { signed_in },
+                    sign_out = { calls += "sign_out" },
+                    open_welcome = { calls += "welcome" },
+                    on_finished = { calls += "finished" },
+                )
+            }
+        }
+        rule.waitForIdle()
+        return calls
+    }
+
+    @Test
+    fun a_restored_window_leaves_a_signed_in_account_alone() {
+        org.junit.Assert.assertEquals(listOf("finished"), restore(signed_in = true))
+    }
+
+    @Test
+    fun a_restored_window_opens_welcome_when_nobody_is_signed_in() {
+        org.junit.Assert.assertEquals(listOf("welcome", "finished"), restore(signed_in = false))
     }
 
     private fun task(id: Int, activity: Class<*>): android.app.ActivityManager.AppTask {

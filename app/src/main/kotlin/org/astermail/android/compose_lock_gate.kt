@@ -60,13 +60,17 @@ internal fun compose_lock_gate(
 @Composable
 internal fun lock_sign_out_cover(
     background_argb: Int,
+    started_here: Boolean,
+    is_signed_in: () -> Boolean,
     sign_out: suspend () -> Unit,
+    open_welcome: suspend () -> Unit,
     on_finished: () -> Unit,
 ) {
     BackHandler {}
     Box(modifier = Modifier.pointerInput(Unit) {}) { aster_boot_placeholder(background_argb) }
     LaunchedEffect(Unit) {
-        sign_out()
+        if (started_here) sign_out()
+        if (started_here || !is_signed_in()) open_welcome()
         on_finished()
     }
 }
