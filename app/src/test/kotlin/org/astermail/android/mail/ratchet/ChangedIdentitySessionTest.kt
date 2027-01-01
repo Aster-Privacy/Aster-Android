@@ -752,7 +752,7 @@ class ChangedIdentitySessionTest {
         val earlier = copy(local_states.getValue(conversation_id))
         val moved = open_first_message_of_moved_sender(conversation_id)
         val later = copy(local_states.getValue(conversation_id))
-        val server = earlier.copy(epoch = later.epoch + 1)
+        val server = earlier.copy(epoch = later.epoch + 1, created_at = later.created_at + 1)
 
         val merged = RatchetStateMerge.merge(later, server)
         archived_states.clear()

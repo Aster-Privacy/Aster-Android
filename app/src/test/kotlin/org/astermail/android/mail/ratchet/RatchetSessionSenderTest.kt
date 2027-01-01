@@ -182,7 +182,8 @@ class RatchetSessionSenderTest {
 
         assertSame(older, RatchetStateMerge.session_left_by_merge(older, newer))
 
-        val left = checkNotNull(RatchetStateMerge.session_left_by_merge(older.copy(epoch = 2), newer))
+        val kept = older.copy(epoch = 2, created_at = 3_000L)
+        val left = checkNotNull(RatchetStateMerge.session_left_by_merge(kept, newer))
         assertEquals(second_identity, left.remote_identity_key)
         assertEquals(listOf("second-old:2"), ids(left))
     }
@@ -193,6 +194,39 @@ class RatchetSessionSenderTest {
 
         assertNull(RatchetStateMerge.session_left_by_merge(local, local.copy(send_message_number = 3)))
         assertNull(RatchetStateMerge.session_left_by_merge(local, session("second", first_identity, epoch = 1)))
+    }
+
+    @Test
+    fun a_newer_session_beats_an_older_one_with_more_steps() {
+        val older = session("first", first_identity, epoch = 5)
+        val newer = session("second", first_identity, epoch = 1, created_at = 2_000L)
+
+        assertEquals("second-root", RatchetStateMerge.merge(newer, older).root_key)
+        assertEquals("second-root", RatchetStateMerge.merge(older, newer).root_key)
+        assertEquals("second-root", RatchetStateMerge.merge(older, newer, remote_versioned = false).root_key)
+
+        val left = checkNotNull(RatchetStateMerge.session_left_by_merge(newer, older))
+        assertEquals("first-root", left.root_key)
+    }
+
+    @Test
+    fun a_shared_session_binding_or_a_missing_creation_time_keeps_the_step_order() {
+        val first = session("first", first_identity, epoch = 1, created_at = 2_000L)
+            .copy(session_binding = "binding")
+        val second = session("second", first_identity, epoch = 5).copy(session_binding = "binding")
+        val undated = session("third", first_identity, epoch = 1, created_at = 0L)
+
+        assertEquals("second-root", RatchetStateMerge.merge(first, second).root_key)
+        assertEquals("second-root", RatchetStateMerge.merge(undated, second).root_key)
+
+        val newer = session("fourth", first_identity, epoch = 1, created_at = 2_000L)
+        val used = session("fifth", first_identity, epoch = 5).copy(updated_at = 3_000L)
+
+        assertEquals("fifth-root", RatchetStateMerge.merge(newer, used).root_key)
+
+        val ahead = session("sixth", first_identity, epoch = 1, created_at = 9_999_999_999_999L)
+
+        assertEquals("second-root", RatchetStateMerge.merge(ahead, second).root_key)
     }
 
     @Test
