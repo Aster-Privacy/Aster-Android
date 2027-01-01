@@ -945,7 +945,7 @@ class RatchetDecryptorTest {
         val (state_store, syncer) = reopen_on_new_device(restarted = false)
 
         coVerify(exactly = 0) { syncer.sync(any(), any()) }
-        coVerify(exactly = 0) { state_store.save_replacing(any(), any()) }
+        coVerify(exactly = 0) { state_store.save(any()) }
     }
 
     @Test
@@ -953,7 +953,7 @@ class RatchetDecryptorTest {
         val (state_store, syncer) = reopen_on_new_device(restarted = true)
 
         coVerify(exactly = 1) { syncer.sync(any(), any()) }
-        coVerify(exactly = 1) { state_store.save_replacing(any(), any()) }
+        coVerify(exactly = 1) { state_store.save(any()) }
     }
 
     @Test
