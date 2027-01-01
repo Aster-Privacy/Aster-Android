@@ -21,6 +21,8 @@
 
 package org.astermail.android.mail.ratchet
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -105,6 +107,10 @@ data class BootstrapData(
 )
 
 @Serializable
+data class RatchetReceivedChain(val dh_public: String, val next: Int)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
 data class RatchetState(
     val conversation_id: String,
     var dh_keypair: RatchetDhKeyPair,
@@ -127,6 +133,8 @@ data class RatchetState(
     val consumed_message_keys: MutableList<ConsumedMessageKey> = mutableListOf(),
     var session_binding: String? = null,
     var account_unbound: Boolean = false,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val received_chains: List<RatchetReceivedChain>? = null,
 )
 
 @Serializable
