@@ -3115,7 +3115,7 @@
     <string name="domain_status_verifying">Verificando</string>
     <string name="generate_ghost_alias_message">Aster crea una dirección aleatoria que reenvía a tu bandeja de entrada. Puedes hacerla caducar en cualquier momento sin afectar a tus otras direcciones.</string>
     <string name="identity_changed_description">La clave de cifrado de %1$s es distinta de la que viste antes. Esto ocurre cuando alguien inicia sesión en un dispositivo nuevo o restablece su cuenta, pero también puede significar que alguien está interceptando tus mensajes. Confírmalo por otro canal antes de confiar en esta conversación.</string>
-    <string name="identity_key_unsigned">La clave de cuenta que guardaste de %1$s no firmó esta clave nueva. Esto ocurre cuando un contacto restablece su cuenta o renueva las claves de la cuenta, pero también es posible que otra persona haya publicado la clave. Antes de confiar en ella, contacta con %1$s por otro medio y compara la clave.</string>
+    <string name="identity_key_unsigned">No se pudo confirmar esta clave nueva con la clave de cuenta que guardaste de %1$s. Esto ocurre cuando un contacto restablece su cuenta o renueva las claves de la cuenta, pero también es posible que otra persona haya publicado la clave. Antes de confiar en ella, contacta con %1$s por otro medio y compara la clave.</string>
     <string name="identity_changed_dismiss">Lo he verificado</string>
     <string name="identity_changed_title">La clave de cifrado cambió</string>
     <string name="mail_rules_aliases_loading">Cargando tus alias…</string>

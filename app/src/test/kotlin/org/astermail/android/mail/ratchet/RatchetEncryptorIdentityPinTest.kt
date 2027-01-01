@@ -232,17 +232,13 @@ class RatchetEncryptorIdentityPinTest {
         }
     }
 
-    @Test
-    fun `a new key is not noted as unsigned when the account key lookup fails`() = runTest {
+    private suspend fun send_to_a_new_key(): Throwable? {
         every { identity_pins.is_address_rooted(conversation_id) } returns true
         every { identity_pins.pinned_fingerprint(conversation_id) } returns "saved"
         every { identity_pins.fingerprint_of(recipient_identity_b64) } returns "served"
         every { identity_pins.owner_key_pin(any()) } returns
             PrekeyBindingVerifier.owner_fingerprint(public_armor(fixture_owner))
-        coEvery { keys_api.get_recipient_public_key(any(), any()) } throws java.io.IOException("offline")
-
-        var thrown: Throwable? = null
-        try {
+        return try {
             new_encryptor().encrypt_confirmed(
                 sender_email,
                 listOf(recipient_email),
@@ -250,12 +246,43 @@ class RatchetEncryptorIdentityPinTest {
                 allow_non_post_quantum = true,
                 granted_identities = mapOf(recipient_email to recipient_identity_b64),
             )
+            null
         } catch (t: Throwable) {
-            thrown = t
+            t
         }
+    }
 
-        assertTrue(thrown != null && is_lookup_unavailable(thrown))
+    @Test
+    fun `a failed account key lookup stops the send without a note`() = runTest {
+        val failures = listOf(
+            java.io.IOException("offline"),
+            org.astermail.android.api.ApiError.NetworkError,
+            org.astermail.android.api.ApiError.ServerError(503),
+            org.astermail.android.api.ApiError.RateLimited(),
+        )
+        for (failure in failures) {
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws failure
+
+            val thrown = send_to_a_new_key()
+
+            assertTrue("$failure", thrown != null && is_lookup_unavailable(thrown))
+        }
         coVerify(exactly = 0) { identity_pins.flag_identity_change(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a missing account key shows the prompt with the note`() = runTest {
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
+            org.astermail.android.api.ApiError.NotFoundError
+        assertTrue(send_to_a_new_key() is RecipientKeyUntrustedException)
+
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns PublicKeyResponse("kchaos", "")
+        assertTrue(send_to_a_new_key() is RecipientKeyUntrustedException)
+
+        coVerify(exactly = 2) {
+            identity_pins.flag_identity_change(conversation_id, recipient_email, recipient_identity_b64, any(), true)
+        }
+        coVerify(exactly = 0) { identity_pins.record_identity_proof(any(), any(), any()) }
     }
 
     @Test
