@@ -3074,7 +3074,7 @@
     <string name="domain_status_verifying">验证中</string>
     <string name="generate_ghost_alias_message">Aster 会创建一个随机地址，并转发到您的收件箱。您可以随时停用它，不会影响您的其他地址。</string>
     <string name="identity_changed_description">%1$s 的加密密钥与您之前看到的不同。对方在新设备上登录或重置账户时会出现这种情况，但也可能意味着有人正在拦截您的邮件。在信任此对话之前，请通过其他渠道与对方确认。</string>
-    <string name="identity_key_unsigned">你为 %1$s 保存的账户密钥未对这个新密钥签名。联系人重置账户时会出现这种情况，但密钥也可能是由其他人发布的。信任它之前，请通过其他方式联系 %1$s 并比较密钥。</string>
+    <string name="identity_key_unsigned">你为 %1$s 保存的账户密钥未对这个新密钥签名。联系人重置账户或更新账户密钥时会出现这种情况，但密钥也可能是由其他人发布的。信任它之前，请通过其他方式联系 %1$s 并比较密钥。</string>
     <string name="identity_changed_dismiss">我已核实</string>
     <string name="identity_changed_title">加密密钥已变更</string>
     <string name="mail_rules_aliases_loading">正在加载您的别名…</string>

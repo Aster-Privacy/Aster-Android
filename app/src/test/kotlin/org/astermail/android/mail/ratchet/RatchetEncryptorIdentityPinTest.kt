@@ -205,6 +205,34 @@ class RatchetEncryptorIdentityPinTest {
     }
 
     @Test
+    fun `a new key without the address mark is checked against the account key and noted`() = runTest {
+        every { identity_pins.is_address_rooted(conversation_id) } returns true
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "saved"
+        every { identity_pins.fingerprint_of(recipient_identity_b64) } returns "served"
+        every { identity_pins.owner_key_pin(any()) } returns
+            PrekeyBindingVerifier.owner_fingerprint(public_armor(fixture_owner))
+
+        var thrown: Throwable? = null
+        try {
+            new_encryptor().encrypt_confirmed(
+                sender_email,
+                listOf(recipient_email),
+                "hello",
+                allow_non_post_quantum = true,
+                granted_identities = mapOf(recipient_email to recipient_identity_b64),
+            )
+        } catch (t: Throwable) {
+            thrown = t
+        }
+
+        assertTrue(thrown is RecipientKeyUntrustedException)
+        io.mockk.coVerifyOrder {
+            identity_pins.record_identity_proof(recipient_email, recipient_identity_b64, any())
+            identity_pins.flag_identity_change(conversation_id, recipient_email, recipient_identity_b64, any(), true)
+        }
+    }
+
+    @Test
     fun `first contact bundle is pinned and sent`() = runTest {
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
             IdentityPinOutcome.FIRST_CONTACT

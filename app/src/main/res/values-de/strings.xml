@@ -3095,7 +3095,7 @@
     <string name="domain_status_verifying">Wird überprüft</string>
     <string name="generate_ghost_alias_message">Aster erstellt eine zufällige Adresse, die an Ihren Posteingang weiterleitet. Sie können sie jederzeit ablaufen lassen, ohne Ihre anderen Adressen zu beeinträchtigen.</string>
     <string name="identity_changed_description">Der Verschlüsselungsschlüssel für %1$s unterscheidet sich von dem, den Sie zuvor gesehen haben. Das passiert, wenn sich jemand auf einem neuen Gerät anmeldet oder sein Konto zurücksetzt, es kann aber auch bedeuten, dass jemand Ihre Nachrichten abfängt. Bestätigen Sie es über einen anderen Kanal, bevor Sie dieser Unterhaltung vertrauen.</string>
-    <string name="identity_key_unsigned">Der Kontoschlüssel, den Sie für %1$s gespeichert haben, hat diesen neuen Schlüssel nicht signiert. Das passiert, wenn ein Kontakt das Konto zurücksetzt. Der Schlüssel könnte aber auch von jemand anderem veröffentlicht worden sein. Bevor Sie ihm vertrauen, kontaktieren Sie %1$s auf einem anderen Weg und vergleichen Sie den Schlüssel.</string>
+    <string name="identity_key_unsigned">Der Kontoschlüssel, den Sie für %1$s gespeichert haben, hat diesen neuen Schlüssel nicht signiert. Das passiert, wenn ein Kontakt das Konto zurücksetzt oder die Kontoschlüssel erneuert. Der Schlüssel könnte aber auch von jemand anderem veröffentlicht worden sein. Bevor Sie ihm vertrauen, kontaktieren Sie %1$s auf einem anderen Weg und vergleichen Sie den Schlüssel.</string>
     <string name="identity_changed_dismiss">Ich habe das überprüft</string>
     <string name="identity_changed_title">Verschlüsselungsschlüssel geändert</string>
     <string name="mail_rules_aliases_loading">Ihre Aliase werden geladen…</string>

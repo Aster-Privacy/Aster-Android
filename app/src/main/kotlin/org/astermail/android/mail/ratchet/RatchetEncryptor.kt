@@ -946,6 +946,7 @@ class RatchetEncryptor @Inject constructor(
                     null
                 }
                 if (pinned == null || pinned != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
+                    runCatching { checked_prekey_binding(conversation_id, recipient_email, bundle, commit = false) }
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
                 if (downgraded_bundle_refused(identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id))) {
@@ -956,9 +957,7 @@ class RatchetEncryptor @Inject constructor(
                 require_current_bundle_keys(conversation_id, recipient_email, bundle, signed_at)
                 covers
             }
-            DirectoryTrust.REPLACED ->
-                reject_directory_bundle(conversation_id, recipient_email, bundle, signature_checked = true)
-            DirectoryTrust.INVALID ->
+            DirectoryTrust.REPLACED, DirectoryTrust.INVALID ->
                 reject_directory_bundle(conversation_id, recipient_email, bundle)
             DirectoryTrust.ENTRY -> {
                 if (resolved.owner_pin == null) require_pinned_owner(recipient_email)
@@ -1001,7 +1000,6 @@ class RatchetEncryptor @Inject constructor(
         conversation_id: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
-        signature_checked: Boolean = false,
     ): Nothing {
         runCatching {
             identity_pins.flag_identity_change(
@@ -1009,7 +1007,7 @@ class RatchetEncryptor @Inject constructor(
                 peer_email = recipient_email,
                 identity_key_b64 = bundle.kem_identity_key,
                 observed_at = System.currentTimeMillis(),
-                signature_checked = signature_checked,
+                signature_checked = true,
             )
         }
         throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
