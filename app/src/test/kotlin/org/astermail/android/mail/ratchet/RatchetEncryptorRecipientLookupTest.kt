@@ -304,6 +304,26 @@ class RatchetEncryptorRecipientLookupTest {
     }
 
     @Test
+    fun `a held key change asks for review when the directory cannot be reached`() = runTest {
+        every { identity_pins.has_held_send_change(any()) } returns true
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+
+        assertTrue(send(primary_email).exceptionOrNull() is RecipientKeyUntrustedException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+    }
+
+    @Test
+    fun `a held key change asks for review when the directory has no entry`() = runTest {
+        every { identity_pins.has_held_send_change(any()) } returns true
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns null
+
+        assertTrue(send(primary_email).exceptionOrNull() is RecipientKeyUntrustedException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+    }
+
+    @Test
     fun `downgraded alias bundle is refused once version five was sent`() = runTest {
         downgraded_to(HandshakeV5.VERSION)
 
