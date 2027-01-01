@@ -1122,6 +1122,7 @@ class RatchetEncryptor @Inject constructor(
                 throw c
             } catch (t: Throwable) {
                 if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "prekey bundle fetch threw: ${t.javaClass.simpleName}")
+                if (awaits_key_review) throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
                 throw RecipientLookupUnavailableException(recipient_email, t)
             }
 
@@ -1150,6 +1151,9 @@ class RatchetEncryptor @Inject constructor(
             } else {
                 val entry = directory_entry ?: run {
                     if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "no prekey bundle for recipient")
+                    if (awaits_key_review) {
+                        throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
+                    }
                     if (recipient_is_known(conversation_id, recipient_email)) {
                         throw RecipientEntryWithheldException(recipient_email)
                     }
