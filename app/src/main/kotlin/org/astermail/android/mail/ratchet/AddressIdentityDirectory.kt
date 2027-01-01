@@ -309,7 +309,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 null
             } ?: continue
             try {
-                store.ensure_lane_key_current(derived.identity_jwk, derived.identity_public)
+                store.ensure_lane_key_current(derived.identity_jwk, derived.identity_public, derived.address_form)
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Throwable) {

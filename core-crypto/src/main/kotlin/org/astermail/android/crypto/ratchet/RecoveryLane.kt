@@ -62,6 +62,7 @@ object RecoveryLane {
         val identity_jwk: String,
         val identity_public: String,
         val pq_identity_secret: String? = null,
+        val address_form: String? = null,
     )
 
     private class LaneSecrets(val dh_secret: ByteArray, val pq_secret: ByteArray?) {

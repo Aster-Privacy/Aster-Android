@@ -1899,6 +1899,7 @@ class RatchetDecryptor @Inject constructor(
                         identity_jwk = set.identity_jwk,
                         identity_public = set.identity_public,
                         pq_identity_secret = set.pq_identity_secret,
+                        address_form = set.address_form,
                     ),
                     pq_identity_public = set.pq_identity_public.orEmpty(),
                     account_keys = is_primary_entry(own_address),
@@ -2125,8 +2126,12 @@ class RatchetDecryptor @Inject constructor(
         for (candidate in candidates) {
             val keys = candidate.own_keys
             if (keys.identity_public != data.rid || !tried.add(keys.identity_jwk)) continue
-            val secret = lane_key_store.own_lane_key_secret(keys.identity_jwk, keys.identity_public, lane_key_id)
-                ?: continue
+            val secret = lane_key_store.own_lane_key_secret(
+                keys.identity_jwk,
+                keys.identity_public,
+                lane_key_id,
+                keys.address_form,
+            ) ?: continue
             val opened = try {
                 RecoveryLaneKeyed.open(
                     data,

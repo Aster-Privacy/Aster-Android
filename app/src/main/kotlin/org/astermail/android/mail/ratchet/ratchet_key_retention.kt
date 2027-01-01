@@ -107,10 +107,13 @@ fun keep_dropped_pq_secrets(kept: List<JSONObject>, dropped: List<JSONObject>): 
 fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retained_ratchet_key_sets): List<JSONObject> {
     val kept = entries.toMutableList()
     var bytes = kept.sumOf { entry_bytes(it) }
+    val dropped = mutableListOf<JSONObject>()
     while (kept.size > limit && bytes > ratchet_history_max_bytes) {
-        bytes -= entry_bytes(kept.removeAt(kept.size - 1))
+        val last = kept.removeAt(kept.size - 1)
+        bytes -= entry_bytes(last)
+        dropped.add(0, last)
     }
-    return kept
+    return keep_dropped_pq_secrets(kept, dropped)
 }
 
 private fun same_signed_prekey(a: JSONObject, b: JSONObject): Boolean {

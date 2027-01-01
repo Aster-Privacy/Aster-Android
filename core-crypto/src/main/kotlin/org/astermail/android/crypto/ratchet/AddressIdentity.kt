@@ -48,6 +48,7 @@ data class AddressKeySet(
     val signed_prekey_public: String,
     val pq_identity_secret: String? = null,
     val pq_identity_public: String? = null,
+    val address_form: String? = null,
 )
 
 data class DerivedAddressKey(
@@ -235,6 +236,20 @@ object AddressIdentity {
 
     private fun derive_pq(source: AddressKeySource, form: String): Pair<String, String>? {
         val account_secret = resolve_pq_secret(source) ?: return null
+        return try {
+            val pair = address_pq_pair(account_secret, form) ?: return null
+            val secret = RatchetCrypto.b64_encode(pair.secret_key)
+            pair.secret_key.fill(0)
+            secret to RatchetCrypto.b64_encode(pair.public_key)
+        } finally {
+            account_secret.fill(0)
+        }
+    }
+
+    fun derive_address_pq_secret(account_secret: ByteArray, address_form: String): ByteArray? =
+        address_pq_pair(account_secret, normalize(address_form))?.secret_key
+
+    private fun address_pq_pair(account_secret: ByteArray, form: String): RatchetCrypto.MlKemKeyPair? {
         var seed: ByteArray? = null
         return try {
             val expanded = RatchetCrypto.hkdf_sha256(
@@ -245,14 +260,11 @@ object AddressIdentity {
             )
             seed = expanded
             val pair = RatchetCrypto.ml_kem_768_keypair_from_seed(expanded.copyOf())
-            val secret = RatchetCrypto.b64_encode(pair.secret_key)
-            pair.secret_key.fill(0)
             pair.seed.fill(0)
-            secret to RatchetCrypto.b64_encode(pair.public_key)
+            pair
         } catch (_: Throwable) {
             null
         } finally {
-            account_secret.fill(0)
             seed?.fill(0)
         }
     }
@@ -287,6 +299,7 @@ object AddressIdentity {
                 signed_prekey_public = signed_prekey.identity_public,
                 pq_identity_secret = pq?.first,
                 pq_identity_public = pq?.second,
+                address_form = form,
             )
         } else {
             return null

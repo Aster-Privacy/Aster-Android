@@ -29,10 +29,12 @@ import kotlinx.coroutines.sync.withLock
 import org.astermail.android.api.ratchet.OwnLaneKeyRow
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.UploadLaneKeyRequest
+import org.astermail.android.crypto.ratchet.OwnLaneIdentity
 import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 import org.astermail.android.crypto.storage_rotation.VaultUpdates
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.TokenStore
+import org.json.JSONObject
 
 @Singleton
 class RecoveryLaneKeyStore @Inject constructor(
@@ -48,7 +50,11 @@ class RecoveryLaneKeyStore @Inject constructor(
 
     private class CachedRecipient(val key: RecoveryLaneKey.Public?, val fetched_at: Long)
 
-    private class CachedSealKey(val identity_public: String, val key: ByteArray?, val fetched_at: Long)
+    private class CachedSecrets(
+        val identity_public: String,
+        val secrets: LaneStorageSecrets?,
+        val fetched_at: Long,
+    )
 
     private class CachedRows(val rows: List<OwnLaneKeyRow>, val fetched_at: Long)
 
@@ -60,52 +66,65 @@ class RecoveryLaneKeyStore @Inject constructor(
 
     private fun now_seconds(): Long = clock() / 1000
 
-    private var server_seal_key: suspend () -> ByteArray? = {
-        vault_updates?.get()?.session()?.latest()?.let { vault_prekey_seal_key(it.vault) }
+    private var server_vault: suspend () -> JSONObject? = {
+        vault_updates?.get()?.session()?.latest()?.vault
     }
 
-    internal fun use_server_seal_key(load: suspend () -> ByteArray?) {
-        server_seal_key = load
+    internal fun use_server_vault(load: suspend () -> JSONObject?) {
+        server_vault = load
     }
 
-    private suspend fun reloaded_seal_key(identity_public: String): ByteArray? {
+    private suspend fun reloaded_secrets(identity_public: String): LaneStorageSecrets? {
         synchronized(lock) {
-            reloaded_seal
+            reloaded
                 ?.takeIf { it.identity_public == identity_public }
-                ?.takeIf { clock() - it.fetched_at < if (it.key == null) seal_retry_ms else own_refresh_ms }
-                ?.let { return it.key?.copyOf() }
+                ?.takeIf { clock() - it.fetched_at < if (it.secrets == null) reload_retry_ms else own_refresh_ms }
+                ?.let { return it.secrets }
         }
-        val key = try {
-            server_seal_key()
+        val secrets = try {
+            server_vault()?.let { LaneStorageSecrets.of_vault(it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
             null
         }
-        synchronized(lock) { reloaded_seal = CachedSealKey(identity_public, key?.copyOf(), clock()) }
-        return key
+        synchronized(lock) { reloaded = CachedSecrets(identity_public, secrets, clock()) }
+        return secrets
     }
 
-    private fun open_with_seal_key(
-        identity_jwk: String,
+    private fun open_with_secrets(
+        own: OwnLaneIdentity,
         row: OwnLaneKeyRow,
-        seal_key: ByteArray?,
-    ): RecoveryLaneKey.Secret? = try {
-        RecoveryLaneKey.open_private(identity_jwk, row.record, row.sealed_private, seal_key)
-    } finally {
-        seal_key?.fill(0)
-    }
-
-    private suspend fun open_own_row(
-        identity_jwk: String,
-        identity_public: String,
-        row: OwnLaneKeyRow,
+        secrets: LaneStorageSecrets,
     ): RecoveryLaneKey.Secret? {
-        if (!RecoveryLaneKey.is_seal_key_sealed_private(row.sealed_private)) {
-            return open_with_seal_key(identity_jwk, row, null)
+        val attempt = secrets.attempt_id(own, row.record, row.sealed_private)
+        if (synchronized(lock) { attempt in unopened }) return null
+        for (pq_secret in secrets.pq_secrets(own)) {
+            val seal_key = try {
+                RecoveryLaneKey.derive_storage_seal_key(pq_secret, row.record)
+            } finally {
+                pq_secret.fill(0)
+            } ?: continue
+            try {
+                RecoveryLaneKey.open_private(own.identity_jwk, row.record, row.sealed_private, seal_key)
+                    ?.let { return it }
+            } finally {
+                seal_key.fill(0)
+            }
         }
-        return open_with_seal_key(identity_jwk, row, session_key_store?.get_prekey_seal_key())
-            ?: open_with_seal_key(identity_jwk, row, reloaded_seal_key(identity_public))
+        synchronized(lock) {
+            if (unopened.size >= unopened_limit) unopened.clear()
+            unopened.add(attempt)
+        }
+        return null
+    }
+
+    private suspend fun open_own_row(own: OwnLaneIdentity, row: OwnLaneKeyRow): RecoveryLaneKey.Secret? {
+        if (!RecoveryLaneKey.is_seal_key_sealed_private(row.sealed_private)) {
+            return RecoveryLaneKey.open_private(own.identity_jwk, row.record, row.sealed_private)
+        }
+        return session_key_store?.let { open_with_secrets(own, row, LaneStorageSecrets.of_session(it)) }
+            ?: reloaded_secrets(own.identity_public)?.let { open_with_secrets(own, row, it) }
     }
 
     suspend fun fetch_recipient_lane_key(
@@ -148,12 +167,11 @@ class RecoveryLaneKeyStore @Inject constructor(
 
     private suspend fun usable_own_keys(
         rows: List<OwnLaneKeyRow>,
-        identity_jwk: String,
-        identity_public: String,
+        own: OwnLaneIdentity,
     ): List<RecoveryLaneKey.Public> = rows.mapNotNull { row ->
-        val key = RecoveryLaneKey.verify_signature(row.record, identity_public) ?: return@mapNotNull null
+        val key = RecoveryLaneKey.verify_signature(row.record, own.identity_public) ?: return@mapNotNull null
         val secret = try {
-            open_own_row(identity_jwk, identity_public, row)
+            open_own_row(own, row)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -167,6 +185,7 @@ class RecoveryLaneKeyStore @Inject constructor(
         identity_jwk: String,
         identity_public: String,
         lane_key_id: Long,
+        address_form: String? = null,
     ): RecoveryLaneKey.Secret? {
         val cache_key = "$identity_public:$lane_key_id"
         synchronized(lock) { own_secrets[cache_key]?.let { copy_of(it) } }?.let { return it }
@@ -174,7 +193,7 @@ class RecoveryLaneKeyStore @Inject constructor(
             val row = find_row(load_own_rows(identity_public, false), identity_public, lane_key_id)
                 ?: find_row(load_own_rows(identity_public, true), identity_public, lane_key_id)
                 ?: return null
-            val secret = open_own_row(identity_jwk, identity_public, row) ?: return null
+            val secret = open_own_row(OwnLaneIdentity(identity_jwk, identity_public, address_form), row) ?: return null
             val handed_out = copy_of(secret)
             synchronized(lock) { own_secrets.put(cache_key, secret) }?.let { previous ->
                 if (previous !== secret) previous.wipe()
@@ -187,12 +206,16 @@ class RecoveryLaneKeyStore @Inject constructor(
         }
     }
 
-    suspend fun ensure_lane_key_current(identity_jwk: String, identity_public: String): Boolean =
-        rotation_lock.withLock { rotate_if_due(identity_jwk, identity_public) }
+    suspend fun ensure_lane_key_current(
+        identity_jwk: String,
+        identity_public: String,
+        address_form: String? = null,
+    ): Boolean = rotation_lock.withLock { rotate_if_due(OwnLaneIdentity(identity_jwk, identity_public, address_form)) }
 
-    private suspend fun rotate_if_due(identity_jwk: String, identity_public: String): Boolean {
+    private suspend fun rotate_if_due(own: OwnLaneIdentity): Boolean {
+        val (identity_jwk, identity_public) = own
         val now = now_seconds()
-        val newest = usable_own_keys(load_own_rows(identity_public, true), identity_jwk, identity_public)
+        val newest = usable_own_keys(load_own_rows(identity_public, true), own)
             .maxOfOrNull { it.not_after } ?: 0L
         if (newest - RecoveryLaneKey.LIFETIME_SECONDS + RecoveryLaneKey.ROTATE_AFTER_SECONDS > now) return false
         val built = RecoveryLaneKey.generate(identity_jwk, identity_public, now)
@@ -208,20 +231,25 @@ class RecoveryLaneKeyStore @Inject constructor(
 
     suspend fun has_current_lane_key(identity_jwk: String, identity_public: String): Boolean {
         val now = now_seconds()
-        return usable_own_keys(load_own_rows(identity_public, false), identity_jwk, identity_public)
+        return usable_own_keys(
+            load_own_rows(identity_public, false),
+            OwnLaneIdentity(identity_jwk, identity_public, null),
+        )
             .any { it.not_after > now }
     }
 
     companion object {
         private const val recipient_cache_ms = 10L * 60 * 1000
         private const val own_refresh_ms = 60L * 1000
-        private const val seal_retry_ms = 30L * 1000
+        private const val reload_retry_ms = 30L * 1000
+        private const val unopened_limit = 512
         private val lock = Any()
         private val rotation_lock = Mutex()
         private val recipient_cache = HashMap<String, CachedRecipient>()
         private val own_rows = HashMap<String, CachedRows>()
         private val own_secrets = HashMap<String, RecoveryLaneKey.Secret>()
-        private var reloaded_seal: CachedSealKey? = null
+        private val unopened = HashSet<String>()
+        private var reloaded: CachedSecrets? = null
 
         private fun copy_of(secret: RecoveryLaneKey.Secret): RecoveryLaneKey.Secret =
             RecoveryLaneKey.Secret(secret.key, secret.ec_private.copyOf(), secret.pq_secret.copyOf())
@@ -232,8 +260,8 @@ class RecoveryLaneKeyStore @Inject constructor(
                 own_secrets.clear()
                 recipient_cache.clear()
                 own_rows.clear()
-                reloaded_seal?.key?.fill(0)
-                reloaded_seal = null
+                unopened.clear()
+                reloaded = null
             }
         }
     }

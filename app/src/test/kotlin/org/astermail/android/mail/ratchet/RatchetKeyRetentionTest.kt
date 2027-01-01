@@ -176,6 +176,23 @@ class RatchetKeyRetentionTest {
     }
 
     @Test
+    fun `merge over the byte budget keeps every PQ secret`() {
+        val count = max_retained_ratchet_key_sets + 20
+        val many = JSONArray()
+        repeat(count) {
+            many.put(
+                JSONObject()
+                    .put("ratchet_identity_key", "id_$it")
+                    .put("ratchet_signed_prekey", "x".repeat(10 * 1024))
+                    .put("ratchet_pq_identity_key", "pq_$it"),
+            )
+        }
+        val kept = entries_of(JSONArray(merge_retained_ratchet_keys(many.toString())))
+        assertTrue(kept.count { it.has("ratchet_identity_key") } < count)
+        assertEquals((0 until count).map { "pq_$it" }, kept.map { it.getString("ratchet_pq_identity_key") })
+    }
+
+    @Test
     fun `merge keeps a PQ secret held only by a copy without it elsewhere`() {
         val without_secret = JSONObject()
             .put("ratchet_identity_key", "id_old")

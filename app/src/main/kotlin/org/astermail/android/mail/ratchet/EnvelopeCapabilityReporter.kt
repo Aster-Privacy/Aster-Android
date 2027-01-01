@@ -28,7 +28,7 @@ import java.util.UUID
 import org.astermail.android.api.ratchet.EnvelopeCapabilityResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
-import org.astermail.android.crypto.ratchet.RecoveryLaneKeyed
+import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 
 data class EnvelopeCapabilityReport(
     val at_ms: Long,
@@ -230,7 +230,7 @@ class EnvelopeCapabilityReporter(
         const val RATCHET_SYNC_VERSION: Int = 3
         const val RECOVERY_BACKUP_VERSION: Int = 2
         const val STORED_FIELD_VERSION: Int = 1
-        const val RECOVERY_LANE_VERSION: Int = RecoveryLaneKeyed.VERSION
+        const val RECOVERY_LANE_VERSION: Int = RecoveryLaneKey.SEALED_STORAGE_VERSION
         const val ADDRESS_IDENTITY_VERSION: Int = AddressIdentityDirectory.ADDRESS_IDENTITY_VERSION
         const val PLATFORM: String = "android"
         const val REPORT_INTERVAL_MS: Long = 7L * 24 * 60 * 60 * 1000
