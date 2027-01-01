@@ -9435,7 +9435,7 @@ class MailRepository @Inject constructor(
                 used_acknowledgments = used_acknowledgments,
                 sign_copy = copy_may_carry_signature(from_addr, session_key_store.get_user_email()),
             )
-            val sent_copy_plan = if (client_copies != null) plan_outbound_attachments(attachments) else null
+            val sent_copy_plan = if (client_copies != null) plan_sent_copy_files(attachments, client_send_id) else null
             val (encrypted_envelope, envelope_nonce) = sealed_sent_envelope(
                 client_copies,
                 internal_copy_is_encrypted = true,
@@ -10012,6 +10012,19 @@ class MailRepository @Inject constructor(
 
     internal fun plan_outbound_attachments(attachments: List<ExternalAttachmentPayload>): SealedAttachmentPlan? =
         plan_sealed_attachments(attachments, ::decode_attachment_data)
+
+    private fun plan_sent_copy_files(
+        attachments: List<ExternalAttachmentPayload>,
+        client_send_id: String?,
+    ): SealedAttachmentPlan? {
+        if (attachments.isEmpty()) return null
+        val seed = client_send_id?.let { outbox_file_cipher.sent_file_seed(it) }
+        return try {
+            plan_sealed_attachments(attachments, ::decode_attachment_data, sent_file_seed = seed)
+        } finally {
+            seed?.fill(0)
+        }
+    }
 
     internal suspend fun build_internal_attachments(
         recipients: List<String>,
