@@ -110,6 +110,23 @@ class OutboxFileCipher(private val key_source: () -> ByteArray?) {
         }
     }
 
+    fun sent_file_seed(client_send_id: String): ByteArray? {
+        val key = try {
+            key_source()
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return try {
+            org.astermail.android.crypto.storage_rotation.hkdf_sha256(
+                key,
+                ByteArray(0),
+                "aster.outbox.sent-files.v1\u0000${client_send_id.lowercase()}".toByteArray(Charsets.UTF_8),
+            )
+        } finally {
+            key.fill(0)
+        }
+    }
+
     companion object {
         private const val transformation = "AES/GCM/NoPadding"
         private const val nonce_size = 12

@@ -297,6 +297,23 @@ class SealedAttachmentManifestTest {
     }
 
     @Test
+    fun a_seeded_plan_repeats_its_keys_until_the_contents_change() {
+        val seed = ByteArray(32) { 5 }
+        val files = listOf(outgoing(payload, "a.txt"), outgoing(payload, "a.txt"))
+        val edited = listOf(outgoing(byteArrayOf(9), "a.txt"), outgoing(payload, "a.txt"))
+
+        val first = plan_sealed_attachments(files, ::java_decode, sent_file_seed = seed)!!
+        val second = plan_sealed_attachments(files, ::java_decode, sent_file_seed = seed)!!
+        val third = plan_sealed_attachments(edited, ::java_decode, sent_file_seed = seed)!!
+
+        assertEquals(first.manifest.toString(), second.manifest.toString())
+        assertArrayEquals(first.key_for(0), second.key_for(0))
+        assertFalse(first.key_for(0).contentEquals(first.key_for(1)))
+        assertFalse(first.key_for(0).contentEquals(third.key_for(0)))
+        assertArrayEquals(first.key_for(1), third.key_for(1))
+    }
+
+    @Test
     fun wiping_a_plan_clears_its_keys_but_keeps_handed_out_copies() {
         val plan = plan_sealed_attachments(listOf(outgoing(payload, "figures.txt")), ::java_decode)!!
         val copy = plan.key_for(0)

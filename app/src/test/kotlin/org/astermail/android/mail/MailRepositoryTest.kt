@@ -1066,6 +1066,54 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `sending again with the same id repeats the file keys of the sent copy`() = runTest {
+        outside_key("pw".toCharArray())
+        val guarded = required_encryption_send_repo()
+        guarded.outbox_file_cipher_override = OutboxFileCipher { outbox_row_key.copyOf() }
+        val uploaded = mutableListOf<org.astermail.android.api.mail.CreateAttachmentRequestBody>()
+        coEvery { mail_api.create_attachment("m1", capture(uploaded)) } returns mockk(relaxed = true)
+        val requests = mutableListOf<org.astermail.android.api.send.ExternalSendRequest>()
+        var attempts = 0
+        coEvery { send_api.send_external(capture(requests)) } answers {
+            attempts++
+            if (attempts == 1) throw java.io.IOException("offline")
+            org.astermail.android.api.send.ExternalSendResponse(success = true, mail_item_id = "m1")
+        }
+
+        suspend fun send(client_send_id: String, contents: String = "contents") = guarded.send_email(
+            to = listOf("pin@outside.example"),
+            subject = "Files",
+            body_html = "<p>files</p>",
+            sender_email = "me@astermail.org",
+            client_send_id = client_send_id,
+            attachments = listOf(
+                org.astermail.android.api.send.ExternalAttachmentPayload(
+                    data = java.util.Base64.getEncoder().encodeToString(contents.toByteArray()),
+                    filename = "report.pdf",
+                    content_type = "application/pdf",
+                    size_bytes = contents.length.toLong(),
+                ),
+            ),
+        )
+
+        val first_id = "11111111-1111-4111-8111-111111111111"
+        val second_id = "22222222-2222-4222-8222-222222222222"
+        assertTrue(send(first_id).isFailure)
+        val results = listOf(send(first_id), send(second_id), send(first_id, "edited"))
+
+        for (result in results) assertTrue(result.exceptionOrNull()?.toString(), result.isSuccess)
+        val listed = requests.map { request ->
+            open_sent_envelope(request.encrypted_envelope!!, request.envelope_nonce!!)
+                .getJSONArray("attachment_manifest").getJSONObject(0).getString("key")
+        }
+        val stored = uploaded.map { open_sent_envelope(it.encrypted_meta, it.meta_nonce).getString("session_key") }
+        assertEquals(4, listed.size)
+        assertEquals(listed.drop(1), stored)
+        assertEquals(listed[0], stored[0])
+        assertEquals(3, listed.toSet().size)
+    }
+
+    @Test
     fun `required encryption refuses outside mail when a recipient has no key`() = runTest {
         coEvery { keys_api.discover_external_keys_batch(any()) } returns listOf(
             org.astermail.android.api.keys.ExternalKeyInfo(

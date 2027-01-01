@@ -50,6 +50,23 @@ class OutboxFileCipherTest {
     }
 
     @Test
+    fun `a send keeps its own file seed`() {
+        val seed = cipher.sent_file_seed("send-1")!!
+
+        assertEquals(32, seed.size)
+        assertArrayEquals(seed, cipher.sent_file_seed("send-1"))
+        assertFalse(seed.contentEquals(cipher.sent_file_seed("send-2")))
+        assertFalse(seed.contentEquals(OutboxFileCipher { ByteArray(32) { 8 } }.sent_file_seed("send-1")))
+        assertFalse(seed.contentEquals(key))
+    }
+
+    @Test
+    fun `a missing key gives no file seed`() {
+        assertEquals(null, OutboxFileCipher { null }.sent_file_seed("send-1"))
+        assertEquals(null, OutboxFileCipher { throw IllegalStateException("locked") }.sent_file_seed("send-1"))
+    }
+
+    @Test
     fun `sealing twice never repeats the ciphertext`() {
         assertFalse(cipher.seal("send-1.json", payload).contentEquals(cipher.seal("send-1.json", payload)))
     }
