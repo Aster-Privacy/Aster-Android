@@ -27,6 +27,7 @@ object RatchetStateMerge {
 
     private const val MAX_MERGED_SKIPPED_KEYS = 1000
     private const val MAX_RETIRED_SEND_CATCH_UP = 1000
+    private const val MAX_CREATED_AT_LEAD_MS = 24L * 60L * 60L * 1000L
 
     private fun skipped_key_id(key: SkippedMessageKey): String =
         "${key.dh_public}:${key.message_number}"
@@ -189,6 +190,7 @@ object RatchetStateMerge {
     private fun newer_session(a: RatchetState, b: RatchetState): RatchetState? {
         if (a.created_at <= 0L || b.created_at <= 0L || a.created_at == b.created_at) return null
         if (!a.session_binding.isNullOrEmpty() && a.session_binding == b.session_binding) return null
+        if (maxOf(a.created_at, b.created_at) > System.currentTimeMillis() + MAX_CREATED_AT_LEAD_MS) return null
         val newer = if (a.created_at > b.created_at) a else b
         val older = if (newer === a) b else a
         return if (older.updated_at < newer.created_at) newer else null
