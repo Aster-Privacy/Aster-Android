@@ -2560,6 +2560,8 @@ class AuthRepository @Inject constructor(
                 runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, null) }
                 _active_account_id.value = null
                 _is_signed_in.value = false
+                runCatching { app_lock_store.get().forget_after_last_sign_out() }
+                Unit
             }
         }
     }

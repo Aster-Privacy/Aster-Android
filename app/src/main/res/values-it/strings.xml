@@ -1622,8 +1622,6 @@
     <string name="confirm_delete_permanent_title">Eliminare definitivamente?</string>
     <string name="confirm_delete_permanent_message">Eliminare definitivamente questa email? L\'operazione non può essere annullata.</string>
     <string name="compose_task_label">Scrivi</string>
-    <string name="compose_locked_title">Aster è bloccato</string>
-    <string name="compose_locked_message">Sblocca Aster per continuare a scrivere. La tua bozza è al sicuro.</string>
     <string name="standard">Standard</string>
     <string name="react">Reagisci</string>
     <string name="add_reaction">Aggiungi reazione</string>

@@ -1163,7 +1163,7 @@
     <string name="error_ssl">Es konnte keine sichere Verbindung hergestellt werden. Versuchen Sie es erneut.</string>
     <string name="error_generic">Etwas ist schiefgelaufen. Versuchen Sie es erneut.</string>
     <string name="error_too_many_attempts">Zu viele Versuche. Warten Sie einen Moment und versuchen Sie es dann erneut.</string>
-    <string name="error_username_taken">Dieser Benutzername ist bereits vergeben. Wähle einen anderen.</string>
+    <string name="error_username_taken">Dieser Benutzername ist bereits vergeben. Wählen Sie einen anderen.</string>
 
     <string name="error_send_recovery">Wiederherstellungs-E-Mail konnte nicht gesendet werden</string>
     <string name="error_invalid_recovery_code">Ein Wiederherstellungscode sieht so aus: ASTER-XXXX-XXXX-XXXX-XXXX. Ältere Codes sehen so aus: ASTER-XXXX-XXXX-XXXX. Prüfen Sie den Code und geben Sie ihn erneut ein.</string>
@@ -1619,8 +1619,6 @@
     <string name="confirm_delete_permanent_title">Endgültig löschen?</string>
     <string name="confirm_delete_permanent_message">Diese E-Mail endgültig löschen? Das kann nicht rückgängig gemacht werden.</string>
     <string name="compose_task_label">Verfassen</string>
-    <string name="compose_locked_title">Aster ist gesperrt</string>
-    <string name="compose_locked_message">Entsperren Sie Aster, um weiterzuschreiben. Ihr Entwurf ist sicher.</string>
     <string name="standard">Standard</string>
     <string name="react">Reagieren</string>
     <string name="add_reaction">Reaktion hinzufügen</string>

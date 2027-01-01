@@ -62,8 +62,10 @@ fun upgrade_plan_options(
         .filter { it.is_current }
         .maxOfOrNull { plan_monthly_equivalent_cents(it) } ?: 0
 
+    val on_duo = plans.any { it.is_current && it.code.lowercase() == "duo" }
+
     return for_interval
-        .filter { it.code.lowercase() !in family_plan_codes }
+        .filter { it.code.lowercase() !in family_plan_codes || (on_duo && it.code.lowercase() == "family") }
         .filter { !it.is_current }
         .filter { plan_monthly_equivalent_cents(it) > current_cents }
         .sortedBy { plan_monthly_equivalent_cents(it) }

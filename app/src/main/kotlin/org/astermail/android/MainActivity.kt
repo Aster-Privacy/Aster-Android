@@ -2659,6 +2659,7 @@ composable(routes.settings_detail("family")) {
         AppLockScreen(
             store = lock_vm.store,
             on_sign_out = {
+                close_compose_windows(nav_controller.context)
                 nav_scope.launch {
                     auth_gate.auth_repository.logout_all()
                     nav_controller.navigate(routes.welcome) {
@@ -4002,6 +4003,9 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         !show_codes_refresh_prompt
 
     if (show_codes_refresh_prompt || show_recovery_prompt || show_phrase_prompt || show_plan_prompt) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            org.astermail.android.ui.onboarding.TwoFactorBannerSession.dismiss()
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()

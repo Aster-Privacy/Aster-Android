@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ChevronRight
 import org.astermail.android.R
+import org.astermail.android.design.mirror_in_rtl
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.ui.settings.detail.settings_group
@@ -116,7 +117,7 @@ internal fun onboarding_choice_row(
             imageVector = TablerIcons.ChevronRight,
             contentDescription = null,
             tint = colors.text_tertiary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(20.dp).mirror_in_rtl(),
         )
     }
 }

@@ -1630,8 +1630,6 @@
     <string name="confirm_delete_permanent_title">Usunąć trwale?</string>
     <string name="confirm_delete_permanent_message">Trwale usunąć tę wiadomość? Nie można tego cofnąć.</string>
     <string name="compose_task_label">Napisz</string>
-    <string name="compose_locked_title">Aster jest zablokowany</string>
-    <string name="compose_locked_message">Odblokuj Aster, aby pisać dalej. Twoja wersja robocza jest bezpieczna.</string>
     <string name="standard">Standardowy</string>
     <string name="react">Zareaguj</string>
     <string name="add_reaction">Dodaj reakcję</string>

@@ -1622,8 +1622,6 @@
     <string name="confirm_delete_permanent_title">Eliminar definitivamente?</string>
     <string name="confirm_delete_permanent_message">Eliminar este e-mail definitivamente? Esta ação não pode ser anulada.</string>
     <string name="compose_task_label">Compor</string>
-    <string name="compose_locked_title">O Aster está bloqueado</string>
-    <string name="compose_locked_message">Desbloqueie o Aster para continuar a escrever. O seu rascunho está seguro.</string>
     <string name="standard">Padrão</string>
     <string name="react">Reagir</string>
     <string name="add_reaction">Adicionar reação</string>

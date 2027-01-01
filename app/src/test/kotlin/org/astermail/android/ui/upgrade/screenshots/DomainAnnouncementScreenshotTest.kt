@@ -60,6 +60,7 @@ import org.astermail.android.api.account.PrimaryAddressAvailabilityResponse
 import org.astermail.android.api.account.PrimaryAddressEligibilityResponse
 import org.astermail.android.api.account.PrimaryAddressStartResponse
 import org.astermail.android.api.auth.UserInfo
+import org.astermail.android.api.preferences.UserPreferences
 import org.astermail.android.api.settings.SubscriptionInfo
 import org.astermail.android.api.settings.SubscriptionPlanNested
 import org.astermail.android.auth.AuthRepository
@@ -109,6 +110,7 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
     private val key_store = mockk<SessionKeyStore>(relaxed = true)
     private var root: View? = null
     private var offer_shown = false
+    private lateinit var settings: SettingsViewModel
     private var plans_opened = false
 
     private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
@@ -140,12 +142,15 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
         )
     }
 
-    private fun show(plan: String = "free", inbox: Boolean = true) {
-        val settings = mockk<SettingsViewModel>(relaxed = true)
+    private fun show(plan: String = "free", inbox: Boolean = true, seen_elsewhere: Boolean = false) {
+        settings = mockk<SettingsViewModel>(relaxed = true)
+        every { settings.signature_multi } returns MutableStateFlow(false)
         every { settings.state } returns MutableStateFlow(
             SettingsUiState(
                 user = UserInfo(user_id = owner, email = "robin.lee@astermail.org", display_name = "Robin Lee"),
                 subscription = SubscriptionInfo(plan = SubscriptionPlanNested(code = plan)),
+                preferences = UserPreferences(new_domain_announcement_seen = seen_elsewhere),
+                preferences_authoritative = true,
             ),
         )
         val offer = mockk<SpecialOfferViewModel>(relaxed = true)
@@ -175,6 +180,19 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
         }
         compose_rule.mainClock.advanceTimeBy(2_000)
         compose_rule.waitForIdle()
+    }
+
+    @Test
+    fun a_window_closed_on_another_device_stays_closed_here() {
+        show(seen_elsewhere = true)
+        compose_rule.onAllNodesWithText(title).assertCountEquals(0)
+        assertTrue(prefs().getBoolean(owner, false))
+    }
+
+    @Test
+    fun showing_the_window_is_saved_for_other_devices() {
+        show()
+        io.mockk.verify { settings.save_preferences(match { it.new_domain_announcement_seen }) }
     }
 
     private fun save(name: String) {

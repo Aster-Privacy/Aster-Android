@@ -2199,8 +2199,6 @@
     <string name="expiry_password_subtitle">Les destinataires externes doivent saisir ce mot de passe pour ouvrir le message.</string>
     <string name="recovery_step_up_description">Pour votre sécurité, confirmez votre mot de passe pour continuer.</string>
     <string name="compose_task_label">Nouveau message</string>
-    <string name="compose_locked_title">Aster est verrouillé</string>
-    <string name="compose_locked_message">Déverrouillez Aster pour continuer à écrire. Votre brouillon est en sécurité.</string>
     <string name="react">Réagir</string>
     <string name="add_reaction">Ajouter une réaction</string>
     <string name="reactions_disabled">Les réactions sont désactivées dans vos paramètres.</string>

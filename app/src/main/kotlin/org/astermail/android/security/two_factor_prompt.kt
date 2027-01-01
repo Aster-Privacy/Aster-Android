@@ -24,7 +24,7 @@ package org.astermail.android.security
 import java.time.Instant
 import java.time.OffsetDateTime
 
-const val two_factor_prompt_min_account_age_ms: Long = 24L * 60 * 60 * 1000
+const val two_factor_prompt_min_account_age_ms: Long = 48L * 60 * 60 * 1000
 const val two_factor_prompt_first_snooze_ms: Long = 14L * 24 * 60 * 60 * 1000
 const val two_factor_prompt_permanent_snooze_ms: Long = 253402300799000L
 

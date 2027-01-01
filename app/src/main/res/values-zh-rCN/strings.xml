@@ -1612,8 +1612,6 @@
     <string name="confirm_delete_permanent_title">要永久删除吗？</string>
     <string name="confirm_delete_permanent_message">要永久删除这封邮件吗？此操作无法撤销。</string>
     <string name="compose_task_label">撰写</string>
-    <string name="compose_locked_title">Aster 已锁定</string>
-    <string name="compose_locked_message">解锁 Aster 以继续撰写。草稿已保存。</string>
     <string name="standard">标准</string>
     <string name="react">回应</string>
     <string name="add_reaction">添加回应</string>

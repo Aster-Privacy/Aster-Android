@@ -1618,8 +1618,6 @@
     <string name="confirm_delete_permanent_title">Kalıcı olarak silinsin mi?</string>
     <string name="confirm_delete_permanent_message">Bu e-posta kalıcı olarak silinsin mi? Bu geri alınamaz.</string>
     <string name="compose_task_label">Yaz</string>
-    <string name="compose_locked_title">Aster kilitli</string>
-    <string name="compose_locked_message">Yazmaya devam etmek için Aster\'ın kilidini açın. Taslağınız güvende.</string>
     <string name="standard">Standart</string>
     <string name="react">Tepki ver</string>
     <string name="add_reaction">Tepki ekle</string>
