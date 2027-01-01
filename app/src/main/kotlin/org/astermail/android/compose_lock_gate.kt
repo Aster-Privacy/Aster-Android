@@ -41,6 +41,7 @@ internal fun compose_lock_gate(
     background_argb: Int,
     lock_screen: @Composable () -> Unit,
     hosts: @Composable () -> Unit,
+    cover: @Composable () -> Unit = { app_lock_cover(background_argb) },
     content: @Composable () -> Unit,
 ) {
     if (is_signing_out) {
@@ -50,7 +51,7 @@ internal fun compose_lock_gate(
     }
     Box(modifier = if (is_locked) Modifier.clearAndSetSemantics {} else Modifier) { content() }
     if (is_locked) {
-        if (!is_revealing) app_lock_cover(background_argb)
+        if (!is_revealing) cover()
         lock_screen()
     } else {
         hosts()

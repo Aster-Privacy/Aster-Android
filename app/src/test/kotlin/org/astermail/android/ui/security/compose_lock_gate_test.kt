@@ -76,6 +76,7 @@ class compose_lock_gate_test {
                     background_argb = 0,
                     lock_screen = { Text("lock") },
                     hosts = {},
+                    cover = { Text("cover") },
                 ) { Text("draft") }
             }
         }
@@ -85,6 +86,7 @@ class compose_lock_gate_test {
         rule.waitForIdle()
         rule.onAllNodesWithText("draft").assertCountEquals(draft)
         rule.onAllNodesWithText("lock").assertCountEquals(lock)
+        rule.onAllNodesWithText("cover").assertCountEquals(lock)
     }
 
     @Test
