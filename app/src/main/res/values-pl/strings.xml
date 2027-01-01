@@ -2864,6 +2864,9 @@
     <string name="link_device_confirm_action">Połącz urządzenie</string>
     <string name="link_device_success_title">Urządzenie połączone</string>
     <string name="link_device_success_description">%1$s może teraz dokończyć konfigurację i otworzyć Twoją skrzynkę.</string>
+    <string name="link_device_proof_label">Kod potwierdzający</string>
+    <string name="link_device_proof_hint">Jeśli nowe urządzenie poprosi o kod, wpisz ten. Jeśli nie poprosi, kod nie jest potrzebny. Nie zamykaj tego ekranu, dopóki nowe urządzenie nie zakończy logowania.</string>
+    <string name="link_device_failed_hint">Jeśli nowe urządzenie poprosi o kod, nie kontynuuj na nim. Wybierz na nim Uzyskaj nowy kod, a następnie połącz je ponownie.</string>
     <string name="link_device_link_another">Połącz kolejne urządzenie</string>
     <string name="link_device_type_desktop">Aplikacja na komputer</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

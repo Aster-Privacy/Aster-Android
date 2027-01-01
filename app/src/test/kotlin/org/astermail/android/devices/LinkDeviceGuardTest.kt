@@ -33,6 +33,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.astermail.android.api.ApiError
 import org.astermail.android.api.devices.DeviceCodeApi
 import org.astermail.android.api.devices.DeviceCodeConfirmResponse
 import org.astermail.android.api.devices.PendingDevice
@@ -194,6 +195,54 @@ class LinkDeviceGuardTest {
 
         assertEquals(LinkDeviceStep.SUCCESS, vm.state.value.step)
         assertNotNull(vm.state.value.pending_activates_at)
+    }
+
+    @Test
+    fun `a pending answer before the link is sent is an error and never a success`() = runTest(dispatcher) {
+        val vm = vm_with(GuardSwitch.NEW_DEVICE_APPROVAL)
+        ready(vm, pending())
+        coEvery { guard_api.challenge() } throws ApiError.GuardDevicePending("d1", "2026-11-14T12:00:00Z", "c1")
+
+        vm.confirm_link(signer)
+        vm.state.first { !it.is_confirming }
+
+        assertEquals(LinkDeviceStep.CONFIRM, vm.state.value.step)
+        assertEquals(LinkDeviceError.GUARD_DEVICE_REQUIRED, vm.state.value.error)
+        assertEquals(true, vm.state.value.request_failed)
+        assertNull(vm.state.value.proof_code)
+        coVerify(exactly = 0) { api.confirm_code(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a pending answer on a second try does not show the code of the first try`() = runTest(dispatcher) {
+        val vm = vm_with(GuardSwitch.NEW_DEVICE_APPROVAL)
+        ready(vm, pending())
+        coEvery { api.confirm_code(any(), any(), any(), any()) } throws IllegalStateException("offline")
+        vm.confirm_link(signer)
+        vm.state.first { !it.is_confirming }
+        coEvery { guard_api.challenge() } throws ApiError.GuardDevicePending("d1", "2026-11-14T12:00:00Z", "c1")
+
+        vm.confirm_link(signer)
+        vm.state.first { !it.is_confirming }
+
+        assertEquals(LinkDeviceStep.CONFIRM, vm.state.value.step)
+        assertNull(vm.state.value.proof_code)
+        coVerify(exactly = 1) { api.confirm_code(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a pending answer to the sent link shows the code and the start time`() = runTest(dispatcher) {
+        val vm = vm_with(GuardSwitch.NEW_DEVICE_APPROVAL)
+        ready(vm, pending())
+        coEvery { api.confirm_code(any(), any(), any(), any()) } throws
+            ApiError.GuardDevicePending("d1", "2026-11-14T12:00:00Z", "c1")
+
+        vm.confirm_link(signer)
+        vm.state.first { !it.is_confirming }
+
+        assertEquals(LinkDeviceStep.SUCCESS, vm.state.value.step)
+        assertNotNull(vm.state.value.proof_code)
+        assertEquals("2026-11-14T12:00:00Z", vm.state.value.pending_activates_at)
     }
 
     @Test

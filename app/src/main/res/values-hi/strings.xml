@@ -2765,6 +2765,9 @@
     <string name="link_device_confirm_action">डिवाइस लिंक करें</string>
     <string name="link_device_success_title">डिवाइस लिंक हो गया</string>
     <string name="link_device_success_description">%1$s अब सेटअप पूरा करके आपका मेलबॉक्स खोल सकता है।</string>
+    <string name="link_device_proof_label">पुष्टि कोड</string>
+    <string name="link_device_proof_hint">अगर आपका नया डिवाइस कोड माँगे, तो यह कोड डालें। अगर वह कोड न माँगे, तो आपको इसकी ज़रूरत नहीं है। नए डिवाइस पर साइन इन पूरा होने तक यह स्क्रीन खुली रखें।</string>
+    <string name="link_device_failed_hint">अगर आपका नया डिवाइस कोड माँगे, तो उस पर जारी न रखें। नए डिवाइस पर नया कोड लें चुनें और फिर उसे दोबारा लिंक करें।</string>
     <string name="link_device_link_another">दूसरा डिवाइस जोड़ें</string>
     <string name="link_device_type_desktop">डेस्कटॉप ऐप</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

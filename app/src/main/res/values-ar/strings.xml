@@ -2902,6 +2902,9 @@
     <string name="link_device_confirm_action">ربط الجهاز</string>
     <string name="link_device_success_title">تم ربط الجهاز</string>
     <string name="link_device_success_description">يمكن لـ %1$s الآن إكمال الإعداد وفتح صندوق بريدك.</string>
+    <string name="link_device_proof_label">رمز التأكيد</string>
+    <string name="link_device_proof_hint">إذا طلب جهازك الجديد رمزًا، فأدخل هذا الرمز. إذا لم يطلب رمزًا، فلن تحتاج إلى هذا الرمز. أبقِ هذه الشاشة مفتوحة حتى يكتمل تسجيل الدخول على الجهاز الجديد.</string>
+    <string name="link_device_failed_hint">إذا طلب جهازك الجديد رمزًا، فلا تتابع عليه. اختر «الحصول على رمز جديد» على الجهاز الجديد، ثم اربطه مرة أخرى.</string>
     <string name="link_device_link_another">ربط جهاز آخر</string>
     <string name="link_device_type_desktop">تطبيق سطح المكتب</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

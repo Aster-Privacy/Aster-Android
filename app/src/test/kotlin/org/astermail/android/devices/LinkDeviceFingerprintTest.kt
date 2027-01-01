@@ -25,6 +25,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,11 +39,16 @@ import org.astermail.android.api.devices.DeviceCodeConfirmResponse
 import org.astermail.android.api.devices.PendingDevice
 import org.astermail.android.crypto.DeviceEnvelope
 import org.astermail.android.crypto.DeviceKeyFingerprint
+import org.astermail.android.crypto.DeviceLinkProof
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.storage.SessionKeyStore
+import org.bouncycastle.crypto.params.X25519PrivateKeyParameters
+import org.bouncycastle.crypto.params.X25519PublicKeyParameters
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -180,6 +186,113 @@ class LinkDeviceFingerprintTest {
         assertEquals(LinkDeviceStep.SUCCESS, vm.state.value.step)
         assertNull(vm.state.value.error)
         coVerify(exactly = 1) { api.confirm_code(any(), any(), any()) }
+    }
+
+    private suspend fun link_and_capture(device: PendingDevice): Pair<LinkDeviceViewModel, ByteArray> {
+        val envelope = slot<String>()
+        every { session_key_store.get_passphrase() } answers { "vault-passphrase".toByteArray() }
+        coEvery { api.confirm_code(any(), capture(envelope), any()) } returns
+            DeviceCodeConfirmResponse(device_id = "dev_1", machine_name = "Laptop")
+        val vm = run_flow(device)
+        vm.on_fingerprint_change(vm.state.value.fingerprint)
+        confirm_and_settle(vm)
+        assertEquals(LinkDeviceStep.SUCCESS, vm.state.value.step)
+        return vm to DeviceEnvelope.base64url_decode(envelope.captured)
+    }
+
+    @Test
+    fun `a linked device gets a confirmation code that matches its envelope`() = runTest(dispatcher) {
+        val keys = RatchetCrypto.ml_kem_768_generate_keypair()
+        val x25519_sk = X25519PrivateKeyParameters(java.security.SecureRandom())
+        val device = pending(
+            mlkem = DeviceEnvelope.base64url_encode(keys.public_key),
+            x = DeviceEnvelope.base64url_encode(x25519_sk.generatePublicKey().encoded),
+        )
+            .copy(envelope_versions = listOf(1, 2))
+        val (vm, envelope) = link_and_capture(device)
+        val shown = requireNotNull(vm.state.value.proof_code)
+        val recipient = DeviceEnvelope.DeviceRecipient(
+            ed25519_pk = DeviceEnvelope.base64url_decode(device.ed25519_pk),
+            mlkem_pk = keys.public_key,
+            x25519_pk = DeviceEnvelope.base64url_decode(device.x25519_pk),
+        )
+        val header = 4 + DeviceEnvelope.X25519_PK_BYTES + DeviceEnvelope.MLKEM_768_CT_BYTES
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        digest.update("astermail-device-enroll-v2AEV2".toByteArray())
+        digest.update(recipient.ed25519_pk)
+        digest.update(recipient.mlkem_pk)
+        digest.update(recipient.x25519_pk)
+        digest.update(envelope, 4, header - 4)
+        val ct_start = 4 + DeviceEnvelope.X25519_PK_BYTES
+        val x25519_shared = ByteArray(32)
+        x25519_sk.generateSecret(X25519PublicKeyParameters(envelope, 4), x25519_shared, 0)
+        val shared_secrets = RatchetCrypto.ml_kem_768_decapsulate(
+            envelope.copyOfRange(ct_start, header),
+            keys.secret_key,
+        ) + x25519_shared
+
+        assertTrue(Regex("([A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}").matches(shown))
+        assertArrayEquals(
+            DeviceLinkProof.nonce(
+                DeviceLinkProof.derive_key(shown, code, recipient),
+                code,
+                digest.digest(),
+                shared_secrets,
+                "vault-passphrase".toByteArray(),
+            ),
+            envelope.copyOfRange(header, header + DeviceEnvelope.XNONCE_BYTES),
+        )
+
+        vm.start_over()
+        assertNull(vm.state.value.proof_code)
+    }
+
+    @Test
+    fun `the confirmation code is shown whatever the server reports about the device`() = runTest(dispatcher) {
+        val mlkem = DeviceEnvelope.base64url_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val device = pending(mlkem = mlkem)
+
+        for (reported in listOf(
+            device,
+            device.copy(envelope_versions = listOf(2), device_type = "extension"),
+            device.copy(envelope_versions = listOf(1, 2), device_type = "bridge"),
+            device.copy(device_type = ""),
+        )) {
+            val (vm, envelope) = link_and_capture(reported)
+            assertNotNull(vm.state.value.proof_code)
+            assertEquals("AEV2", String(envelope, 0, 4))
+        }
+    }
+
+    @Test
+    fun `a device that only offers the first envelope version is refused`() = runTest(dispatcher) {
+        every { session_key_store.get_passphrase() } answers { "vault-passphrase".toByteArray() }
+        val mlkem = DeviceEnvelope.base64url_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val vm = run_flow(pending(mlkem = mlkem).copy(envelope_versions = listOf(1)))
+        vm.on_fingerprint_change(vm.state.value.fingerprint)
+        confirm_and_settle(vm)
+
+        assertEquals(LinkDeviceError.INVALID_DEVICE_KEYS, vm.state.value.error)
+        assertTrue(vm.state.value.request_failed)
+        assertNull(vm.state.value.proof_code)
+        coVerify(exactly = 0) { api.confirm_code(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a failed approval asks for a new code and a local mistake does not`() = runTest(dispatcher) {
+        every { session_key_store.get_passphrase() } answers { "vault-passphrase".toByteArray() }
+        coEvery { api.confirm_code(any(), any(), any()) } throws IllegalStateException("offline")
+        val mlkem = DeviceEnvelope.base64url_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        val vm = run_flow(pending(mlkem = mlkem))
+        confirm_and_settle(vm)
+        assertEquals(LinkDeviceError.FINGERPRINT_MISMATCH, vm.state.value.error)
+        assertFalse(vm.state.value.request_failed)
+
+        vm.on_fingerprint_change(vm.state.value.fingerprint)
+        confirm_and_settle(vm)
+
+        assertEquals(LinkDeviceError.FAILED, vm.state.value.error)
+        assertTrue(vm.state.value.request_failed)
     }
 
     @Test

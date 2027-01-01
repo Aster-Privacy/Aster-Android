@@ -36,7 +36,6 @@ import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.devices.DEVICE_CODE_LENGTH
 import org.astermail.android.api.devices.DeviceCodeApi
-import org.astermail.android.api.devices.DeviceCodeConfirmResponse
 import org.astermail.android.api.devices.DeviceLinkError
 import org.astermail.android.api.devices.PendingDevice
 import org.astermail.android.api.devices.format_device_code
@@ -46,6 +45,7 @@ import org.astermail.android.api.security.SecurityApi
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.crypto.DeviceEnvelope
 import org.astermail.android.crypto.DeviceKeyFingerprint
+import org.astermail.android.crypto.DeviceLinkProof
 import org.astermail.android.crypto.zeroize
 import org.astermail.android.guard.GuardLinkApprover
 import org.astermail.android.guard.GuardNoDeviceException
@@ -84,9 +84,11 @@ data class LinkDeviceUiState(
     val fingerprint: String = "",
     val fingerprint_input: String = "",
     val linked_device_name: String = "",
+    val proof_code: String? = null,
     val is_verifying: Boolean = false,
     val is_confirming: Boolean = false,
     val error: LinkDeviceError? = null,
+    val request_failed: Boolean = false,
     val pending_activates_at: String? = null,
     val reauth: ReauthPrompt? = null,
 ) {
@@ -129,7 +131,7 @@ class LinkDeviceViewModel @Inject constructor(
         val current = _state.value
         if (current.is_verifying || current.is_confirming) return
         if (!current.is_code_complete) {
-            _state.value = current.copy(error = LinkDeviceError.INVALID_CODE)
+            _state.value = current.copy(error = LinkDeviceError.INVALID_CODE, request_failed = false)
             return
         }
 
@@ -148,6 +150,7 @@ class LinkDeviceViewModel @Inject constructor(
                     _state.value.copy(
                         is_verifying = false,
                         error = LinkDeviceError.INVALID_DEVICE_KEYS,
+                        request_failed = true,
                     )
                 } else {
                     _state.value.copy(
@@ -164,6 +167,7 @@ class LinkDeviceViewModel @Inject constructor(
                 _state.value = _state.value.copy(
                     is_verifying = false,
                     error = classify(throwable),
+                    request_failed = true,
                 )
             }
         }
@@ -175,7 +179,7 @@ class LinkDeviceViewModel @Inject constructor(
         if (current.is_confirming) return
         val typed = current.typed_fingerprint
         if (typed == null || !current.fingerprint_matches) {
-            _state.value = current.copy(error = LinkDeviceError.FINGERPRINT_MISMATCH)
+            _state.value = current.copy(error = LinkDeviceError.FINGERPRINT_MISMATCH, request_failed = false)
             return
         }
 
@@ -184,12 +188,12 @@ class LinkDeviceViewModel @Inject constructor(
             runCatching {
                 send_link(device, current.code_input, typed, signer, proof = null)
             }.onSuccess { response ->
-                linked(device, response.machine_name, response.activates_at)
+                linked(device, response)
             }.onFailure { throwable ->
                 if (throwable is kotlinx.coroutines.CancellationException) throw throwable
                 val demand = reauth_demand_of(throwable)
                 if (demand == null) {
-                    link_failed(device, throwable)
+                    link_failed(throwable)
                     return@onFailure
                 }
                 reauth_signer = signer
@@ -230,8 +234,8 @@ class LinkDeviceViewModel @Inject constructor(
                     reauth = outcome.prompt,
                 )
                 is Reauthorized.Done -> outcome.value
-                    .onSuccess { response -> linked(device, response.machine_name, response.activates_at) }
-                    .onFailure { throwable -> link_failed(device, throwable) }
+                    .onSuccess { response -> linked(device, response) }
+                    .onFailure { throwable -> link_failed(throwable) }
             }
         }
     }
@@ -249,7 +253,7 @@ class LinkDeviceViewModel @Inject constructor(
         typed_fingerprint: String,
         signer: guard_signer?,
         proof: ReauthProofRequest?,
-    ): DeviceCodeConfirmResponse {
+    ): SentLink {
         val action = when (val outcome = guard_link.approve(device, signer)) {
             guard_link_outcome.off -> null
             guard_link_outcome.canceled -> throw LinkCanceledException()
@@ -257,20 +261,24 @@ class LinkDeviceViewModel @Inject constructor(
             guard_link_outcome.needs_device -> throw GuardNoDeviceException()
             is guard_link_outcome.signed -> outcome.action
         }
-        val envelope = withContext(Dispatchers.Default) { seal_for(device, typed_fingerprint) }
-        return withContext(Dispatchers.IO) {
-            device_code_api.confirm_code(code, envelope, action, proof)
+        val proof_code = DeviceLinkProof.generate_code()
+        val envelope = withContext(Dispatchers.Default) {
+            seal_for(device, typed_fingerprint, code, proof_code)
+        }
+        return try {
+            val response = withContext(Dispatchers.IO) {
+                device_code_api.confirm_code(code, envelope, action, proof)
+            }
+            SentLink(proof_code, response.machine_name, response.activates_at)
+        } catch (pending: ApiError.GuardDevicePending) {
+            SentLink(proof_code, "", pending.activates_at)
         }
     }
 
-    private fun link_failed(device: PendingDevice, throwable: Throwable) {
+    private fun link_failed(throwable: Throwable) {
         reauth_signer = null
         if (throwable is LinkCanceledException) {
             _state.value = _state.value.copy(is_confirming = false, reauth = null)
-            return
-        }
-        if (throwable is ApiError.GuardDevicePending) {
-            linked(device, "", throwable.activates_at)
             return
         }
         val error = classify(throwable)
@@ -284,20 +292,22 @@ class LinkDeviceViewModel @Inject constructor(
             code_input = if (restart) "" else _state.value.code_input,
             is_confirming = false,
             error = error,
+            request_failed = true,
             reauth = null,
         )
     }
 
-    private fun linked(device: PendingDevice, machine_name: String, activates_at: String?) {
+    private fun linked(device: PendingDevice, sent: SentLink) {
         reauth_signer = null
         _state.value = _state.value.copy(
             step = LinkDeviceStep.SUCCESS,
-            linked_device_name = machine_name.ifBlank { device.machine_name },
+            linked_device_name = sent.machine_name.ifBlank { device.machine_name },
+            proof_code = sent.proof_code,
             pending_device = null,
             code_input = "",
             is_confirming = false,
             error = null,
-            pending_activates_at = activates_at,
+            pending_activates_at = sent.activates_at,
             reauth = null,
         )
     }
@@ -321,7 +331,15 @@ class LinkDeviceViewModel @Inject constructor(
         _state.value = _state.value.copy(error = null)
     }
 
-    private fun seal_for(device: PendingDevice, confirmed_fingerprint: String): String {
+    private fun seal_for(
+        device: PendingDevice,
+        confirmed_fingerprint: String,
+        link_code: String,
+        proof_code: String,
+    ): String {
+        if (device.envelope_versions.isNotEmpty() && DeviceEnvelope.ENVELOPE_V2 !in device.envelope_versions) {
+            throw DeviceEnvelope.InvalidDeviceKeyException("device does not accept the current envelope")
+        }
         val ed25519_pk = DeviceEnvelope.base64url_decode(device.ed25519_pk)
         val mlkem_pk = DeviceEnvelope.base64url_decode(device.mlkem_pk)
         val x25519_pk = DeviceEnvelope.base64url_decode(device.x25519_pk)
@@ -339,17 +357,15 @@ class LinkDeviceViewModel @Inject constructor(
         }
 
         val passphrase = session_key_store.get_passphrase() ?: throw SessionExpiredException()
+        val recipient = DeviceEnvelope.DeviceRecipient(ed25519_pk, mlkem_pk, x25519_pk)
         try {
-            return DeviceEnvelope.base64url_encode(
-                DeviceEnvelope.seal_secret_for_device(
-                    secret = passphrase,
-                    recipient = DeviceEnvelope.DeviceRecipient(ed25519_pk, mlkem_pk, x25519_pk),
-                    version = DeviceEnvelope.choose_link_envelope_version(
-                        server_offered = device.envelope_versions,
-                        peer_offered = null,
-                    ),
-                ),
+            val sealed = DeviceEnvelope.seal_secret_for_linked_device(
+                secret = passphrase,
+                recipient = recipient,
+                link_code = link_code,
+                proof_code = proof_code,
             )
+            return DeviceEnvelope.base64url_encode(sealed)
         } finally {
             zeroize(passphrase)
         }
@@ -358,7 +374,7 @@ class LinkDeviceViewModel @Inject constructor(
     private fun classify(throwable: Throwable): LinkDeviceError = when (throwable) {
         is SessionExpiredException -> LinkDeviceError.SESSION_EXPIRED
         is KeysMismatchException -> LinkDeviceError.KEYS_MISMATCH
-        is GuardNoDeviceException -> LinkDeviceError.GUARD_DEVICE_REQUIRED
+        is GuardNoDeviceException, is ApiError.GuardDevicePending -> LinkDeviceError.GUARD_DEVICE_REQUIRED
         is DeviceLinkError.CodeNotFound -> LinkDeviceError.EXPIRED_CODE
         is DeviceLinkError.AlreadyLinked -> LinkDeviceError.ALREADY_LINKED
         is DeviceLinkError.PlanUpgradeRequired -> LinkDeviceError.UPGRADE_REQUIRED
@@ -371,6 +387,8 @@ class LinkDeviceViewModel @Inject constructor(
         is ApiError.ValidationError -> LinkDeviceError.INVALID_CODE
         else -> if (is_guard_device_required(throwable)) LinkDeviceError.GUARD_DEVICE_REQUIRED else LinkDeviceError.FAILED
     }
+
+    private class SentLink(val proof_code: String, val machine_name: String, val activates_at: String?)
 
     private class SessionExpiredException : Exception("vault locked")
     private class KeysMismatchException : Exception("device keys do not match")

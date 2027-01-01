@@ -96,6 +96,25 @@ object DeviceEnvelope {
         }
     }
 
+    fun seal_secret_for_linked_device(
+        secret: ByteArray,
+        recipient: DeviceRecipient,
+        link_code: String,
+        proof_code: String,
+    ): ByteArray {
+        require_recipient_key_sizes(recipient)
+        val eph_sk = ByteArray(X25519_PK_BYTES)
+        secure_random.nextBytes(eph_sk)
+        val proof_key = DeviceLinkProof.derive_key(proof_code, link_code, recipient)
+        try {
+            return seal_with_nonce(secret, recipient, ENVELOPE_V2, eph_sk) { transcript, shared_secrets ->
+                DeviceLinkProof.nonce(proof_key, link_code, requireNotNull(transcript), shared_secrets, secret)
+            }
+        } finally {
+            zeroize(eph_sk, proof_key)
+        }
+    }
+
     internal fun seal_secret_for_device(
         secret: ByteArray,
         recipient: DeviceRecipient,
@@ -103,11 +122,21 @@ object DeviceEnvelope {
         eph_sk: ByteArray,
         nonce: ByteArray,
     ): ByteArray {
+        require(nonce.size == XNONCE_BYTES) { "nonce must be $XNONCE_BYTES bytes" }
+        return seal_with_nonce(secret, recipient, version, eph_sk) { _, _ -> nonce }
+    }
+
+    private fun seal_with_nonce(
+        secret: ByteArray,
+        recipient: DeviceRecipient,
+        version: Int,
+        eph_sk: ByteArray,
+        nonce_for: (ByteArray?, ByteArray) -> ByteArray,
+    ): ByteArray {
         require(version == ENVELOPE_V1 || version == ENVELOPE_V2) {
             "unsupported envelope version"
         }
         require_recipient_key_sizes(recipient)
-        require(nonce.size == XNONCE_BYTES) { "nonce must be $XNONCE_BYTES bytes" }
         require(secret.isNotEmpty()) { "secret must not be empty" }
 
         val encapsulation = RatchetCrypto.ml_kem_768_encapsulate(recipient.mlkem_pk)
@@ -120,6 +149,7 @@ object DeviceEnvelope {
         } else {
             null
         }
+        val nonce = nonce_for(transcript, ikm)
         val shared_key = hkdf_sha256(ikm, nonce, envelope_info(transcript), 32)
 
         try {
@@ -201,7 +231,7 @@ object DeviceEnvelope {
         envelope.size >= ENVELOPE_V2_MAGIC.size &&
             ENVELOPE_V2_MAGIC.indices.all { envelope[it] == ENVELOPE_V2_MAGIC[it] }
 
-    private fun envelope_v2_transcript(
+    internal fun envelope_v2_transcript(
         recipient: DeviceRecipient,
         eph_pk: ByteArray,
         mlkem_ct: ByteArray,
@@ -239,7 +269,7 @@ object DeviceEnvelope {
     private fun x25519_public_key(secret_key: ByteArray): ByteArray =
         X25519PrivateKeyParameters(secret_key, 0).generatePublicKey().encoded
 
-    private fun x25519_agree(secret_key: ByteArray, public_key: ByteArray): ByteArray {
+    internal fun x25519_agree(secret_key: ByteArray, public_key: ByteArray): ByteArray {
         val agreement = X25519Agreement()
         agreement.init(X25519PrivateKeyParameters(secret_key, 0))
         val shared = ByteArray(agreement.agreementSize)

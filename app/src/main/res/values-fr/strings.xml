@@ -2872,6 +2872,9 @@
     <string name="link_device_confirm_action">Associer l\'appareil</string>
     <string name="link_device_success_title">Appareil associé</string>
     <string name="link_device_success_description">%1$s peut maintenant terminer la configuration et ouvrir votre boîte mail.</string>
+    <string name="link_device_proof_label">Code de confirmation</string>
+    <string name="link_device_proof_hint">Si votre nouvel appareil demande un code, saisissez celui-ci. S’il n’en demande pas, vous n’avez pas besoin du code. Gardez cet écran ouvert jusqu’à ce que le nouvel appareil ait terminé la connexion.</string>
+    <string name="link_device_failed_hint">Si votre nouvel appareil demande un code, ne continuez pas sur celui-ci. Sélectionnez Obtenir un nouveau code sur le nouvel appareil, puis associez-le de nouveau.</string>
     <string name="link_device_link_another">Associer un autre appareil</string>
     <string name="link_device_type_desktop">Application de bureau</string>
     <string name="link_device_type_bridge">Aster Bridge</string>
