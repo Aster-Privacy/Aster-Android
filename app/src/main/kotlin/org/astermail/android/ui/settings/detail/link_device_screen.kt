@@ -42,9 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -70,8 +75,11 @@ import org.astermail.android.devices.LinkDeviceError
 import org.astermail.android.devices.LinkDeviceStep
 import org.astermail.android.devices.LinkDeviceViewModel
 import org.astermail.android.settings.host_activity
+import org.astermail.android.ui.common.app_toast
+import org.astermail.android.ui.common.write_sensitive_to_clipboard
 import org.astermail.android.ui.settings.device_badge
 import org.astermail.android.ui.settings.link_device_icon
+import org.astermail.android.util.schedule_sensitive_clipboard_clear
 
 private const val MAX_MACHINE_NAME_CHARS = 64
 private const val step_fill_ms = 260
@@ -298,6 +306,10 @@ fun LinkDeviceScreen(
                     )
                     v_gap(AsterSpacing.lg)
                 }
+                state.proof_code?.let { proof_code ->
+                    link_proof_card(proof_code)
+                    v_gap(AsterSpacing.lg)
+                }
                 AsterButton(
                     label = stringResource(R.string.done),
                     onClick = on_back,
@@ -312,6 +324,57 @@ fun LinkDeviceScreen(
         }
 
         v_gap(AsterSpacing.xxl)
+    }
+}
+
+@Composable
+internal fun link_proof_card(code: String) {
+    val colors = AsterMaterial.colors
+    val context = LocalContext.current
+    val clipboard_label = stringResource(R.string.link_device_proof_label)
+    val copied_text = stringResource(R.string.copied_to_clipboard)
+
+    AsterCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AsterSpacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = clipboard_label,
+                color = colors.text_tertiary,
+                fontSize = 13.sp,
+            )
+            v_gap(AsterSpacing.xs)
+            Text(
+                text = code,
+                color = colors.text_primary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                textAlign = TextAlign.Center,
+                style = TextStyle(textDirection = TextDirection.Ltr),
+                modifier = Modifier.testTag("link_device_proof_code"),
+            )
+            v_gap(AsterSpacing.sm)
+            Text(
+                text = stringResource(R.string.link_device_proof_hint),
+                color = colors.text_tertiary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+            )
+            v_gap(AsterSpacing.sm)
+            AsterGhostButton(
+                label = stringResource(R.string.copy),
+                onClick = {
+                    if (write_sensitive_to_clipboard(context, clipboard_label, code)) {
+                        schedule_sensitive_clipboard_clear(context)
+                        app_toast.show(copied_text)
+                    }
+                },
+            )
+        }
     }
 }
 

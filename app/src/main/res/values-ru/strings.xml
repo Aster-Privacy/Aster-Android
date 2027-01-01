@@ -2864,6 +2864,8 @@
     <string name="link_device_confirm_action">Привязать устройство</string>
     <string name="link_device_success_title">Устройство привязано</string>
     <string name="link_device_success_description">%1$s теперь может завершить настройку и открыть ваш почтовый ящик.</string>
+    <string name="link_device_proof_label">Код подтверждения</string>
+    <string name="link_device_proof_hint">Если новое устройство запросит код, введите этот. Не закрывайте этот экран, пока на новом устройстве не завершится вход.</string>
     <string name="link_device_link_another">Привязать другое устройство</string>
     <string name="link_device_type_desktop">Приложение для компьютера</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

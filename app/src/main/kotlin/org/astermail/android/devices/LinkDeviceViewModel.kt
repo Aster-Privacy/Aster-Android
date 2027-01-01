@@ -46,6 +46,7 @@ import org.astermail.android.api.security.SecurityApi
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.crypto.DeviceEnvelope
 import org.astermail.android.crypto.DeviceKeyFingerprint
+import org.astermail.android.crypto.DeviceLinkProof
 import org.astermail.android.crypto.zeroize
 import org.astermail.android.guard.GuardLinkApprover
 import org.astermail.android.guard.GuardNoDeviceException
@@ -59,6 +60,8 @@ import org.astermail.android.settings.outcome_unless_reauth
 import org.astermail.android.settings.reauth_demand_of
 import org.astermail.android.settings.reauthorize
 import org.astermail.android.storage.SessionKeyStore
+
+private const val EXTENSION_DEVICE_TYPE = "extension"
 
 enum class LinkDeviceStep { INPUT, CONFIRM, SUCCESS }
 
@@ -84,6 +87,7 @@ data class LinkDeviceUiState(
     val fingerprint: String = "",
     val fingerprint_input: String = "",
     val linked_device_name: String = "",
+    val proof_code: String? = null,
     val is_verifying: Boolean = false,
     val is_confirming: Boolean = false,
     val error: LinkDeviceError? = null,
@@ -117,6 +121,7 @@ class LinkDeviceViewModel @Inject constructor(
     val state: StateFlow<LinkDeviceUiState> = _state.asStateFlow()
 
     private var reauth_signer: guard_signer? = null
+    private var sent_proof_code: String? = null
 
     fun on_code_change(raw: String) {
         _state.value = _state.value.copy(
@@ -257,7 +262,11 @@ class LinkDeviceViewModel @Inject constructor(
             guard_link_outcome.needs_device -> throw GuardNoDeviceException()
             is guard_link_outcome.signed -> outcome.action
         }
-        val envelope = withContext(Dispatchers.Default) { seal_for(device, typed_fingerprint) }
+        val proof_code = if (shows_proof_code(device)) DeviceLinkProof.generate_code() else null
+        val envelope = withContext(Dispatchers.Default) {
+            seal_for(device, typed_fingerprint, code, proof_code)
+        }
+        sent_proof_code = proof_code
         return withContext(Dispatchers.IO) {
             device_code_api.confirm_code(code, envelope, action, proof)
         }
@@ -288,11 +297,19 @@ class LinkDeviceViewModel @Inject constructor(
         )
     }
 
+    private fun shows_proof_code(device: PendingDevice): Boolean =
+        device.device_type != EXTENSION_DEVICE_TYPE &&
+            DeviceEnvelope.choose_link_envelope_version(
+                server_offered = device.envelope_versions,
+                peer_offered = null,
+            ) == DeviceEnvelope.ENVELOPE_V2
+
     private fun linked(device: PendingDevice, machine_name: String, activates_at: String?) {
         reauth_signer = null
         _state.value = _state.value.copy(
             step = LinkDeviceStep.SUCCESS,
             linked_device_name = machine_name.ifBlank { device.machine_name },
+            proof_code = sent_proof_code,
             pending_device = null,
             code_input = "",
             is_confirming = false,
@@ -300,6 +317,7 @@ class LinkDeviceViewModel @Inject constructor(
             pending_activates_at = activates_at,
             reauth = null,
         )
+        sent_proof_code = null
     }
 
     fun on_fingerprint_change(raw: String) {
@@ -321,7 +339,12 @@ class LinkDeviceViewModel @Inject constructor(
         _state.value = _state.value.copy(error = null)
     }
 
-    private fun seal_for(device: PendingDevice, confirmed_fingerprint: String): String {
+    private fun seal_for(
+        device: PendingDevice,
+        confirmed_fingerprint: String,
+        link_code: String,
+        proof_code: String?,
+    ): String {
         val ed25519_pk = DeviceEnvelope.base64url_decode(device.ed25519_pk)
         val mlkem_pk = DeviceEnvelope.base64url_decode(device.mlkem_pk)
         val x25519_pk = DeviceEnvelope.base64url_decode(device.x25519_pk)
@@ -339,17 +362,26 @@ class LinkDeviceViewModel @Inject constructor(
         }
 
         val passphrase = session_key_store.get_passphrase() ?: throw SessionExpiredException()
+        val recipient = DeviceEnvelope.DeviceRecipient(ed25519_pk, mlkem_pk, x25519_pk)
         try {
-            return DeviceEnvelope.base64url_encode(
+            val sealed = if (proof_code == null) {
                 DeviceEnvelope.seal_secret_for_device(
                     secret = passphrase,
-                    recipient = DeviceEnvelope.DeviceRecipient(ed25519_pk, mlkem_pk, x25519_pk),
+                    recipient = recipient,
                     version = DeviceEnvelope.choose_link_envelope_version(
                         server_offered = device.envelope_versions,
                         peer_offered = null,
                     ),
-                ),
-            )
+                )
+            } else {
+                DeviceEnvelope.seal_secret_for_linked_device(
+                    secret = passphrase,
+                    recipient = recipient,
+                    link_code = link_code,
+                    proof_code = proof_code,
+                )
+            }
+            return DeviceEnvelope.base64url_encode(sealed)
         } finally {
             zeroize(passphrase)
         }

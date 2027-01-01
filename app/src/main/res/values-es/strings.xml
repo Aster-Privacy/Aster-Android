@@ -2844,6 +2844,8 @@
     <string name="link_device_confirm_action">Vincular dispositivo</string>
     <string name="link_device_success_title">Dispositivo vinculado</string>
     <string name="link_device_success_description">%1$s ya puede terminar la configuración y abrir tu buzón.</string>
+    <string name="link_device_proof_label">Código de confirmación</string>
+    <string name="link_device_proof_hint">Si tu nuevo dispositivo pide un código, introduce este. Mantén esta pantalla abierta hasta que el nuevo dispositivo termine de iniciar sesión.</string>
     <string name="link_device_link_another">Vincular otro dispositivo</string>
     <string name="link_device_type_desktop">App de escritorio</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

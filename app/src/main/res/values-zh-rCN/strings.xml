@@ -2808,6 +2808,8 @@
     <string name="link_device_confirm_action">关联设备</string>
     <string name="link_device_success_title">已关联设备</string>
     <string name="link_device_success_description">%1$s 现在可以完成设置并打开您的邮箱。</string>
+    <string name="link_device_proof_label">确认码</string>
+    <string name="link_device_proof_hint">如果新设备要求输入代码，请输入此代码。在新设备完成登录之前，请保持此屏幕打开。</string>
     <string name="link_device_link_another">关联其他设备</string>
     <string name="link_device_type_desktop">桌面应用</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

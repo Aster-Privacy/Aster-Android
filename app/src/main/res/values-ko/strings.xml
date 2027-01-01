@@ -2808,6 +2808,8 @@
     <string name="link_device_confirm_action">기기 연결</string>
     <string name="link_device_success_title">기기가 연결됨</string>
     <string name="link_device_success_description">이제 %1$s에서 설정을 완료하고 메일함을 열 수 있습니다.</string>
+    <string name="link_device_proof_label">확인 코드</string>
+    <string name="link_device_proof_hint">새 기기에서 코드를 요청하면 이 코드를 입력하세요. 새 기기에서 로그인이 완료될 때까지 이 화면을 열어 두세요.</string>
     <string name="link_device_link_another">다른 기기 연결</string>
     <string name="link_device_type_desktop">데스크톱 앱</string>
     <string name="link_device_type_bridge">Aster Bridge</string>

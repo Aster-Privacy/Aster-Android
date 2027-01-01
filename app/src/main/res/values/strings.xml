@@ -3082,6 +3082,8 @@
     <string name="link_device_confirm_action">Link device</string>
     <string name="link_device_success_title">Device linked</string>
     <string name="link_device_success_description">%1$s can now finish setting up and open your mailbox.</string>
+    <string name="link_device_proof_label">Confirmation code</string>
+    <string name="link_device_proof_hint">If your new device asks for a code, enter this one. Keep this screen open until the new device finishes signing in.</string>
     <string name="link_device_link_another">Link another device</string>
     <string name="link_device_type_desktop">Desktop app</string>
     <string name="link_device_type_bridge">Aster Bridge</string>
