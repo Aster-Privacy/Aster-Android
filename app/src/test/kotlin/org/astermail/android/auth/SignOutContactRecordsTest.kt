@@ -39,6 +39,7 @@ import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,7 +64,9 @@ class SignOutContactRecordsTest {
 
     @Before
     fun set_up() {
+        SecurePrefs.forget_for_test(RatchetIdentityPinStore.prefs_name)
         SecurePrefs.open_override = { app, name -> app.getSharedPreferences("test_$name", Context.MODE_PRIVATE) }
+        assertSame(stored, SecurePrefs.open(context, RatchetIdentityPinStore.prefs_name))
         pins = RatchetIdentityPinStore(context, session)
         every { accounts.get_all() } returns emptyList()
     }
@@ -71,6 +74,7 @@ class SignOutContactRecordsTest {
     @After
     fun tear_down() {
         SecurePrefs.open_override = null
+        SecurePrefs.forget_for_test(RatchetIdentityPinStore.prefs_name)
         listOf("open_listeners", "close_listeners").forEach { name ->
             val field = LockKeyHolder::class.java.getDeclaredField(name).apply { isAccessible = true }
             (field.get(LockKeyHolder) as CopyOnWriteArrayList<*>).clear()

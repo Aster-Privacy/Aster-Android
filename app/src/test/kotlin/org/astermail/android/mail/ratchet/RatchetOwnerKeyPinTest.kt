@@ -662,6 +662,32 @@ class RatchetOwnerKeyPinTest {
     }
 
     @Test
+    fun `one approval settles the review and a different key named in a message`() = runTest {
+        sign_in("user_0")
+        store.mark_sent_to(contact, "AAAA")
+        store.keep_for_return("user_0", "me@astermail.org")
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        store.record_owner_evidence(contact, first_identity, "CCCC")
+
+        assertTrue(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+
+        assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
+        assertEquals(AccountKeyStanding.APPROVED, standing())
+        assertEquals(AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing("CCCC"))
+
+        store.settle_account_key("user_1", contact, "AAAA")
+        store.mark_sent_to(contact, "AAAA")
+        sign_in()
+        assertFalse(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.PROVEN, standing())
+        assertEquals(AccountKeyStanding.PROVEN, store.file_key_standing(contact, "AAAA"))
+    }
+
+    @Test
     fun `an encrypted contact of an earlier account keeps its route until it is changed`() = runTest {
         sign_in("user_0")
         store.pin_owner_key_if_absent("peer@custom.example", "AAAA")
