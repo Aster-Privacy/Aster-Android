@@ -790,6 +790,46 @@ class auth_work_dispatch_test {
     }
 
     @Test
+    fun switching_accounts_during_the_delete_request_keeps_the_new_account() = runBlocking {
+        val next_account = "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809"
+        var current = account_id
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        every { session_key_store.get_user_id() } answers { current }
+        coEvery { auth_api.delete_account(any()) } coAnswers { current = next_account }
+
+        val result = repository().delete_account("current-password") { error("no key was asked for") }
+
+        assertTrue("${result.exceptionOrNull()}", result.isSuccess)
+        verify(exactly = 0) { session_key_store.clear() }
+        coVerify(exactly = 0) { token_store.clear() }
+        verify(exactly = 0) { account_store.remove(next_account) }
+        verify(exactly = 0) { session_snapshot_store.remove(next_account) }
+        verify(exactly = 1) { account_store.remove(account_id) }
+        verify(exactly = 1) { session_snapshot_store.remove(account_id) }
+    }
+
+    @Test
+    fun a_rejected_key_reads_as_a_failed_key_check() = runBlocking {
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(any()) } answers {
+            val sent = firstArg<org.astermail.android.api.auth.DeleteAccountRequest>()
+            val code = if (sent.hardware_key_assertion == null) "SECURITY_KEY_REQUIRED" else "INVALID_TWO_FACTOR_CODE"
+            throw org.astermail.android.api.ApiError.ValidationError(listOf("key"), code = code)
+        }
+
+        val result = repository().delete_account("current-password") {
+            org.astermail.android.api.security.StepUpKeyAssertion(
+                raw_id = "credential",
+                response = org.astermail.android.api.auth.WebAuthnAssertionData("auth-data", "client-data", "signature"),
+                challenge_token = "token",
+            )
+        }
+
+        assertTrue("${result.exceptionOrNull()}", result.exceptionOrNull() is PasskeyFailedException)
+        verify(exactly = 0) { session_key_store.clear() }
+    }
+
+    @Test
     fun a_failed_key_check_keeps_the_account() = runBlocking {
         every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
         coEvery { auth_api.delete_account(any()) } throws

@@ -23,6 +23,7 @@ package org.astermail.android.auth
 
 import org.astermail.android.BuildConfig
 import org.astermail.android.guard.guard_step_up_rejection
+import org.astermail.android.is_rejected_second_factor_code
 import org.astermail.android.settings.account_proof_prompts
 import org.astermail.android.settings.reauth_demand_of
 import org.astermail.android.settings.run_with_reauth
@@ -3642,8 +3643,13 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    private fun owner_is_current(owner: String?): Boolean {
+        val current = session_key_store.get_user_id()
+        return if (owner == null) current == null else same_account(owner, current)
+    }
+
     private fun check_same_account(owner: String?) {
-        if (session_key_store.get_user_id() != owner) {
+        if (!owner_is_current(owner)) {
             throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
         }
     }
@@ -3656,23 +3662,28 @@ class AuthRepository @Inject constructor(
     ): Result<Unit> = runCatching {
         require(password.isNotBlank()) { "password required" }
         val owner = session_key_store.get_user_id()
+        val owner_email = session_key_store.get_user_email()
         val password_hash = derive_password_hash_b64(password)
             ?: throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
         run_with_reauth(password_hash, totp_code, key_assertion) { proof ->
             check_same_account(owner)
-            auth_api.delete_account(
-                DeleteAccountRequest(
-                    password_hash = proof.password_hash,
-                    totp_code = proof.totp_code,
-                    hardware_key_assertion = proof.hardware_key_assertion,
-                ),
-            )
+            try {
+                auth_api.delete_account(
+                    DeleteAccountRequest(
+                        password_hash = proof.password_hash,
+                        totp_code = proof.totp_code,
+                        hardware_key_assertion = proof.hardware_key_assertion,
+                    ),
+                )
+            } catch (t: ApiError) {
+                val rejected = t is ApiError.InvalidCredentials || is_rejected_second_factor_code(t)
+                throw if (proof.hardware_key_assertion != null && rejected) PasskeyFailedException(t) else t
+            }
         }
         withContext(NonCancellable) {
             withContext(Dispatchers.IO) {
-                val current_id = session_key_store.get_user_id()
-                val current_email = session_key_store.get_user_email()
-                prepare_account_change()
+                val current_id = owner ?: session_key_store.get_user_id()
+                val current_email = owner_email
                 on_pin_thread {
                     runCatching {
                         login_pins.unpin(LoginProof.account_pin_keys(current_id, current_email))
@@ -3680,12 +3691,19 @@ class AuthRepository @Inject constructor(
                     }
                     runCatching { login_salt_records.remove(login_record_keys(null, current_email)) }
                 }
-                SessionRefreshGate.mutex.withLock {
+                val cleared = SessionRefreshGate.mutex.withLock {
+                    if (!owner_is_current(owner)) return@withLock false
+                    prepare_account_change()
                     token_store.clear()
                     api_client.clear_csrf()
                     api_client.invalidate_bearer_cache()
                     session_key_store.clear()
                     account_proof_prompts.clear()
+                    true
+                }
+                if (!cleared) {
+                    owner?.let { remove_stored_account(it) }
+                    return@withContext
                 }
                 org.astermail.android.folders.folder_lock_store.lock_all()
                 mail_repository.clear_account_data()
