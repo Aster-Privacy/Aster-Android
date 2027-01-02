@@ -116,11 +116,13 @@ class SelfSendPolicyTest {
     }
 
     @Test
-    fun `hidden recipients alone still fall back to your own address for the shared body`() = runTest {
+    fun `hidden recipients alone leave the shared body sealed to your own key`() = runTest {
         val hidden = "secret@astermail.org"
         val sealed = seal(emptyList(), listOf(hidden))
-        assertEquals(listOf(listOf(me), listOf(hidden)), ratchet_calls)
-        assertEquals("ratchet:$hidden", sealed.recipient_bodies[hidden])
+        assertEquals(listOf(listOf(hidden)), ratchet_calls)
+        assertEquals(listOf(me), own_calls)
+        assertEquals("pgp:$me", sealed.shared_body)
+        assertEquals(mapOf(hidden to "ratchet:$hidden"), sealed.recipient_bodies)
     }
 
     @Test
