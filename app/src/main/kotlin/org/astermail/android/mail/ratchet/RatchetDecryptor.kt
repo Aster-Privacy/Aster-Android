@@ -1892,7 +1892,7 @@ class RatchetDecryptor @Inject constructor(
 
     private fun recovery_lane_candidates(own_address: String? = null): List<RecoveryLaneCandidate> {
         val candidates = mutableListOf<RecoveryLaneCandidate>()
-        address_directory.receiver_key_sets(own_address).forEach { set ->
+        address_directory.receiver_key_sets(own_address, keep_without_pq = true).forEach { set ->
             candidates.add(
                 RecoveryLaneCandidate(
                     own_keys = RecoveryLane.OwnKeys(

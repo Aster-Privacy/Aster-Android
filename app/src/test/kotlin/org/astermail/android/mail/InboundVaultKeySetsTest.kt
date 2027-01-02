@@ -24,6 +24,7 @@ package org.astermail.android.mail
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import org.astermail.android.mail.ratchet.expand_pq_identity_secret
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -144,6 +145,30 @@ class InboundVaultKeySetsTest {
             plaintext(),
             open("pq_hybrid", fallback_inbound_key_sets(local, vault_inbound_key_sets(vault, ::no_seed))),
         )
+    }
+
+    @Test
+    fun every_shape_of_history_entry_opens_the_shared_hybrid_vector() {
+        every { android.util.Base64.encodeToString(any<ByteArray>(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg<ByteArray>())
+        }
+        val secrets = mapOf(
+            "ratchet_pq_identity_seed" to vectors.getString("recipient_ml_kem768_seed_b64"),
+            "ratchet_pq_identity_key" to vectors.getString("recipient_ml_kem768_decapsulation_key_b64"),
+        )
+        for ((field, secret) in secrets) {
+            val paired = JSONObject().put("ratchet_identity_key", recipient_jwk()).put(field, secret)
+            val unpaired = JSONObject().put(field, secret)
+            for ((current, entry) in listOf(stale_jwk() to paired, recipient_jwk() to unpaired)) {
+                val vault = JSONObject()
+                    .put("ratchet_identity_key", current)
+                    .put("ratchet_pq_identity_key", stale_pq_secret())
+                    .put("ratchet_previous_keys", JSONArray().put(entry))
+                val key_sets = vault_inbound_key_sets(vault) { expand_pq_identity_secret(it) }
+
+                assertArrayEquals(field, plaintext(), open("pq_hybrid", key_sets))
+            }
+        }
     }
 
     @Test

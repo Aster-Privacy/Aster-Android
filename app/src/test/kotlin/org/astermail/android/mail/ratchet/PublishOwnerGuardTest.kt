@@ -371,6 +371,8 @@ class PublishOwnerGuardTest {
         val session_key_store = mockk<SessionKeyStore>()
         val token_store = mockk<TokenStore>()
         every { session_key_store.get_user_id() } returns "user-a"
+        every { session_key_store.get_ratchet_identity_jwk() } returns jwk
+        every { session_key_store.get_ratchet_identity_public_b64() } returns public
         every { token_store.refresh_token } returns jwt("user-b")
         every { token_store.access_token } returns jwt("user-b")
         val store = RecoveryLaneKeyStore(api, session_key_store, token_store)

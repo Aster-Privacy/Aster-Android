@@ -2272,8 +2272,9 @@ class AuthRepository @Inject constructor(
 
                 org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)
                 val vault_key_fingerprints = org.astermail.android.mail.ratchet.collect_vault_key_fingerprints(vault_obj)
+                val history_reader = org.astermail.android.mail.ratchet.PqSecretReader()
                 val absorbed_history_digests = absorbed_history_rows_field(covered_history_rows) { row ->
-                    history_kept_by(vault_obj, listOf(row))
+                    history_kept_by(vault_obj, listOf(row), history_reader)
                 }
 
                 val updated_vault_bytes = vault_obj.toString().toByteArray(Charsets.UTF_8)
