@@ -4131,6 +4131,7 @@
     <string name="route_change_confirm">Wyślij bez szyfrowania</string>
     <string name="route_change_notice">Na tym urządzeniu jest zapis szyfrowania end-to-end dla %1$s, ale serwer zgłasza teraz adres spoza Aster. Przed wysłaniem potwierdź to z odbiorcą innym kanałem.</string>
     <string name="recipient_lookup_unavailable">Nie udało się potwierdzić sposobu dostarczenia wiadomości do %1$s. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="recipient_key_unconfirmed">Nie udało się sprawdzić klucza szyfrowania dla %1$s, więc wiadomość nie została wysłana. Spróbuj ponownie później. Jeśli problem się powtarza, użyj innego adresu tej osoby.</string>
     <string name="draft_send_options_review">Przed wysłaniem ustaw ponownie hasło lub termin wygaśnięcia albo je usuń.</string>
     <string name="draft_password_protected">Chronione hasłem</string>
     <string name="conversation_stack">Konwersacje w stosach</string>

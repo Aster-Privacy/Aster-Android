@@ -4090,6 +4090,7 @@
     <string name="route_change_confirm">Enviar sin cifrado</string>
     <string name="route_change_notice">Este dispositivo tiene un registro de cifrado de extremo a extremo para %1$s, pero el servidor indica ahora una dirección externa a Aster. Compruébalo con el destinatario por otro canal antes de enviar.</string>
     <string name="recipient_lookup_unavailable">No se pudo confirmar cómo entregar el mensaje a %1$s. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="recipient_key_unconfirmed">No se pudo comprobar la clave de cifrado de %1$s, por lo que el mensaje no se envió. Vuelve a intentarlo más tarde. Si sigue ocurriendo, usa otra dirección de esta persona.</string>
     <string name="draft_send_options_review">Antes de enviar, vuelve a definir la contraseña o la caducidad, o quítalas.</string>
     <string name="draft_password_protected">Protegido con contraseña</string>
     <string name="conversation_stack">Conversaciones apiladas</string>

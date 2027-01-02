@@ -4131,6 +4131,7 @@
     <string name="route_change_confirm">Отправить без шифрования</string>
     <string name="route_change_notice">На этом устройстве есть запись о сквозном шифровании для %1$s, но сервер теперь сообщает, что адрес находится вне Aster. Перед отправкой уточните это у получателя по другому каналу.</string>
     <string name="recipient_lookup_unavailable">Не удалось определить, как доставить сообщение для %1$s. Проверьте подключение и повторите попытку.</string>
+    <string name="recipient_key_unconfirmed">Не удалось проверить ключ шифрования для %1$s, поэтому сообщение не отправлено. Повторите попытку позже. Если это повторяется, используйте другой адрес этого человека.</string>
     <string name="draft_send_options_review">Перед отправкой задайте пароль или срок действия заново либо удалите их.</string>
     <string name="draft_password_protected">Защищено паролем</string>
     <string name="conversation_stack">Стопки переписок</string>

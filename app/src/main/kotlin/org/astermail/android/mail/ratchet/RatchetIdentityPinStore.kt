@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail.ratchet
 
+import org.astermail.android.crypto.CryptoNative
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import android.content.Context
 import javax.inject.Inject
@@ -79,6 +80,18 @@ class RatchetIdentityPinStore @Inject constructor(
 
     @Volatile
     private var indexed_names: Pair<String, Map<String, Set<String>>>? = null
+
+    @Volatile
+    private var earlier_contacts: EarlierContacts? = null
+
+    private class EarlierContacts(
+        val scope: String,
+        val own_email: String,
+        val own_addresses: Set<String>,
+        val accounts: List<String>,
+        val names: Map<String, Boolean>,
+        val conversations: Set<String>,
+    )
 
     private val account_index_lock = Any()
     private var account_index: AccountBoundIndex? = null
@@ -843,6 +856,105 @@ class RatchetIdentityPinStore @Inject constructor(
                 (saved == null && is_contact_known(scope, contact))
         }
 
+    suspend fun keep_for_return(account_id: String, own_email: String?): Unit = mutex.withLock {
+        val own = own_email?.let { normalize_email(it) } ?: return@withLock
+        if (account_id.isBlank()) return@withLock
+        prefs.edit().putString(scoped(account_id, return_address_key), PinIdentity.canonical_id(own)).commit()
+        earlier_contacts = null
+    }
+
+    suspend fun remember_sign_in_address(account_id: String, address_hash: String): Unit = mutex.withLock {
+        if (account_id.isBlank() || address_hash.isBlank()) return@withLock
+        prefs.edit().putString(scoped(account_id, sign_in_address_key), address_hash).commit()
+        earlier_contacts = null
+    }
+
+    fun awaits_return_review(email: String): Boolean {
+        val contact = contact_of(email) ?: return false
+        return awaits_return_review(refresh_scope(), contact)
+    }
+
+    private fun awaits_return_review(scope: String, contact: PinContact): Boolean =
+        contact_marker(scope, return_held_prefix, contact) != null ||
+            (
+                !read_boolean(scope, "$sent_to_prefix${contact.id}") &&
+                    !is_own_contact(scope, contact) &&
+                    earlier_record(scope, contact) != null
+                )
+
+    suspend fun hold_return_review(email: String): Unit = mutex.withLock {
+        val contact = contact_of(email) ?: throw IllegalStateException("contact unavailable")
+        val scope = refresh_scope()
+        if (contact_marker(scope, return_held_prefix, contact) != null) return@withLock
+        val editor = prefs.edit()
+        write_contact_value(editor, scope, return_held_prefix, contact, marker_value)
+        check(editor.commit()) { "saved contact history unavailable" }
+        indexed_names = null
+    }
+
+    private fun is_own_contact(scope: String, contact: PinContact): Boolean {
+        val saved = own_address_sources.flatMap { read_string(scope, own_addresses_key + it)?.split(separator).orEmpty() }
+        return (saved + listOfNotNull(session_key_store.get_user_email()))
+            .filter { it.isNotBlank() }
+            .any { PinIdentity.canonical_id(it) == contact.id }
+    }
+
+    private fun earlier_contacts_of(scope: String): EarlierContacts? {
+        val own = session_key_store.get_user_email()?.let { normalize_email(it) } ?: return null
+        if (scope.isEmpty()) return null
+        return earlier_contacts?.takeIf { it.scope == scope && it.own_email == own }
+            ?: read_earlier_contacts(scope, own).also { earlier_contacts = it }
+    }
+
+    private fun earlier_record(scope: String, contact: PinContact): Boolean? {
+        val known = earlier_contacts_of(scope) ?: return null
+        known.names[contact.id]?.let { return it }
+        if (known.conversations.isEmpty()) return null
+        val is_known = known.own_addresses.flatMap { address_forms(it) }.any { mine ->
+            address_forms(contact.id).any { X3dh.derive_conversation_id(mine, it) in known.conversations }
+        }
+        return if (is_known) false else null
+    }
+
+    private fun read_earlier_contacts(scope: String, own: String): EarlierContacts {
+        val saved = prefs.all
+        val own_id = PinIdentity.canonical_id(own)
+        val own_prefix = RatchetIdentityPinRules.account_key_prefix(scope)
+        val typed = saved[own_prefix + sign_in_address_key] as? String
+        val returned = saved.entries
+            .filter { (key, value) ->
+                RatchetIdentityPinRules.is_account_scoped(key) && key.endsWith("/$return_address_key") &&
+                    !key.startsWith(own_prefix) && value is String &&
+                    (
+                        value == own_id || (
+                            typed != null && (
+                                typed == CryptoNative.hash_email(value) ||
+                                    typed == CryptoNative.hash_email_keeping_dots(value) ||
+                                    typed == saved[key.removeSuffix(return_address_key) + sign_in_address_key]
+                                )
+                            )
+                        )
+            }
+        val earlier = returned.map { it.key.removeSuffix(return_address_key) }
+        val names = HashMap<String, Boolean>()
+        val conversations = HashSet<String>()
+        for (key in saved.keys) {
+            val account = earlier.firstOrNull { key.startsWith(it) } ?: continue
+            val entry = key.removePrefix(account)
+            val prefix = earlier_contact_prefixes.firstOrNull { entry.startsWith(it) }
+            when {
+                prefix != null -> {
+                    val id = PinIdentity.stored_name_id(entry.removePrefix(prefix))
+                    names[id] = names[id] == true || prefix == owner_prefix
+                }
+                entry.startsWith(conversation_pin_prefix) -> conversations.add(entry.removePrefix(conversation_pin_prefix))
+            }
+        }
+        val accounts = earlier.map { it.removeSuffix("/").substringAfter('/') }
+        val own_addresses = setOf(own) + returned.mapNotNull { it.value as? String }
+        return EarlierContacts(scope, own, own_addresses, accounts, names, conversations)
+    }
+
     private fun owner_origin(scope: String, contact: PinContact): String {
         contact_marker(scope, owner_origin_prefix, contact)?.let { return it }
         val is_settled = read_boolean(scope, "$sent_to_prefix${contact.id}") ||
@@ -866,6 +978,7 @@ class RatchetIdentityPinStore @Inject constructor(
             val origin = owner_origin(scope, contact)
             val is_same_key = saved.all { it.equals(owner_fingerprint.trim(), ignoreCase = true) }
             when {
+                awaits_return_review(scope, contact) -> AccountKeyReviewKind.UNCONFIRMED
                 !is_same_key || named_owner(scope, contact) != null || late == sent_marker_value ->
                     AccountKeyReviewKind.UNCONFIRMED
                 origin == earlier_origin_value && owner.state == SavedKeyState.FOUND ->
@@ -896,10 +1009,12 @@ class RatchetIdentityPinStore @Inject constructor(
             when {
                 served.isEmpty() || !is_readable -> AccountKeyStanding.UNPROVEN
                 saved != null && !saved.equals(served, ignoreCase = true) -> AccountKeyStanding.UNPROVEN
-                is_owner_confirmed(scope, contact, served) -> AccountKeyStanding.PROVEN
+                is_owner_confirmed(scope, contact, served) && !awaits_return_review(scope, contact) ->
+                    AccountKeyStanding.PROVEN
                 names_unsettled_owner(scope, contact, served) -> AccountKeyStanding.UNPROVEN
                 is_marked(owner_confirmed_prefix) || is_number_verified(email, served) -> AccountKeyStanding.PROVEN
                 is_marked(owner_approved_prefix) -> AccountKeyStanding.APPROVED
+                awaits_return_review(scope, contact) -> AccountKeyStanding.UNPROVEN
                 earlier != null && !earlier.equals(served, ignoreCase = true) -> AccountKeyStanding.UNPROVEN
                 needs_review(scope, contact, saved) -> AccountKeyStanding.UNPROVEN
                 saved != null -> AccountKeyStanding.SAVED
@@ -995,6 +1110,10 @@ class RatchetIdentityPinStore @Inject constructor(
                 if (saved_key == null) {
                     editor.putString(scoped(scope, "$attachment_key_prefix${contact.id}"), approved)
                 }
+                if (saved_key == null && awaits_return_review(scope, contact) && earlier_record(scope, contact) == true) {
+                    editor.putString(scoped(scope, owner_key(contact.id)), approved)
+                }
+                write_contact_value(editor, scope, return_held_prefix, contact, null)
                 val saved = editor.commit()
                 indexed_names = null
                 saved
@@ -2211,7 +2330,8 @@ class RatchetIdentityPinStore @Inject constructor(
         val scope = refresh_scope()
         val contacts = route_contacts(recipient_email)
         val accepted = contacts.firstOrNull() ?: return false
-        if (contacts.none { has_encrypted_record(scope, it) }) return false
+        val scopes = listOf(scope) + earlier_contacts_of(scope)?.accounts.orEmpty()
+        if (scopes.none { saved -> contacts.any { has_encrypted_record(saved, it) } }) return false
         return contact_marker(scope, route_accepted_prefix, accepted) == null
     }
 
@@ -2552,6 +2672,7 @@ class RatchetIdentityPinStore @Inject constructor(
         val editor = prefs.edit()
         keys.filter { RatchetIdentityPinRules.belongs_to_account(it, account_id) }.forEach { editor.remove(it) }
         editor.commit()
+        earlier_contacts = null
         indexed_names = null
         synchronized(account_index_lock) { account_index = null }
         synchronized(pending_guard) {
@@ -2564,6 +2685,7 @@ class RatchetIdentityPinStore @Inject constructor(
 
     suspend fun clear(): Unit = mutex.withLock {
         prefs.edit().clear().commit()
+        earlier_contacts = null
         indexed_names = null
         synchronized(account_index_lock) { account_index = null }
         synchronized(pending_guard) {
@@ -2664,7 +2786,7 @@ class RatchetIdentityPinStore @Inject constructor(
         RatchetCrypto.b64_encode(RatchetCrypto.sha256(raw))
     }.getOrNull()
 
-    private fun pin_key(conversation_id: String): String = "pin_$conversation_id"
+    private fun pin_key(conversation_id: String): String = "$conversation_pin_prefix$conversation_id"
 
     private fun rooted_key(conversation_id: String): String = "rooted_$conversation_id"
 
@@ -2731,6 +2853,10 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val max_tracked_bootstraps = 64
         private const val lane_pinned_value = "1"
         private const val max_remembered_identities = 16
+        private const val conversation_pin_prefix = "pin_"
+        private const val return_address_key = "returnaddr"
+        private const val sign_in_address_key = "signinaddr"
+        private const val return_held_prefix = "returnheld_"
         private const val pending_key = "pending_identity_changes"
         private const val max_pending_changes = 50
         private const val ec_consumed_order_key = "ecused_order"
@@ -2824,6 +2950,8 @@ class RatchetIdentityPinStore @Inject constructor(
             bootstrap_seen_prefix,
             hosted_contact_prefix,
             route_accepted_prefix,
+            return_held_prefix,
         )
+        private val earlier_contact_prefixes = contact_prefixes + sent_to_prefix + attachment_key_prefix + proof_contact_prefix
     }
 }

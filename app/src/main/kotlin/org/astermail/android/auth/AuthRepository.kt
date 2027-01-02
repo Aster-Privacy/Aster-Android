@@ -1030,6 +1030,7 @@ class AuthRepository @Inject constructor(
             session_key_store.put_passphrase(password_bytes)
             session_key_store.put_password_salt(salt_bytes)
             runCatching { login_salt_records.put(login_record_keys(user_hash, login_resp.email), salt_bytes) }
+            runCatching { identity_pins.get().remember_sign_in_address(login_resp.user_id, user_hash) }
             session_key_store.put_user_id(login_resp.user_id)
             mail_repository.mark_account_live(login_resp.user_id)
             session_key_store.put_user_email(login_resp.email)
@@ -2511,6 +2512,11 @@ class AuthRepository @Inject constructor(
         return sign_out(remove_account = true)
     }
 
+    suspend fun logout_keeping_contact_records(): Result<Unit> {
+        forget_family_link()
+        return sign_out(remove_account = true, keeps_contact_records = true)
+    }
+
     private suspend fun forget_family_link() {
         withContext(NonCancellable) { runCatching { family_invites.get().forget_link() } }
     }
@@ -2558,6 +2564,7 @@ class AuthRepository @Inject constructor(
                     runCatching { mail_repository.clear_pending_actions(account.id) }
                 }
                 clear_account_caches(null)
+                runCatching { identity_pins.get().clear() }
                 runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, null) }
                 _active_account_id.value = null
                 _is_signed_in.value = false
@@ -2570,8 +2577,9 @@ class AuthRepository @Inject constructor(
     private suspend fun sign_out(
         remove_account: Boolean,
         expected_account_id: String? = null,
+        keeps_contact_records: Boolean = !remove_account,
     ): Result<Unit> = run_sign_out(
-        wipe = { sign_out_internal(remove_account, expected_account_id) },
+        wipe = { sign_out_internal(remove_account, expected_account_id, keeps_contact_records) },
         notify_server = { tokens -> notify_server_of_sign_out(tokens, remove_account) },
     )
 
@@ -2637,6 +2645,7 @@ class AuthRepository @Inject constructor(
     private suspend fun sign_out_internal(
         remove_account: Boolean,
         expected_account_id: String? = null,
+        keeps_contact_records: Boolean = false,
     ): SignOutTokens? {
         val current_id = session_key_store.get_user_id()
         if (expected_account_id != null && !same_account(expected_account_id, current_id)) return null
@@ -2671,7 +2680,16 @@ class AuthRepository @Inject constructor(
         runCatching { mail_repository.clear_account_data() }
         runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
         runCatching { current_id?.let { mail_repository.forget_seal_marks(it) } }
-        runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
+        runCatching {
+            current_id?.let {
+                if (keeps_contact_records) {
+                    val own_email = current_email ?: account_store.get_all().firstOrNull { saved -> saved.id == it }?.email
+                    identity_pins.get().keep_for_return(it, own_email)
+                } else {
+                    identity_pins.get().clear_account(it)
+                }
+            }
+        }
         runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
         runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
         runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }

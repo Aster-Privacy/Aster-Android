@@ -417,6 +417,15 @@ class SendFailureClassificationTest {
     }
 
     @Test
+    fun `a contact without a key to review can be retried and has its own reason`() {
+        val cause = org.astermail.android.mail.ratchet.RecipientKeyMissingException("friend@astermail.org")
+        val err = IllegalStateException("held", cause)
+
+        assertEquals(SendFailureReason.KEY_MISSING, send_failure_reason_for(err))
+        assertFalse(is_permanent_send_failure_cause(err))
+    }
+
+    @Test
     fun `a waiting comparison has its own reason`() {
         val cause = org.astermail.android.mail.ratchet.RecipientComparisonRequiredException("friend@astermail.org")
         assertEquals(

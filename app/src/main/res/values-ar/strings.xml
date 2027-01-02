@@ -4198,6 +4198,7 @@
     <string name="route_change_confirm">الإرسال بدون تشفير</string>
     <string name="route_change_notice">يوجد على هذا الجهاز سجل تشفير تام بين الطرفين لـ %1$s، لكن الخادم يفيد الآن بأن العنوان خارج Aster. تحقق مع المُستلِم عبر قناة أخرى قبل الإرسال.</string>
     <string name="recipient_lookup_unavailable">تعذر التأكد من طريقة التسليم إلى %1$s. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="recipient_key_unconfirmed">تعذر التحقق من مفتاح تشفير %1$s، لذلك لم تُرسل الرسالة. حاول مرة أخرى لاحقًا. إذا استمر ذلك، فاستخدم عنوانًا آخر لهذا الشخص.</string>
     <string name="draft_send_options_review">عيّن كلمة المرور أو تاريخ انتهاء الصلاحية مرة أخرى، أو أزلهما، قبل الإرسال.</string>
     <string name="draft_password_protected">محمية بكلمة مرور</string>
     <string name="conversation_stack">المحادثات المكدسة</string>

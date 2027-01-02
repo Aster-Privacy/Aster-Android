@@ -29,6 +29,7 @@ import org.astermail.android.api.server_supplied_detail
 import org.astermail.android.auth.LegacyLoginSaltException
 import org.astermail.android.auth.LoginSaltCheck
 import org.astermail.android.guard.guard_specific_error_text
+import org.astermail.android.mail.ratchet.RecipientKeyMissingException
 import org.astermail.android.mail.ratchet.RecipientLookupUnavailableException
 import org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException
 
@@ -185,9 +186,15 @@ internal fun recipient_route_error_text(context: Context, t: Throwable): String?
     org.astermail.android.mail.comparison_contact_of(t)?.let { contact ->
         return context.getString(R.string.outbox_failed_reason_compare, contact)
     }
-    val recipient = causes.filterIsInstance<RecipientLookupUnavailableException>().firstOrNull()?.recipient
+    val lookup = causes.filterIsInstance<RecipientLookupUnavailableException>().firstOrNull()
+    val recipient = lookup?.recipient
     if (recipient.isNullOrBlank()) return null
-    return context.getString(R.string.recipient_lookup_unavailable, recipient)
+    val message = if (lookup is RecipientKeyMissingException) {
+        R.string.recipient_key_unconfirmed
+    } else {
+        R.string.recipient_lookup_unavailable
+    }
+    return context.getString(message, recipient)
 }
 
 fun localized_api_error(context: Context, t: Throwable, fallback: String): String {

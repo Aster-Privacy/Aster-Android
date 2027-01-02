@@ -3199,6 +3199,10 @@ class MailRepository @Inject constructor(
                 }
                 ?.recipient
                 ?.let { setOf(HostedRecipientDirectory.normalize(it)) }
+            ?: causes.filterIsInstance<org.astermail.android.mail.ratchet.RecipientKeyMissingException>()
+                .firstOrNull()
+                ?.recipient
+                ?.let { setOf(HostedRecipientDirectory.normalize(it)) }
             ?: return emptyList()
         return outbox_recipients(row).mapIndexedNotNull { position, address ->
             position.takeIf { HostedRecipientDirectory.normalize(address) in held }
@@ -12288,6 +12292,7 @@ enum class SendFailureReason(val code: String) {
     RECIPIENT_NOT_FOUND("recipient_not_found"),
     ROUTE_CHANGED("route_changed"),
     KEY_UNCONFIRMED("key_unconfirmed"),
+    KEY_MISSING("key_missing"),
     KEY_REVIEW("key_review"),
     COMPARISON_REQUIRED("comparison_required"),
     OTHER("other"),
@@ -12341,6 +12346,8 @@ internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when 
         SendFailureReason.ROUTE_CHANGED
     has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException } ->
         SendFailureReason.KEY_UNCONFIRMED
+    has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientKeyMissingException } ->
+        SendFailureReason.KEY_MISSING
     has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientComparisonRequiredException } ->
         SendFailureReason.COMPARISON_REQUIRED
     has_cause(err) { it is WeakMessagePasswordException } -> SendFailureReason.WEAK_PASSWORD

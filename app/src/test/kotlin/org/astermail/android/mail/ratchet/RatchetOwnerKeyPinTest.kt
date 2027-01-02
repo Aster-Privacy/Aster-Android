@@ -592,6 +592,175 @@ class RatchetOwnerKeyPinTest {
     }
 
     @Test
+    fun `a contact of an earlier account at this address is reviewed once`() = runTest {
+        val conversation = X3dh.derive_conversation_id("me@astermail.org", contact)
+        val saves = mapOf<String, suspend () -> Unit>(
+            "account key" to { store.pin_owner_key_if_absent(contact, "AAAA") },
+            "sent text" to { store.mark_sent_to(contact, "AAAA") },
+            "received mail" to { store.remember_sender_identity(contact, first_identity) },
+            "conversation key" to { values["acct/user_0/pin_$conversation"] = "saved" },
+        )
+        for ((name, save) in saves) {
+            values.clear()
+            sign_in("user_0")
+            save()
+            store.keep_for_return("user_0", "Me@astermail.org")
+            sign_in()
+
+            assertTrue(name, store.awaits_return_review(contact))
+            assertFalse(name, store.awaits_return_review("new@astermail.org"))
+            assertFalse(name, store.awaits_return_review("me@astermail.org"))
+            assertEquals(name, AccountKeyStanding.UNPROVEN, standing())
+            assertEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+            assertEquals(name, AccountKeyReviewKind.UNCONFIRMED, store.file_review_kind(contact, "AAAA"))
+
+            assertTrue(name, store.approve_account_key("user_1", contact, "AAAA"))
+            assertEquals(name, AccountKeyStanding.APPROVED, standing())
+            assertEquals(name, if (name == "account key") "AAAA" else null, store.owner_key_pin(contact))
+            assertEquals(name, AccountKeyStanding.UNPROVEN, standing("BBBB"))
+            store.settle_account_key("user_1", contact, "AAAA")
+            store.mark_sent_to(contact, "AAAA")
+            sign_in()
+            assertFalse(name, store.awaits_return_review(contact))
+            assertEquals(name, AccountKeyStanding.PROVEN, standing())
+            assertEquals(name, AccountKeyStanding.PROVEN, store.file_key_standing(contact, "AAAA"))
+        }
+    }
+
+    @Test
+    fun `mail opened after the return does not replace the review`() = runTest {
+        sign_in("user_0")
+        store.mark_sent_to(contact, "AAAA")
+        store.keep_for_return("user_0", "me@astermail.org")
+        sign_in()
+        store.check_sender_key(contact, "BBBB", 1L)
+        store.remember_sender_identity(contact, first_identity)
+
+        assertTrue(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing("BBBB"))
+        assertTrue(store.approve_account_key("user_1", contact, "BBBB"))
+        assertEquals(AccountKeyStanding.APPROVED, standing("BBBB"))
+    }
+
+    @Test
+    fun `a key named in a message does not replace the review`() = runTest {
+        sign_in("user_0")
+        store.mark_sent_to(contact, "AAAA")
+        store.keep_for_return("user_0", "me@astermail.org")
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        store.record_owner_evidence(contact, first_identity, "BBBB")
+
+        assertEquals(AccountKeyStanding.UNPROVEN, standing("BBBB"))
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+
+        assertTrue(store.approve_account_key("user_1", contact, "BBBB"))
+        store.settle_account_key("user_1", contact, "BBBB")
+        store.mark_sent_to(contact, "BBBB")
+        assertEquals(AccountKeyStanding.PROVEN, standing("BBBB"))
+        assertEquals(AccountKeyStanding.PROVEN, store.file_key_standing(contact, "BBBB"))
+    }
+
+    @Test
+    fun `an encrypted contact of an earlier account keeps its route until it is changed`() = runTest {
+        sign_in("user_0")
+        store.pin_owner_key_if_absent("peer@custom.example", "AAAA")
+        store.mark_sent_to("friend@outside.example", null)
+        sign_in()
+        assertFalse(store.is_external_route_held("peer@custom.example"))
+
+        store.keep_for_return("user_0", "me@astermail.org")
+        assertTrue(store.is_external_route_held("peer@custom.example"))
+        assertTrue(store.is_external_route_held("peer+news@custom.example"))
+        assertFalse(store.is_external_route_held("friend@outside.example"))
+
+        assertTrue(store.accept_external_route("peer@custom.example"))
+        assertFalse(store.is_external_route_held("peer@custom.example"))
+    }
+
+    @Test
+    fun `a contact without an account key stays in review`() = runTest {
+        sign_in("user_0")
+        store.mark_sent_to(contact, "AAAA")
+        store.keep_for_return("user_0", "me@astermail.org")
+        sign_in()
+        store.hold_return_review(contact)
+        sign_in()
+
+        assertTrue(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+        assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
+        assertFalse(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.APPROVED, standing())
+    }
+
+    @Test
+    fun `contacts of an account with another address or without kept records are not reviewed`() = runTest {
+        sign_in("user_0")
+        store.mark_sent_to(contact, "AAAA")
+        sign_in()
+        assertFalse(store.awaits_return_review(contact))
+
+        store.keep_for_return("user_0", "other@astermail.org")
+        assertFalse(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.FIRST_CONTACT, standing())
+
+        store.keep_for_return("user_0", "me@astermail.org")
+        assertTrue(store.awaits_return_review(contact))
+        store.clear_account("user_0")
+        assertFalse(store.awaits_return_review(contact))
+    }
+
+    private fun mock_base64() {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+    }
+
+    @Test
+    fun `contacts are reviewed when the typed address is the one of an earlier account`() = runTest {
+        mock_base64()
+        val typed = org.astermail.android.crypto.CryptoNative.hash_email("first@astermail.org")
+        sign_in("user_0")
+        store.mark_sent_to(contact, "AAAA")
+        store.keep_for_return("user_0", "first@astermail.org")
+        store.remember_sign_in_address("user_1", "another address")
+        sign_in()
+        assertFalse(store.awaits_return_review(contact))
+
+        store.remember_sign_in_address("user_1", typed)
+        assertTrue(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+    }
+
+    @Test
+    fun `contacts of every earlier account with the same typed address are reviewed`() = runTest {
+        mock_base64()
+        sign_in("user_0")
+        store.remember_sign_in_address("user_0", "typed")
+        store.mark_sent_to(contact, "AAAA")
+        store.keep_for_return("user_0", "other@astermail.org")
+        store.remember_sign_in_address("user_1", "typed")
+        sign_in()
+
+        assertTrue(store.awaits_return_review(contact))
+        assertFalse(store.awaits_return_review("new@astermail.org"))
+    }
+
+    @Test
+    fun `the same account is not reviewed after it signs in again`() = runTest {
+        sign_in()
+        store.mark_sent_to(contact, "AAAA")
+        store.keep_for_return("user_1", "me@astermail.org")
+        sign_in()
+
+        assertFalse(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.SAVED, standing())
+    }
+
+    @Test
     fun `the first file to someone who wrote first is reviewed once`() = runTest {
         val saves = mapOf<String, suspend () -> Unit>(
             "no key" to { },

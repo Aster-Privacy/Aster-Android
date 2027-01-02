@@ -451,6 +451,7 @@ class RatchetEncryptor @Inject constructor(
         val unsigned_recipients = linkedMapOf<String, String?>()
         val unverified = mutableSetOf<String>()
         val downgraded = mutableSetOf<String>()
+        recipients.forEach { require_return_review(it) }
         mark_known_recipients(sender_email, recipients.filter {
             own_address_identity == null || AddressIdentity.normalize(it) != own_address
         })
@@ -683,6 +684,36 @@ class RatchetEncryptor @Inject constructor(
         throw c
     } catch (t: Throwable) {
         throw RecipientLookupUnavailableException(recipient_email, t)
+    }
+
+    private suspend fun require_return_review(recipient_email: String) {
+        val awaits_review = try {
+            identity_pins.awaits_return_review(recipient_email)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            throw RecipientLookupUnavailableException(recipient_email, t)
+        }
+        if (!awaits_review) return
+        require_pinned_owner(recipient_email)
+        val served_key = fetch_verifying_key(recipient_email, require_answer = true)
+        if (served_key == null) {
+            try {
+                identity_pins.hold_return_review(recipient_email)
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                throw RecipientLookupUnavailableException(recipient_email, t)
+            }
+            throw RecipientKeyMissingException(recipient_email)
+        }
+        val served = PrekeyBindingVerifier.owner_fingerprint(served_key)
+            ?: throw RatchetEncryptionException(recipient_email, "recipient owner key unavailable")
+        when (identity_pins.account_key_standing(recipient_email, served)) {
+            AccountKeyStanding.PROVEN -> Unit
+            AccountKeyStanding.APPROVED -> note_account_key_use(recipient_email, served)
+            else -> throw AccountKeyReviewException(recipient_email, served)
+        }
     }
 
     private suspend fun mark_known_recipients(sender_email: String, recipients: List<String>) {

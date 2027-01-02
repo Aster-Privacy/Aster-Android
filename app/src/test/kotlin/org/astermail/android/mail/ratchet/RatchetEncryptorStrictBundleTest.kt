@@ -1164,6 +1164,72 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `text to a contact of an earlier account at this address waits for one review`() = runTest {
+        for (had_account_key in listOf(true, false)) {
+            val key = generate_pgp_key()
+            coEvery { state_store.load(any()) } returns null
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val served = serve_account_key(key)
+            every { session_key_store.get_user_id() } returns "user_0"
+            if (had_account_key) {
+                identity_pins.pin_owner_key_if_absent(recipient_email, "ABCD".repeat(10))
+            } else {
+                identity_pins.mark_sent_to(recipient_email, null)
+            }
+            identity_pins.keep_for_return("user_0", sender_email)
+            every { session_key_store.get_user_id() } returns "user_1"
+            bundle = bundle.copy(
+                signed_prekey_signature = sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey),
+            )
+            coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bundle
+
+            repeat(2) {
+                val review = send().exceptionOrNull() as AccountKeyReviewException
+                assertEquals(served, review.fingerprint)
+                assertEquals(AccountKeyReviewKind.UNCONFIRMED, review.kind)
+            }
+            assertFalse(identity_pins.was_sent_to(recipient_email))
+
+            assertTrue(identity_pins.approve_account_key("user_1", recipient_email, served))
+            settling_account_keys(identity_pins, "user_1", { _: Unit -> false }) { send_with_signed_bundle(key) }
+            settling_account_keys(identity_pins, "user_1", { _: Unit -> true }) { send_with_signed_bundle(key) }
+            assertEquals(AccountKeyStanding.PROVEN, identity_pins.account_key_standing(recipient_email, served))
+            assertFalse(identity_pins.awaits_return_review(recipient_email))
+            send_with_signed_bundle(key)
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `a contact of an earlier account is not written to until an account key can be reviewed`() = runTest {
+        val key = generate_pgp_key()
+        val sessions = keep_sessions()
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        serve_account_key(key)
+        send_with_signed_bundle(key)
+        val missing = org.astermail.android.api.ApiError.NotFoundError
+
+        for (has_session in listOf(true, false)) {
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            every { session_key_store.get_user_id() } returns "user_0"
+            identity_pins.mark_sent_to(recipient_email, null)
+            identity_pins.keep_for_return("user_0", sender_email)
+            every { session_key_store.get_user_id() } returns "user_1"
+            if (!has_session) sessions.clear()
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws missing
+
+            repeat(2) { assertTrue(send().exceptionOrNull() is RecipientKeyMissingException) }
+            assertTrue(identity_pins.awaits_return_review(recipient_email))
+
+            val served = serve_account_key(key)
+            assertEquals(served, (send().exceptionOrNull() as AccountKeyReviewException).fingerprint)
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws java.io.IOException("offline")
+            assertTrue(send().exceptionOrNull() is RecipientLookupUnavailableException)
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
     fun `text that was sealed but not sent leaves the file review to whoever wrote first`() = runTest {
         val key = generate_pgp_key()
         for (wrote_first in listOf(true, false)) {

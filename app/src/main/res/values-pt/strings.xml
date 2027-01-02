@@ -4089,6 +4089,7 @@
     <string name="route_change_confirm">Enviar sem encriptação</string>
     <string name="route_change_notice">Este dispositivo tem um registo de encriptação ponto a ponto para %1$s, mas o servidor indica agora um endereço fora do Aster. Confirme com o destinatário por outro canal antes de enviar.</string>
     <string name="recipient_lookup_unavailable">Não foi possível confirmar como entregar a mensagem a %1$s. Verifique a ligação e tente novamente.</string>
+    <string name="recipient_key_unconfirmed">Não foi possível verificar a chave de encriptação de %1$s, pelo que a mensagem não foi enviada. Tente novamente mais tarde. Se isto continuar a acontecer, use outro endereço desta pessoa.</string>
     <string name="draft_send_options_review">Antes de enviar, defina novamente a palavra-passe ou a expiração, ou remova-as.</string>
     <string name="draft_password_protected">Protegido por palavra-passe</string>
     <string name="conversation_stack">Conversas empilhadas</string>

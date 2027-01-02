@@ -33,10 +33,14 @@ class RecipientEntryWithheldException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "no prekey bundle available for a known recipient")
 
-class RecipientLookupUnavailableException(
+open class RecipientLookupUnavailableException(
     recipient: String?,
     cause: Throwable? = null,
 ) : RatchetEncryptionException(recipient, "recipient lookup unavailable", cause)
+
+class RecipientKeyMissingException(
+    recipient: String?,
+) : RecipientLookupUnavailableException(recipient)
 
 class RecipientLaneKeyRejectedException(
     recipient: String?,

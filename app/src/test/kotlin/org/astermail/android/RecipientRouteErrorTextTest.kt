@@ -24,6 +24,7 @@ package org.astermail.android
 import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
+import org.astermail.android.mail.ratchet.RecipientKeyMissingException
 import org.astermail.android.mail.ratchet.RecipientLookupUnavailableException
 import org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException
 import org.junit.Assert.assertEquals
@@ -34,6 +35,7 @@ class RecipientRouteErrorTextTest {
     private val context = mockk<Context>(relaxed = true) {
         every { getString(R.string.route_change_notice, "a@example.com, b@example.com") } returns "route changed"
         every { getString(R.string.recipient_lookup_unavailable, "a@example.com") } returns "lookup failed"
+        every { getString(R.string.recipient_key_unconfirmed, "a@example.com") } returns "key not checked"
     }
 
     @Test
@@ -50,6 +52,14 @@ class RecipientRouteErrorTextTest {
 
         assertEquals("lookup failed", localized_api_error(context, error, "fallback"))
         assertEquals("lookup failed", localized_api_error(context, RuntimeException(error), "fallback"))
+    }
+
+    @Test
+    fun a_contact_without_a_key_to_review_names_the_recipient() {
+        val error = RecipientKeyMissingException("a@example.com")
+
+        assertEquals("key not checked", localized_api_error(context, error, "fallback"))
+        assertEquals("key not checked", localized_api_error(context, RuntimeException(error), "fallback"))
     }
 
     @Test
