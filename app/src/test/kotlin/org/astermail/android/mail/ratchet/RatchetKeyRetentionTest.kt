@@ -178,6 +178,30 @@ class RatchetKeyRetentionTest {
         assertEquals((0 until count).map { "spk_$it" }, kept.map { it.getString("ratchet_signed_prekey") })
     }
 
+    @Test
+    fun `a replaced set and the sets of two devices all stay next to a full history`() {
+        fun sets(name: String, count: Int) = JSONArray().also { list ->
+            repeat(count) {
+                list.put(
+                    JSONObject()
+                        .put("ratchet_identity_key", "${name}_$it")
+                        .put("ratchet_signed_prekey", "${name}_spk_$it".padEnd(5500, '.')),
+                )
+            }
+        }
+        val held = sets("held", 87)
+        val merged = merge_retained_ratchet_keys(
+            sets("replaced", 1).toString(),
+            sets("device", 2).toString(),
+            held.toString(),
+        )
+        val entries = JSONArray(merged)
+        val names = (0 until entries.length()).map { entries.getJSONObject(it).getString("ratchet_identity_key") }
+
+        assertEquals(listOf("replaced_0", "device_0", "device_1") + (0 until 87).map { "held_$it" }, names)
+        assertEquals(merged, merge_retained_ratchet_keys(merged, held.toString()))
+    }
+
     private fun pq_entry(identity: String, secret: ByteArray, public_key: ByteArray): JSONObject = JSONObject()
         .put("ratchet_identity_key", identity)
         .put("ratchet_signed_prekey", "x".repeat(20 * 1024))

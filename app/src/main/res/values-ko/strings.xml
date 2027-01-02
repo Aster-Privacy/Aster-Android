@@ -1263,6 +1263,7 @@
     <string name="recover_data_code_description">비밀번호 재설정 이전의 메일을 잠금 해제하려면 재설정 전에 저장한 복구 코드 중 하나를 입력하세요.</string>
     <string name="recover_data_code_no_match">해당 코드로 잠금 해제된 데이터가 없습니다. 재설정 전에 저장한 코드를 입력하세요.</string>
     <string name="recover_data_partial">이전 메일의 일부가 잠금 해제되었습니다. 나머지를 잠금 해제하려면 이전 비밀번호를 입력하세요.</string>
+    <string name="recover_data_no_room">이전 데이터의 일부가 잠금 해제되었습니다. 계정에 나머지 이전 키를 추가할 공간이 없어 해당 키는 저장된 상태로 잠겨 있습니다.</string>
     <string name="recover_data_rate_limited">시도 횟수가 너무 많습니다. 30분 후에 다시 시도하세요.</string>
     <plurals name="password_change_sent_mail_locked">
         <item quantity="other">비밀번호가 변경되었습니다. 보낸 메일 %1$d개는 이전 비밀번호로 암호화되어 잠긴 상태로 남습니다. 잠금 해제하려면 받은편지함 상단 배너에서 데이터 복구를 탭하세요.</item>

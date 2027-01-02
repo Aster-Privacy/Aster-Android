@@ -71,6 +71,7 @@ class LockedDataTest {
         ids: List<String>? = emptyList(),
         current: String? = "current pass",
         restore: suspend (String) -> Int = { 0 },
+        no_room: Boolean = false,
         conversion: suspend (String, String) -> AccountDataConversionSummary? = { _, _ -> null },
         reseal: SentMailResealSummary = SentMailResealSummary(),
         restore_with_code: suspend (String) -> CodeRestoreResult = { CodeRestoreResult() },
@@ -85,7 +86,7 @@ class LockedDataTest {
         current_passphrase = { current?.toByteArray(Charsets.UTF_8) },
         restore_inactive_key_sets = {
             calls.restore++
-            restore(it)
+            CodeRestoreResult(restored = restore(it), no_room = no_room)
         },
         recover_with_conversion = { account_id, password ->
             calls.conversion++
@@ -308,6 +309,17 @@ class LockedDataTest {
         assertEquals(0, calls.conversion)
         assertEquals(1, calls.changed)
         assertEquals(LockedDataRecoveryOutcome.SUCCESS, locked_data_code_recovery_outcome(result))
+    }
+
+    @Test
+    fun a_restore_without_room_for_every_key_says_so() = runTest {
+        val with_password = service(restore = { 1 }, no_room = true).recover_locked_data("acct", "old pass")
+        val with_code = service(
+            restore_with_code = { CodeRestoreResult(restored = 1, incomplete = 1, no_room = true) },
+        ).recover_locked_data_with_code("acct", "code")
+
+        assertEquals(LockedDataRecoveryOutcome.NO_ROOM, locked_data_recovery_outcome(with_password))
+        assertEquals(LockedDataRecoveryOutcome.NO_ROOM, locked_data_code_recovery_outcome(with_code))
     }
 
     @Test

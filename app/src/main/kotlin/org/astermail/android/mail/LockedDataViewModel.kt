@@ -38,12 +38,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.astermail.android.storage.SessionKeyStore
 
-enum class LockedDataRecoveryOutcome { SUCCESS, PARTIAL, NO_MATCH, CODE_NO_MATCH, CODE_RETIRED, RATE_LIMITED, FAILED }
+enum class LockedDataRecoveryOutcome { SUCCESS, PARTIAL, NO_ROOM, NO_MATCH, CODE_NO_MATCH, CODE_RETIRED, RATE_LIMITED, FAILED }
 
 fun locked_data_recovery_outcome(result: LockedDataRecovery): LockedDataRecoveryOutcome = when {
     result.rate_limited -> LockedDataRecoveryOutcome.RATE_LIMITED
     result.restored_key_sets > 0 || result.recovered_sent_mail > 0 ->
-        if (result.incomplete > 0) LockedDataRecoveryOutcome.PARTIAL else LockedDataRecoveryOutcome.SUCCESS
+        when {
+            result.no_room -> LockedDataRecoveryOutcome.NO_ROOM
+            result.incomplete > 0 -> LockedDataRecoveryOutcome.PARTIAL
+            else -> LockedDataRecoveryOutcome.SUCCESS
+        }
     result.failed -> LockedDataRecoveryOutcome.FAILED
     else -> LockedDataRecoveryOutcome.NO_MATCH
 }

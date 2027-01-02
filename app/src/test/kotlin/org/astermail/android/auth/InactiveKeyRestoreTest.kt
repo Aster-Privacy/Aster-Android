@@ -213,6 +213,55 @@ class InactiveKeyRestoreTest {
         assertEquals(0, merged.dropped)
     }
 
+    private fun large_sets(name: String, count: Int): List<JSONObject> = (0 until count).map {
+        JSONObject()
+            .put("ratchet_identity_public", "$name-$it")
+            .put("ratchet_identity_key", "$name-$it-key".padEnd(5500, '.'))
+    }
+
+    private fun names(keys: JSONArray): List<String> =
+        (0 until keys.length()).map { keys.getJSONObject(it).getString("ratchet_identity_public") }
+
+    @Test
+    fun adds_the_newest_restored_sets_that_fit_next_to_every_held_set() {
+        val held = JSONArray(large_sets("held", 84))
+        val merged = merge_previous_ratchet_keys_reporting(held, large_sets("archived", 10))
+        val added = names(merged.keys).drop(84)
+
+        assertEquals(names(held), names(merged.keys).take(84))
+        assertTrue(added.isNotEmpty())
+        assertEquals(added.indices.map { "archived-$it" }, added)
+        assertEquals(10 - added.size, merged.dropped)
+        assertTrue(merged.keys.toString().length <= 480 * 1024 + 2)
+
+        val again = merge_previous_ratchet_keys_reporting(merged.keys, large_sets("archived", 10))
+        assertEquals(names(merged.keys), names(again.keys))
+        assertEquals(merged.dropped, again.dropped)
+    }
+
+    @Test
+    fun shares_the_room_between_two_archives_that_are_too_large_together() {
+        val groups = listOf(large_sets("first", 50), large_sets("second", 50))
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray(large_sets("held", 1)), newest_sets_first(groups))
+        val kept = names(merged.keys)
+
+        for (name in listOf("first", "second")) {
+            val added = kept.filter { it.startsWith(name) }
+            assertTrue(added.size > 40)
+            assertEquals(added.indices.map { "$name-$it" }, added)
+        }
+        assertEquals("held-0", kept.first())
+        assertTrue(merged.dropped > 0)
+    }
+
+    @Test
+    fun restores_every_set_when_the_history_stays_under_the_limit() {
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray(large_sets("held", 40)), large_sets("archived", 40))
+
+        assertEquals(80, merged.keys.length())
+        assertEquals(0, merged.dropped)
+    }
+
     @Test
     fun keeps_post_quantum_entries_that_carry_no_identity_key() {
         val merged = merge_previous_ratchet_keys(

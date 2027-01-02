@@ -209,6 +209,9 @@ fun entries_with_missing_secrets(
     }
 }
 
+fun fits_ratchet_history(entries: List<JSONObject>): Boolean =
+    entries.size <= max_retained_ratchet_key_sets || entries.sumOf { entry_bytes(it) } <= ratchet_history_max_bytes
+
 fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retained_ratchet_key_sets): List<JSONObject> {
     val kept = entries.toMutableList()
     var bytes = kept.sumOf { entry_bytes(it) }

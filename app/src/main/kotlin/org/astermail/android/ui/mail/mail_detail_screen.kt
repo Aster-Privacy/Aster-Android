@@ -844,7 +844,8 @@ fun MailDetailScreen(
     LaunchedEffect(locked_data_vm) {
         locked_data_vm.outcomes.collect { outcome ->
             val unlocked_some = outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.SUCCESS ||
-                outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.PARTIAL
+                outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.PARTIAL ||
+                outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.NO_ROOM
             if (unlocked_some) {
                 mail_vm.reload_after_key_recovery()
                 mail_vm.retry_decrypt_thread()

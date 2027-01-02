@@ -1823,6 +1823,7 @@
     <string name="recover_data_code_description">To unlock mail from before a password reset, enter one of the recovery codes you saved before the reset.</string>
     <string name="recover_data_code_no_match">That code didn\'t unlock any data. Enter a code you saved before the reset.</string>
     <string name="recover_data_partial">Some of your earlier mail is unlocked. To unlock the rest, enter your previous password.</string>
+    <string name="recover_data_no_room">Some of your older data is unlocked. Your account has no room for the rest of your older keys, so they stay saved but locked.</string>
     <string name="recover_data_rate_limited">Too many attempts. Wait 30 minutes, then try again.</string>
     <plurals name="password_change_sent_mail_locked">
         <item quantity="one">Your password changed. %1$d sent emails were encrypted with an older password and stay locked. To unlock them, tap Recover data in the banner at the top of your inbox.</item>

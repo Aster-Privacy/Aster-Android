@@ -517,7 +517,7 @@ class DeviceRecovery internal constructor(
                 vault_obj = vault_obj,
                 identity_keys = identity_keys,
                 recovered_keks = opened.snapshots.flatMap { it.payload.storage_keys },
-                recovered_ratchet = opened.snapshots.flatMap { it.payload.ratchet_keys },
+                recovered_ratchet = newest_sets_first(opened.snapshots.map { it.payload.ratchet_keys }),
                 base_encrypted_vault = stored.first,
                 recovered_unswept = opened.snapshots.flatMap { it.payload.unswept_keks },
             )

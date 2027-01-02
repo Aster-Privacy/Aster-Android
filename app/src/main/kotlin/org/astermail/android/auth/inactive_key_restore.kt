@@ -24,6 +24,7 @@ package org.astermail.android.auth
 
 import java.util.Base64
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.mail.ratchet.fits_ratchet_history
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -143,6 +144,9 @@ fun retain_previous_ratchet_keys(vault: JSONObject): List<JSONObject> {
     return retained
 }
 
+fun newest_sets_first(groups: List<List<JSONObject>>): List<JSONObject> =
+    (0 until (groups.maxOfOrNull { it.size } ?: 0)).flatMap { index -> groups.mapNotNull { it.getOrNull(index) } }
+
 class MergedRatchetKeys(val keys: JSONArray, val dropped: Int)
 
 fun merge_previous_ratchet_keys(existing: JSONArray?, recovered: List<JSONObject>): JSONArray =
@@ -184,18 +188,23 @@ fun merge_previous_ratchet_keys_reporting(
     existing: JSONArray?,
     recovered: List<JSONObject>,
 ): MergedRatchetKeys {
-    val merged = JSONArray()
+    val merged = mutableListOf<JSONObject>()
     val seen = mutableSetOf<String>()
 
-    fun absorb(entry: JSONObject?) {
-        val identity = entry?.let(::ratchet_entry_identity) ?: return
-        if (seen.add(identity)) merged.put(entry)
-    }
-
     if (existing != null) {
-        for (i in 0 until existing.length()) absorb(existing.optJSONObject(i))
+        for (i in 0 until existing.length()) {
+            val entry = existing.optJSONObject(i) ?: continue
+            val identity = ratchet_entry_identity(entry) ?: continue
+            if (seen.add(identity)) merged.add(entry)
+        }
     }
-    for (entry in recovered) absorb(entry)
 
-    return MergedRatchetKeys(merged, 0)
+    val added = recovered.filter { entry -> ratchet_entry_identity(entry)?.let(seen::add) == true }
+    if (fits_ratchet_history(merged + added)) return MergedRatchetKeys(JSONArray(merged + added), 0)
+
+    var dropped = 0
+    for (entry in added) {
+        if (fits_ratchet_history(merged + entry)) merged.add(entry) else dropped += 1
+    }
+    return MergedRatchetKeys(JSONArray(merged), dropped)
 }

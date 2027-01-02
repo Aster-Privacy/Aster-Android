@@ -215,6 +215,7 @@ fun recover_data_dialog(
 
     val notice_res = when (outcome) {
         LockedDataRecoveryOutcome.PARTIAL -> R.string.recover_data_partial
+        LockedDataRecoveryOutcome.NO_ROOM -> R.string.recover_data_no_room
         LockedDataRecoveryOutcome.NO_MATCH -> R.string.recover_data_no_match
         LockedDataRecoveryOutcome.CODE_NO_MATCH -> R.string.recover_data_code_no_match
         LockedDataRecoveryOutcome.CODE_RETIRED -> R.string.recovery_code_retired
