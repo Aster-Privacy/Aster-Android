@@ -8983,7 +8983,10 @@ class MailRepository @Inject constructor(
         val external = external_key_trust_candidates(recipients)
         if (external.isEmpty() || key_trust_cache.fresh_changes(external) != null) return
         app_scope.launch {
-            if (auto_discover_keys_enabled()) key_trust_lookup(external)
+            if (!auto_discover_keys_enabled()) return@launch
+            synchronized(key_trust_lookups) {
+                if (key_trust_cache.fresh_changes(external) == null) key_trust_lookup(external)
+            }
         }
     }
 

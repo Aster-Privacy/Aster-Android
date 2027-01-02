@@ -7782,6 +7782,38 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a prefetch that starts late reuses a finished key lookup`() = runTest {
+        val settings_gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val prefetch = kotlinx.coroutines.CompletableDeferred<kotlinx.coroutines.Job>()
+        val repeated = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val lookups = java.util.concurrent.atomic.AtomicInteger()
+        val slow = require_encryption_repo {
+            prefetch.complete(checkNotNull(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]))
+            settings_gate.await()
+            org.astermail.android.api.encryption.EncryptionSettings(auto_discover_keys = true)
+        }
+        coEvery { keys_api.discover_external_keys_batch(any()) } coAnswers {
+            if (lookups.incrementAndGet() > 1) repeated.complete(Unit)
+            listOf(org.astermail.android.api.keys.ExternalKeyInfo(email = "kontakt@distrust.pl", found = false))
+        }
+
+        slow.prefetch_external_key_trust(listOf("kontakt@distrust.pl"))
+        val started = prefetch.await()
+        assertEquals(
+            emptyList<RecipientKeyChange>(),
+            slow.verified_external_key_fingerprint_changes(listOf("kontakt@distrust.pl")).getOrThrow(),
+        )
+        settings_gate.complete(Unit)
+        started.join()
+
+        val second_lookup = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeoutOrNull(1_000) { repeated.await() }
+        }
+        assertNull(second_lookup)
+        assertEquals(1, lookups.get())
+    }
+
+    @Test
     fun `a slow cold key lookup is reused instead of repeated at send`() = runTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         coEvery { keys_api.discover_external_keys_batch(any()) } coAnswers {
