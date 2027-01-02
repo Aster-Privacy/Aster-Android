@@ -3845,7 +3845,7 @@
     <string name="recovery_previous_password_incorrect">Questa password non sblocca le tue chiavi di crittografia. Controllala e riprova.</string>
     <string name="recovery_previous_password_forgot">Non la ricordo</string>
     <string name="recovery_previous_password_use">Inserisci la password precedente</string>
-    <string name="recovery_previous_password_skipped_warning">La password viene reimpostata e le chiavi di crittografia vengono conservate, ma restano bloccate con la password precedente. Non potrai leggere la posta finché non inserisci quella password dal banner Recupera dati.</string>
+    <string name="recovery_previous_password_skipped_warning">Ricevi una nuova chiave di crittografia, quindi puoi leggere le email che ricevi da ora in poi. Le email precedenti restano bloccate finché non selezioni Recupera dati e inserisci la password precedente.</string>
     <string name="custom_color">Colore personalizzato</string>
     <string name="color_brightness">Luminosità</string>
     <string name="hex_color">Colore esadecimale</string>
@@ -4037,7 +4037,7 @@
     <string name="error_recovery_backup_unusable">Non è possibile ripristinare il suo account con questo backup. Provi un altro metodo di recupero o contatti l’assistenza.</string>
     <string name="error_recovery_backup_other_account">Questo backup di recupero appartiene a un altro account. Controlli l\'indirizzo email, quindi inserisca un codice di recupero di quell\'account.</string>
     <string name="recovery_codes_only_way">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l’account.</string>
-    <string name="review_keys_left_locked">Le chiavi di crittografia vengono conservate, ma restano bloccate con la password precedente. Per leggere la posta, seleziona Recupera dati nel banner e inserisci quella password.</string>
+    <string name="review_keys_left_locked">Il tuo account ha una nuova chiave di crittografia. Per leggere le email precedenti, seleziona Recupera dati nel banner e inserisci la password precedente.</string>
     <string name="date_headers">Intestazioni per data</string>
     <string name="date_headers_description">Raggruppa le email sotto intestazioni come Oggi, Ieri e Settimana scorsa. Ogni gruppo si può comprimere dalla sua intestazione.</string>
     <string name="show_label_unread_count">Mostra il numero di non letti sulle etichette</string>

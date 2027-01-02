@@ -283,7 +283,9 @@ class RatchetBootstrapService @Inject constructor(
             keys.signed_prekey_public_b64,
             pq_public,
             resign_already_attempted = resign_attempted_user_ids.contains(user_id),
-        )
+        ) || (
+            !resign_attempted_user_ids.contains(user_id) && signed_by_retired_key(published)
+            )
 
         var uploaded = false
         if (needs_upload) {
@@ -303,6 +305,17 @@ class RatchetBootstrapService @Inject constructor(
         replenish_ec_one_time_prekeys()
         publish_address_entries()
         return if (uploaded) RatchetBootstrapOutcome.Published else RatchetBootstrapOutcome.AlreadyPublished
+    }
+
+    private suspend fun signed_by_retired_key(published: PublishedRatchetBundleView?): Boolean {
+        val identity_key = session_key_store.get_identity_key()
+        val previous_keys = vault_previous_keys() + session_key_store.get_previous_keys().orEmpty()
+        if (!published_binding_signed_by_retired_key(published, identity_key, previous_keys)) return false
+        return published_binding_signed_by_retired_key(
+            published,
+            published_signing_key(),
+            previous_keys + listOfNotNull(identity_key),
+        )
     }
 
     private suspend fun upload_bundle(keys: LocalRatchetKeys, pq_public: String): RatchetBootstrapOutcome? {

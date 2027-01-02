@@ -87,7 +87,7 @@
     <string name="guard_veto_error">No se pudo detener el rescate. Inténtalo de nuevo o inicia sesión en un dispositivo aprobado para detenerlo.</string>
     <string name="guard_rescue_banner">Alguien inició un rescate que desactiva Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Detener rescate</string>
-    <string name="guard_wait_body">Abre Aster en un dispositivo con Aster Guard activado, como el navegador o la app de escritorio que usaste para activarlo. Abre allí la solicitud e introduce este número para aprobarla.</string>
+    <string name="guard_wait_body">Abre Aster Mail en tu teléfono o en otro dispositivo aprobado e introduce este número.</string>
     <string name="guard_wait_no_approver_title">Verifica este inicio de sesión</string>
     <string name="guard_wait_no_approver_body">Ninguno de tus dispositivos puede aprobar este inicio de sesión. Introduce un código de Aster Guard de uno de tus dispositivos o usa tu código de rescate.</string>
     <string name="guard_wait_expired">Esta solicitud ha caducado. Para continuar, vuelve a iniciar sesión.</string>
@@ -401,7 +401,6 @@
     <string name="guard_setup_phase_keys">Crear claves</string>
     <string name="guard_setup_phase_confirm">Confirmar que eres tú</string>
     <string name="guard_setup_phase_register">Registrar este teléfono</string>
-    <string name="guard_wait_expires_at">Caduca en %1$s, a las %2$s</string>
     <string name="guard_wait_paused_title">Las solicitudes de inicio de sesión están en pausa</string>
     <string name="guard_wait_paused">Para proteger tu cuenta, Aster Guard pausó las nuevas solicitudes de inicio de sesión. Vuelve a intentarlo después de %1$s.</string>
     <string name="guard_wait_sign_in_again">Volver a iniciar sesión</string>

@@ -21,6 +21,8 @@
 
 package org.astermail.android.mail.ratchet
 
+import org.astermail.android.crypto.AccountKey
+
 sealed class RatchetBootstrapOutcome {
     object Published : RatchetBootstrapOutcome()
     object AlreadyPublished : RatchetBootstrapOutcome()
@@ -59,6 +61,29 @@ fun published_binding_covers_keys(
         pq_identity_public_b64,
     )
     return armored.lineSequence().any { it.trimEnd('\r') == expected }
+}
+
+fun published_binding_signed_by_retired_key(
+    published: PublishedRatchetBundleView?,
+    identity_key: String?,
+    previous_keys: List<String>,
+): Boolean {
+    val signature = published?.signed_prekey_signature?.let(PrekeyBindingVerifier::decode_signature_field) ?: return false
+    val kem_identity_key = published.identity_public_b64 ?: return false
+    val signed_prekey = published.signed_prekey_public_b64 ?: return false
+    if (identity_key.isNullOrBlank()) return false
+    fun signed_by(armored_private_key: String): Boolean {
+        val public_key = AccountKey.public_key_armored(armored_private_key) ?: return false
+        return PrekeyBindingVerifier.verify(
+            signature,
+            public_key,
+            kem_identity_key,
+            signed_prekey,
+            published.pq_identity_public_b64,
+        ) == PrekeyBindingResult.VERIFIED
+    }
+    if (signed_by(identity_key)) return false
+    return previous_keys.distinct().any { it != identity_key && signed_by(it) }
 }
 
 fun published_bundle_needs_resign(
