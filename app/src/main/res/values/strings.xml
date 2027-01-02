@@ -3870,7 +3870,7 @@
     <string name="recovery_previous_password_incorrect">That password doesn\'t unlock your encryption keys. Check it and try again.</string>
     <string name="recovery_previous_password_forgot">I don\'t remember it</string>
     <string name="recovery_previous_password_use">Enter my previous password</string>
-    <string name="recovery_previous_password_skipped_warning">Your password is reset and your encryption keys are kept, but they stay locked with your previous password. Your mail can\'t be read until you enter that password from the Recover data banner.</string>
+    <string name="recovery_previous_password_skipped_warning">You get a new encryption key, so you can read the mail you receive from now on. Your earlier mail stays locked until you select Recover data and enter your previous password.</string>
     <string name="custom_color">Custom color</string>
     <string name="color_brightness">Brightness</string>
     <string name="hex_color">Hex color</string>
@@ -4064,7 +4064,7 @@
     <string name="error_recovery_backup_unusable">You cannot use this backup to restore your account. Try another recovery method or contact support.</string>
     <string name="error_recovery_backup_other_account">This recovery backup belongs to a different account. Check the email address, then enter a recovery code for that account.</string>
     <string name="recovery_codes_only_way">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>
-    <string name="review_keys_left_locked">Your encryption keys are kept but still locked with your previous password. To read your mail, select Recover data in the banner and enter that password.</string>
+    <string name="review_keys_left_locked">Your account has a new encryption key. To read your earlier mail, select Recover data in the banner and enter your previous password.</string>
     <string name="date_headers">Date headers</string>
     <string name="date_headers_description">Group emails under headers such as Today, Yesterday, and Last week. Select a header to collapse or expand its group.</string>
     <string name="show_label_unread_count">Show unread count on labels</string>

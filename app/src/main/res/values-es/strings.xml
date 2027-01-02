@@ -3846,7 +3846,7 @@
     <string name="recovery_previous_password_incorrect">Esa contraseña no desbloquea tus claves de cifrado. Compruébala e inténtalo de nuevo.</string>
     <string name="recovery_previous_password_forgot">No la recuerdo</string>
     <string name="recovery_previous_password_use">Introducir mi contraseña anterior</string>
-    <string name="recovery_previous_password_skipped_warning">Tu contraseña se restablece y tus claves de cifrado se conservan, pero siguen bloqueadas con tu contraseña anterior. No podrás leer tu correo hasta que introduzcas esa contraseña desde el aviso Recuperar datos.</string>
+    <string name="recovery_previous_password_skipped_warning">Recibirás una clave de cifrado nueva, así que podrás leer el correo que recibas a partir de ahora. Tu correo anterior seguirá bloqueado hasta que selecciones Recuperar datos e introduzcas tu contraseña anterior.</string>
     <string name="custom_color">Color personalizado</string>
     <string name="color_brightness">Brillo</string>
     <string name="hex_color">Color hexadecimal</string>
@@ -4038,7 +4038,7 @@
     <string name="error_recovery_backup_unusable">No puede restaurar su cuenta con esta copia de seguridad. Pruebe otro método de recuperación o contacte con el equipo de soporte.</string>
     <string name="error_recovery_backup_other_account">Esta copia de seguridad de recuperación pertenece a otra cuenta. Compruebe la dirección de correo electrónico e introduzca un código de recuperación de esa cuenta.</string>
     <string name="recovery_codes_only_way">Aster no puede ver tu contraseña ni leer tu correo. Si olvidas tu contraseña, necesitarás estos códigos para recuperar tu cuenta.</string>
-    <string name="review_keys_left_locked">Tus claves de cifrado se conservan, pero siguen bloqueadas con tu contraseña anterior. Para leer tu correo, selecciona Recuperar datos en el aviso e introduce esa contraseña.</string>
+    <string name="review_keys_left_locked">Tu cuenta tiene una clave de cifrado nueva. Para leer tu correo anterior, selecciona Recuperar datos en el aviso e introduce tu contraseña anterior.</string>
     <string name="date_headers">Encabezados de fecha</string>
     <string name="date_headers_description">Agrupa los correos bajo encabezados como Hoy, Ayer y Semana pasada. Cada encabezado puede contraer su grupo.</string>
     <string name="show_label_unread_count">Mostrar el número de no leídos en las etiquetas</string>

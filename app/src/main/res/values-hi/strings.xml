@@ -3711,7 +3711,7 @@
     <string name="recovery_previous_password_incorrect">यह पासवर्ड आपकी एन्क्रिप्शन कुंजियों को अनलॉक नहीं करता। इसे जांचें और फिर से कोशिश करें।</string>
     <string name="recovery_previous_password_forgot">मुझे याद नहीं</string>
     <string name="recovery_previous_password_use">मेरा पिछला पासवर्ड डालें</string>
-    <string name="recovery_previous_password_skipped_warning">आपका पासवर्ड रीसेट हो जाता है और आपकी एन्क्रिप्शन कुंजियां रखी जाती हैं, लेकिन वे आपके पिछले पासवर्ड से लॉक रहती हैं। जब तक आप डेटा पुनर्प्राप्त करें बैनर से वह पासवर्ड नहीं डालते, आपका मेल पढ़ा नहीं जा सकता।</string>
+    <string name="recovery_previous_password_skipped_warning">आपको एक नई एन्क्रिप्शन कुंजी मिलती है, इसलिए अब से आने वाले मेल आप पढ़ सकते हैं। पुराने मेल तब तक लॉक रहते हैं, जब तक आप डेटा वापस पाएं चुनकर अपना पिछला पासवर्ड नहीं डालते।</string>
     <string name="custom_color">कस्टम रंग</string>
     <string name="color_brightness">चमक</string>
     <string name="hex_color">हेक्स रंग</string>
@@ -3903,7 +3903,7 @@
     <string name="error_recovery_backup_unusable">आप इस बैकअप से अपना खाता बहाल नहीं कर सकते। खाता वापस पाने का कोई और तरीका आज़माएँ या सहायता टीम से संपर्क करें।</string>
     <string name="error_recovery_backup_other_account">यह रिकवरी बैकअप किसी दूसरे खाते का है। ईमेल पता जांचें, फिर उस खाते का कोई रिकवरी कोड डालें।</string>
     <string name="recovery_codes_only_way">Aster आपका पासवर्ड नहीं देख सकता और आपके ईमेल नहीं पढ़ सकता। अगर आप पासवर्ड भूल जाते हैं, तो खाता वापस पाने के लिए आपको इन कोड की ज़रूरत होगी।</string>
-    <string name="review_keys_left_locked">आपकी एन्क्रिप्शन कुंजियां रखी गई हैं, लेकिन अब भी आपके पिछले पासवर्ड से लॉक हैं। अपना मेल पढ़ने के लिए बैनर में डेटा वापस पाएं चुनें और वह पासवर्ड डालें।</string>
+    <string name="review_keys_left_locked">आपके खाते की एन्क्रिप्शन कुंजी नई है। पुराने मेल पढ़ने के लिए बैनर में डेटा वापस पाएं चुनें और अपना पिछला पासवर्ड डालें।</string>
     <string name="date_headers">तारीख़ शीर्षक</string>
     <string name="date_headers_description">ईमेल को आज, कल और पिछला हफ़्ता जैसे शीर्षकों के नीचे समूहित करता है। हर समूह को उसके शीर्षक से समेटा जा सकता है।</string>
     <string name="show_label_unread_count">लेबल पर अपठित संख्या दिखाएँ</string>

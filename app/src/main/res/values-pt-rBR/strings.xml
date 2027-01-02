@@ -3845,7 +3845,7 @@
     <string name="recovery_previous_password_incorrect">Essa senha não desbloqueia suas chaves de criptografia. Verifique e tente novamente.</string>
     <string name="recovery_previous_password_forgot">Não lembro</string>
     <string name="recovery_previous_password_use">Digitar minha senha anterior</string>
-    <string name="recovery_previous_password_skipped_warning">Sua senha é redefinida e suas chaves de criptografia são mantidas, mas continuam bloqueadas com a senha anterior. Você não poderá ler seus e-mails até digitar essa senha no aviso Recuperar dados.</string>
+    <string name="recovery_previous_password_skipped_warning">Você recebe uma nova chave de criptografia e pode ler os e-mails que receber a partir de agora. Seus e-mails anteriores continuam bloqueados até você selecionar Recuperar dados e digitar sua senha anterior.</string>
     <string name="custom_color">Cor personalizada</string>
     <string name="color_brightness">Brilho</string>
     <string name="hex_color">Cor hexadecimal</string>
@@ -4037,7 +4037,7 @@
     <string name="error_recovery_backup_unusable">Você não pode restaurar sua conta com este backup. Tente outro método de recuperação ou entre em contato com o suporte.</string>
     <string name="error_recovery_backup_other_account">Este backup de recuperação pertence a outra conta. Verifique o endereço de e-mail e digite um código de recuperação dessa conta.</string>
     <string name="recovery_codes_only_way">O Aster não vê sua senha nem lê seus e-mails. Se você esquecer a senha, vai precisar destes códigos para recuperar sua conta.</string>
-    <string name="review_keys_left_locked">Suas chaves de criptografia foram mantidas, mas continuam bloqueadas com a senha anterior. Para ler seus e-mails, selecione Recuperar dados no aviso e digite essa senha.</string>
+    <string name="review_keys_left_locked">Sua conta tem uma nova chave de criptografia. Para ler seus e-mails anteriores, selecione Recuperar dados no banner e digite sua senha anterior.</string>
     <string name="date_headers">Cabeçalhos de data</string>
     <string name="date_headers_description">Agrupa os e-mails sob cabeçalhos como Hoje, Ontem e Semana passada. Cada cabeçalho pode recolher seu grupo.</string>
     <string name="show_label_unread_count">Mostrar o número de não lidos nas etiquetas</string>
