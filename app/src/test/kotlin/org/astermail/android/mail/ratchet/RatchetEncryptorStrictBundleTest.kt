@@ -1146,20 +1146,22 @@ class RatchetEncryptorStrictBundleTest {
             open_real_pins(java.util.concurrent.ConcurrentHashMap())
             val served = serve_account_key(key)
             if (wrote_first) identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
-            send_with_signed_bundle(key)
-            send_with_signed_bundle(key)
+            repeat(2) {
+                settling_account_keys(identity_pins, "user_1", { _: Unit -> false }) { send_with_signed_bundle(key) }
+            }
 
+            assertFalse(identity_pins.was_sent_to(recipient_email))
             assertEquals(
                 if (wrote_first) AccountKeyStanding.UNPROVEN else AccountKeyStanding.SAVED,
                 identity_pins.file_key_standing(recipient_email, served),
             )
-            assertEquals(wrote_first, identity_pins.is_first_file(recipient_email, served))
+            if (wrote_first) assertTrue(identity_pins.is_first_file(recipient_email, served))
         }
         io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
     }
 
     @Test
-    fun `text after a first text waits for the contact's published keys`() = runTest {
+    fun `text after a first text never uses an unreviewed account key when published keys go missing`() = runTest {
         for (wrote_first in listOf(true, false)) {
             coEvery { state_store.load(any()) } returns null
             open_real_pins(java.util.concurrent.ConcurrentHashMap())
@@ -1171,7 +1173,12 @@ class RatchetEncryptorStrictBundleTest {
             coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
             var sealed_with_pgp = false
             assertTrue(seal_with_fallback { sealed_with_pgp = true }.isFailure)
-            assertTrue(new_encryptor().refuses_account_key(sender_email, recipient_email))
+            val refusal = runCatching { new_encryptor().refuses_account_key(sender_email, recipient_email) }
+            if (wrote_first) {
+                assertTrue(refusal.exceptionOrNull() is AccountKeyReviewException)
+            } else {
+                assertEquals(true, refusal.getOrThrow())
+            }
             assertFalse(sealed_with_pgp)
         }
         io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)

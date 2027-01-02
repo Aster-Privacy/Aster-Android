@@ -646,6 +646,77 @@ class RatchetOwnerKeyPinTest {
     }
 
     @Test
+    fun `a file to someone whose key came from their mail is reviewed once`() = runTest {
+        val saves = mapOf<String, suspend () -> Unit>(
+            "signed mail first" to {
+                store.check_sender_key(contact, "AAAA", 1L)
+                store.remember_sender_identity(contact, first_identity)
+            },
+            "signed mail only" to { store.check_sender_key(contact, "AAAA", 1L) },
+            "earlier version" to {
+                store.pin_owner_key_if_absent(contact, "AAAA")
+                values.keys.filter { it.contains("ownerorigin_") }.forEach { values.remove(it) }
+                store.remember_sender_identity(contact, first_identity)
+            },
+            "reply after a failed lookup" to {
+                store.mark_sent_to(contact, null)
+                store.remember_sender_identity(contact, first_identity)
+                store.check_sender_key(contact, "AAAA", 1L)
+            },
+        )
+        for ((name, save) in saves) {
+            for (is_text_first in listOf(false, true)) {
+                values.clear()
+                sign_in()
+                save()
+                if (is_text_first) {
+                    store.mark_late_account_key(contact, was_known = true)
+                    store.mark_sent_to(contact, "AAAA")
+                }
+                assertEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+                assertEquals(name, name.startsWith("signed"), store.is_first_file(contact, "AAAA"))
+                if (name == "signed mail only") assertEquals(AccountKeyStanding.SAVED, standing("AAAA"))
+                assertTrue(name, store.approve_account_key("user_1", contact, "AAAA"))
+                assertEquals(name, AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
+                store.settle_account_key("user_1", contact, "AAAA")
+                store.mark_sent_to(contact, "AAAA")
+                assertEquals(name, AccountKeyStanding.PROVEN, store.file_key_standing(contact, "AAAA"))
+            }
+        }
+    }
+
+    @Test
+    fun `a changed key is refused for a contact whose key came from their mail`() = runTest {
+        sign_in()
+        store.check_sender_key(contact, "AAAA", 1L)
+        assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key(contact, "BBBB", 2L))
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+        assertFalse(store.is_first_file(contact, "BBBB"))
+    }
+
+    @Test
+    fun `a key proved by a message needs no review when an earlier version saved it`() = runTest {
+        sign_in()
+        store.pin_owner_key_if_absent(contact, "AAAA")
+        values.keys.filter { it.contains("ownerorigin_") }.forEach { values.remove(it) }
+        store.remember_sender_identity(contact, first_identity)
+        store.record_owner_evidence(contact, first_identity, "aaaa")
+        store.mark_sent_to(contact, "AAAA")
+        assertEquals(AccountKeyStanding.PROVEN, store.file_key_standing(contact, "AAAA"))
+    }
+
+    @Test
+    fun `a first contact is sent files before and after the send is accepted`() = runTest {
+        sign_in()
+        assertEquals(AccountKeyStanding.FIRST_CONTACT, store.file_key_standing(contact, "AAAA"))
+        assertTrue(store.pin_owner_key_if_absent(contact, "AAAA"))
+        store.remember_sender_identity(contact, first_identity)
+        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "AAAA"))
+        store.mark_sent_to(contact, "AAAA")
+        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "AAAA"))
+    }
+
+    @Test
     fun `a key saved by an earlier version keeps sending files to a contact already written to`() = runTest {
         sign_in()
         store.remember_sender_identity(contact, first_identity)
