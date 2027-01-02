@@ -204,6 +204,11 @@ object UnifiedPushState {
         return registration_pending(context, instance)
     }
 
+    fun other_accounts_with_session(context: Context): List<String> {
+        val current_id = stored_accounts(context)?.second
+        return targets(context).mapNotNull { it.account_id }.filter { it != current_id }
+    }
+
     fun unregistered_other_accounts(context: Context): List<String> {
         val current_id = stored_accounts(context)?.second
         val missing = distributor_missing(context)

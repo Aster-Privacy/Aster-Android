@@ -827,7 +827,11 @@ class MailRepository @Inject constructor(
         session_key_store.identity_key_events(),
         session_key_store.account_keys_ready_events(),
         session_key_store.key_material_events(),
-    ) { identity, account, material -> identity + account + material }
+        external_key_events(),
+    ) { identity, account, material, external -> identity + account + material + external }
+
+    private fun external_key_events(): kotlinx.coroutines.flow.Flow<Long> =
+        runCatching { external_pgp_key_store?.load_events() }.getOrNull() ?: kotlinx.coroutines.flow.flowOf(0L)
 
     fun keys_settled(): Boolean = session_key_store.keys_settled()
 
@@ -1447,6 +1451,7 @@ class MailRepository @Inject constructor(
     private val envelope_heal_mutex = kotlinx.coroutines.sync.Mutex()
     @Volatile private var last_envelope_heal_at = 0L
     @Volatile private var last_envelope_heal_changed = false
+    @Volatile private var last_envelope_heal_session = -1L
     @Volatile private var forced_envelope_heal_until = 0L
     @Volatile private var cached_kek_candidates: List<ByteArray>? = null
     @Volatile private var cached_kek_source: List<String>? = null
@@ -3433,21 +3438,28 @@ class MailRepository @Inject constructor(
         return true
     }
 
+    private fun envelope_heal_cooling_down(now: Long): Boolean =
+        now >= forced_envelope_heal_until &&
+            now - last_envelope_heal_at < ENVELOPE_HEAL_COOLDOWN_MS &&
+            last_envelope_heal_session == session_key_store.account_session_epoch()
+
     private suspend fun refresh_envelope_keys(): Boolean {
         val now = System.currentTimeMillis()
-        if (now >= forced_envelope_heal_until && now - last_envelope_heal_at < ENVELOPE_HEAL_COOLDOWN_MS) {
+        if (envelope_heal_cooling_down(now)) {
             return last_envelope_heal_changed && now - last_envelope_heal_at < ENVELOPE_HEAL_RECENT_CHANGE_MS
         }
         return envelope_heal_mutex.withLock {
             val at_lock = System.currentTimeMillis()
-            if (at_lock >= forced_envelope_heal_until && at_lock - last_envelope_heal_at < ENVELOPE_HEAL_COOLDOWN_MS) {
+            if (envelope_heal_cooling_down(at_lock)) {
                 return@withLock last_envelope_heal_changed &&
                     at_lock - last_envelope_heal_at < ENVELOPE_HEAL_RECENT_CHANGE_MS
             }
             forced_envelope_heal_until = 0L
+            val session = session_key_store.account_session_epoch()
             val changed = runCatching { auth_repository.get().try_refresh_vault_keys() }.getOrDefault(false)
             last_envelope_heal_at = System.currentTimeMillis()
             last_envelope_heal_changed = changed
+            last_envelope_heal_session = session
             if (changed) identity_key_cache.clear()
             changed
         }
@@ -6136,7 +6148,7 @@ class MailRepository @Inject constructor(
         )
         val envelope = hold_unready_pgp_placeholder(
             opened,
-            own_pgp_keys_loaded(),
+            pgp_keys_loaded(item.item_type ?: item.metadata?.item_type),
             readiness,
             capture_decrypt_readiness(session_key_store),
         )
@@ -6324,7 +6336,7 @@ class MailRepository @Inject constructor(
         )
         val envelope = hold_unready_pgp_placeholder(
             opened,
-            own_pgp_keys_loaded(),
+            pgp_keys_loaded(item.item_type ?: item.metadata?.item_type),
             readiness,
             capture_decrypt_readiness(session_key_store),
         )
@@ -8352,6 +8364,12 @@ class MailRepository @Inject constructor(
             passphrase.fill(0)
             chars?.fill(' ')
         }
+    }
+
+    private fun pgp_keys_loaded(item_type: String?): Boolean {
+        val awaits_external = ExternalPgpKeyCodec.allows_item_type(item_type) &&
+            runCatching { external_pgp_key_store?.is_loading() }.getOrNull() == true
+        return !awaits_external && own_pgp_keys_loaded()
     }
 
     private fun own_pgp_keys_loaded(): Boolean {

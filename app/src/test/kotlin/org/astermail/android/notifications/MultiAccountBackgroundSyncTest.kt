@@ -171,6 +171,29 @@ class MultiAccountBackgroundSyncTest {
     }
 
     @Test
+    fun mail_already_announced_is_not_announced_again_but_later_mail_is() = runBlocking {
+        register(active_id)
+        mockkObject(UnifiedPushState)
+        every { UnifiedPushState.account_label(any(), any()) } returns "other@example.test"
+        val step = MailPollingWorker.OTHER_ACCOUNTS_CHECK_INTERVAL_MS
+        val notify_context = stub_context(application)
+        val manager = application.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification_id = MailPollingWorker.account_generic_notification_id(other_id)
+        fun shown() = manager.activeNotifications.any { it.id == notification_id }
+
+        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_000L) { 0 }
+        handle_other_account_push(notify_context, other_id, """{"type":"new_mail","item_id":"item-announced"}""")
+        assertTrue(shown())
+        manager.cancel(notification_id)
+
+        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_000L + step) { 1 }
+        assertFalse(shown())
+
+        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_000L + 2 * step) { 2 }
+        assertTrue(shown())
+    }
+
+    @Test
     fun other_account_check_waits_for_the_periodic_interval() = runBlocking {
         register(active_id)
         var calls = 0

@@ -148,6 +148,16 @@ class PersistentPushService : Service() {
 
     private var link_check_registered = false
 
+    private val other_links by lazy {
+        other_account_links(
+            scope = scope,
+            client = ws_client,
+            url = websocket_url(),
+            session = other_account_session(applicationContext),
+            on_mail = ::deliver_other_account_mail,
+        )
+    }
+
     private val ws_client: OkHttpClient by lazy {
         val specs = if (BuildConfig.API_BASE_URL.startsWith("http://")) {
             listOf(ConnectionSpec.CLEARTEXT, ConnectionSpec.MODERN_TLS)
@@ -201,6 +211,7 @@ class PersistentPushService : Service() {
             close_socket()
         }
         if (!authenticated) connect()
+        sync_other_links()
         return START_STICKY
     }
 
@@ -273,7 +284,10 @@ class PersistentPushService : Service() {
             override fun onAvailable(network: Network) {
                 if (!is_allowed(this@PersistentPushService)) return
                 reconnect_attempt = 0
-                if (!link_usable(authenticated, opened_on, network.networkHandle, silent_for_ms())) connect()
+                if (!link_usable(authenticated, opened_on, network.networkHandle, silent_for_ms())) {
+                    connect()
+                    other_links.reopen()
+                }
             }
 
             override fun onLost(network: Network) {
@@ -339,12 +353,43 @@ class PersistentPushService : Service() {
         val lock = acquire_wake_lock(WAKE_LOCK_TIMEOUT_MS)
         scope.launch {
             delay(LINK_CHECK_SETTLE_MS)
+            sync_other_links()
+            check_other_accounts()
             if (link_usable(authenticated, opened_on, default_network(), silent_for_ms())) {
                 release_wake_lock(lock)
                 return@launch
             }
             reconnect_attempt = 0
             connect()
+        }
+    }
+
+    private fun sync_other_links() {
+        scope.launch {
+            runCatching { other_links.sync(UnifiedPushState.other_accounts_with_session(applicationContext)) }
+        }
+    }
+
+    private fun check_other_accounts() {
+        scope.launch {
+            val lock = acquire_wake_lock(FETCH_WAKE_LOCK_TIMEOUT_MS)
+            try {
+                withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+                    runCatching { MailPollingWorker.check_other_accounts(applicationContext) }
+                }
+            } finally {
+                release_wake_lock(lock)
+            }
+        }
+    }
+
+    private fun deliver_other_account_mail(account_id: String, payload: String) {
+        if (!is_allowed(this) || account_id !in UnifiedPushState.other_accounts_with_session(this)) return
+        val lock = acquire_wake_lock(WAKE_LOCK_TIMEOUT_MS)
+        try {
+            runCatching { handle_other_account_push(this, account_id, payload) }
+        } finally {
+            release_wake_lock(lock)
         }
     }
 

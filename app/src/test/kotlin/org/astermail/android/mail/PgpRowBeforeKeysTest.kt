@@ -52,6 +52,7 @@ class PgpRowBeforeKeysTest {
     private lateinit var keys: SessionKeyStore
     private lateinit var mail_api: MailApi
     private lateinit var repo: MailRepository
+    private val outside_keys = mockk<org.astermail.android.crypto.ExternalPgpKeyStore>(relaxed = true)
 
     private val ready = DecryptReadiness(keys_settled = true, key_epoch = 2L, failure_epoch = 0L)
 
@@ -101,6 +102,7 @@ class PgpRowBeforeKeysTest {
             thread_snapshot_dao_provider = dagger.Lazy { mockk(relaxed = true) },
             context = context,
             auth_repository = dagger.Lazy { mockk<AuthRepository>(relaxed = true) },
+            external_pgp_key_store_provider = dagger.Lazy { outside_keys },
         )
     }
 
@@ -131,6 +133,21 @@ class PgpRowBeforeKeysTest {
         assertEquals(pgp_subject, row.subject)
         assertTrue(row.is_pgp_placeholder)
         assertFalse(row.is_decrypt_pending)
+    }
+
+    @Test
+    fun a_pgp_row_waits_while_an_added_key_is_still_loading() {
+        every { keys.get_identity_key() } returns "unusable"
+        every { keys.get_passphrase() } answers { "passphrase".toByteArray() }
+        every { outside_keys.is_loading() } returns true
+
+        val waiting = runBlocking { repo.fetch_single_message(item_id) }.getOrThrow()
+        assertFalse(waiting.is_pgp_placeholder)
+        assertTrue(waiting.is_decrypt_pending)
+
+        every { outside_keys.is_loading() } returns false
+        val settled = runBlocking { repo.fetch_single_message(item_id) }.getOrThrow()
+        assertTrue(settled.is_pgp_placeholder)
     }
 
     @Test

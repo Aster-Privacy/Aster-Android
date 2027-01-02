@@ -90,7 +90,10 @@ class MailPollingWorker(
 
         val token_store = TokenStore(context)
         if (token_store.access_token == null) return Result.success()
-        if (DeadSessionGate.is_paused(prefs, token_store.refresh_token)) return Result.success()
+        if (DeadSessionGate.is_paused(prefs, token_store.refresh_token)) {
+            if (!reconcile_only) check_other_accounts_quietly()
+            return Result.success()
+        }
 
         val refresher = runCatching {
             EntryPointAccessors
@@ -147,20 +150,25 @@ class MailPollingWorker(
                 me = { org.astermail.android.api.auth.AuthApiImpl(client).me() },
             )
             if (dead) DeadSessionGate.mark_dead(prefs, presented)
+            check_other_accounts_quietly()
             return Result.success()
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             Result.retry()
         }
+        check_other_accounts_quietly()
+        check_billing_state(prefs, client)
+        notifier.reconcile_active_notifications()
+        return result
+    }
+
+    private suspend fun check_other_accounts_quietly() {
         try {
             check_other_accounts(context)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
         }
-        check_billing_state(prefs, client)
-        notifier.reconcile_active_notifications()
-        return result
     }
 
     private suspend fun check_billing_state(
@@ -795,6 +803,7 @@ class MailPollingWorker(
         private const val KEY_OTHER_ACCOUNTS_CHECK_MS = "other_accounts_check_ms"
         private const val KEY_OTHER_ACCOUNT_NOTIFIABLE_PREFIX = "other_account_notifiable_"
         const val OTHER_ACCOUNTS_CHECK_INTERVAL_MS = 9L * 60_000L
+        private const val EXTRA_ACCOUNT_MAIL_COUNT = "org.astermail.android.extra.ACCOUNT_MAIL_COUNT"
         private const val OTHER_ACCOUNT_FETCH_TIMEOUT_MS = 20_000L
         private const val KEY_LAST_NOTIFIED_COUNT = "last_notified_notifiable_count"
         private const val KEY_NOTIFIED_ITEM_IDS = "notified_item_ids"
@@ -1641,12 +1650,17 @@ class MailPollingWorker(
                     null
                 } ?: continue
                 val baseline_key = other_account_baseline_key(account_id)
-                val rose = prefs.contains(baseline_key) && notifiable > prefs.getInt(baseline_key, notifiable)
+                val announced = announced_account_mail.count(account_id)
+                val added = notifiable - prefs.getInt(baseline_key, notifiable) - announced
+                val rose = added > 0
                 if (rose && is_quiet_hours_now(context)) continue
                 if (rose && (is_notify_new_email(context) || is_notify_replies(context))) {
-                    show_account_generic(context, account_id, UnifiedPushState.account_label(context, account_id))
+                    show_account_generic(
+                        context, account_id, UnifiedPushState.account_label(context, account_id), added,
+                    )
                 }
                 prefs.edit().putInt(baseline_key, notifiable).apply()
+                announced_account_mail.settle(account_id, announced)
             }
             prefs.edit().putLong(KEY_OTHER_ACCOUNTS_CHECK_MS, now_ms).apply()
         }
@@ -1665,10 +1679,22 @@ class MailPollingWorker(
         fun account_generic_notification_id(account_id: String): Int =
             message_notification_id("acct:$account_id".hashCode())
 
+        private fun shown_account_mail_count(context: Context, notification_id: Int): Int = runCatching {
+            NotificationManagerCompat.from(context).activeNotifications
+                .firstOrNull { it.id == notification_id }
+                ?.notification?.extras?.getInt(EXTRA_ACCOUNT_MAIL_COUNT, 1)
+        }.getOrNull() ?: 0
+
         @Synchronized
-        fun show_account_generic(context: Context, account_id: String, account_label: String?): Boolean {
+        fun show_account_generic(
+            context: Context,
+            account_id: String,
+            account_label: String?,
+            added: Int = 1,
+        ): Boolean {
             if (!can_post(context)) return false
             val notification_id = account_generic_notification_id(account_id)
+            val mail_count = shown_account_mail_count(context, notification_id) + added.coerceAtLeast(1)
             val open_intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -1683,7 +1709,9 @@ class MailPollingWorker(
             val builder = base_builder(context, false)
                 .setContentTitle(localized(context).getString(R.string.app_name))
                 .setContentText(
-                    localized(context).resources.getQuantityString(R.plurals.new_mail_notification, 1, 1),
+                    localized(context).resources.getQuantityString(
+                        R.plurals.new_mail_notification, mail_count, mail_count,
+                    ),
                 )
                 .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setGroup(GROUP_KEY_NEW_MAIL)
@@ -1698,7 +1726,9 @@ class MailPollingWorker(
                 builder.setSubText(org.astermail.android.mail.safe_display_text(account_label, SENDER_MAX_LENGTH))
             }
             builder.extras.putString(EXTRA_NOTIFIED_ACCOUNT, account_tag(account_id))
+            builder.extras.putInt(EXTRA_ACCOUNT_MAIL_COUNT, mail_count)
             val manager = NotificationManagerCompat.from(context)
+            manager.cancel(notification_id)
             manager.notify(notification_id, builder.build())
             post_group_summary(context, manager, notification_id)
             return true
