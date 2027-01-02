@@ -203,6 +203,10 @@ internal const val SEND_OFFLINE_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
 fun should_wait_for_network(err: Throwable?, is_permanent: Boolean, created_at_ms: Long, now_ms: Long): Boolean =
     !is_permanent && is_connectivity_failure(err) && now_ms - created_at_ms < SEND_OFFLINE_MAX_AGE_MS
 
+fun should_wait_for_saved_keys(err: Throwable?, created_at_ms: Long, now_ms: Long): Boolean =
+    has_cause(err) { it is org.astermail.android.mail.ratchet.SenderKeysUnsavedException } &&
+        now_ms - created_at_ms < SEND_OFFLINE_MAX_AGE_MS
+
 fun should_wait_for_key_lookup(err: Throwable?, created_at_ms: Long, now_ms: Long): Boolean =
     (is_connectivity_failure(err) || has_cause(err) { it is java.io.IOException }) &&
         now_ms - created_at_ms < SEND_OFFLINE_MAX_AGE_MS
@@ -2901,7 +2905,10 @@ class MailRepository @Inject constructor(
             }
             val permanent = is_permanent_send_failure(err)
             if (attempt >= SEND_RETRY_MAX_ATTEMPTS &&
-                should_wait_for_network(err, permanent, row.created_at_ms, System.currentTimeMillis())
+                (
+                    should_wait_for_network(err, permanent, row.created_at_ms, System.currentTimeMillis()) ||
+                        should_wait_for_saved_keys(err, row.created_at_ms, System.currentTimeMillis())
+                    )
             ) {
                 runCatching { pending_send_dao().mark_pending(pending_id) }
                 PendingSendOutcome.WAIT_FOR_NETWORK

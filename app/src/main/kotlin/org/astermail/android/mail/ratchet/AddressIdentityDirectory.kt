@@ -51,8 +51,10 @@ data class ResolvedRecipientBundle(
 
 enum class OwnerPinStatus { FIRST, OK, CHANGED }
 
-class SenderIdentityLookupException(message: String, cause: Throwable? = null) :
+open class SenderIdentityLookupException(message: String, cause: Throwable? = null) :
     java.io.IOException(message, cause)
+
+class SenderKeysUnsavedException : SenderIdentityLookupException("sender keys are not saved yet")
 
 class SenderAddressEntryMismatchException(message: String) : Exception(message)
 
@@ -69,6 +71,7 @@ open class AddressIdentityDirectory @Inject constructor(
     private val token_store: TokenStore? = null,
     private val refusals: AddressRefusalStore? = null,
     private val saved_keys: SavedKeySetCheck? = null,
+    private val key_saver: javax.inject.Provider<RatchetBootstrapService>? = null,
 ) {
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
@@ -109,6 +112,13 @@ open class AddressIdentityDirectory @Inject constructor(
         val state: AddressEntryState,
         val retry_at: Long,
     )
+
+    private class KeySave(val fingerprint: String, val may_publish: Boolean, val until: Long, val failures: Int)
+
+    private val save_mutex = Mutex()
+
+    @Volatile
+    private var last_save: KeySave? = null
 
     private data class UploadOutcome(val state: AddressEntryState, val retry_ms: Long)
 
@@ -153,6 +163,7 @@ open class AddressIdentityDirectory @Inject constructor(
         }
         synchronized(refused_forms) { refused_forms.clear() }
         synchronized(lane_retry_at) { lane_retry_at.clear() }
+        last_save = null
         unsupported_until = 0L
         AddressIdentity.clear_cache()
     }
@@ -237,9 +248,32 @@ open class AddressIdentityDirectory @Inject constructor(
 
     private fun is_key_set_saved(source: AddressKeySource): Boolean = saved_keys?.is_saved(source) != false
 
-    private suspend fun upload_entry(form: String): UploadOutcome {
+    private suspend fun may_publish_for_send(): Boolean {
+        val source = current_source() ?: return false
+        if (is_key_set_saved(source)) return true
+        val saver = key_saver?.get() ?: return false
+        return save_mutex.withLock {
+            val fingerprint = key_fingerprint()
+            val last = last_save?.takeIf { it.fingerprint == fingerprint }
+            if (last != null && now_ms() < last.until) return@withLock last.may_publish
+            val result = try {
+                saver.save_current_key_set()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                KeySetSave.UNREACHABLE
+            }
+            val failures = (last?.failures ?: 0) + if (result == KeySetSave.FAILED) 1 else 0
+            val may_publish = result == KeySetSave.SAVED || result == KeySetSave.REFUSED || failures >= MAX_FAILED_SAVES
+            val wait_ms = if (may_publish) RATCHET_REPAIR_WAIT_MS else SAVE_RETRY_MS
+            last_save = KeySave(key_fingerprint(), may_publish, now_ms() + wait_ms, failures)
+            may_publish
+        }
+    }
+
+    private suspend fun upload_entry(form: String, may_publish_unsaved: Boolean): UploadOutcome {
         val source = current_source()
-        if (source != null && !is_key_set_saved(source)) return UploadOutcome(AddressEntryState.FAILED, 0L)
+        if (source != null && !may_publish_unsaved && !is_key_set_saved(source)) return UploadOutcome(AddressEntryState.FAILED, 0L)
         val entry = AddressIdentity.sign_entry(source, previous_identity_jwks(), form)
             ?: return UploadOutcome(AddressEntryState.FAILED, 0L)
         val result = publish_api.upload_address_bundle(
@@ -278,20 +312,24 @@ open class AddressIdentityDirectory @Inject constructor(
         }
     }
 
-    private suspend fun publish_forms(exact: String, fingerprint: String): AddressEntryState {
+    private suspend fun publish_forms(
+        exact: String,
+        fingerprint: String,
+        may_publish_unsaved: Boolean,
+    ): AddressEntryState {
         val forms = AddressIdentity.entry_forms(exact)
         val first = forms.firstOrNull() ?: return AddressEntryState.INACTIVE
         val result = try {
             val outcome = if (is_refused(first)) {
                 UploadOutcome(AddressEntryState.INACTIVE, (refused_until(first) - now_ms()).coerceAtLeast(INACTIVE_RETRY_MS))
             } else {
-                upload_entry(first)
+                upload_entry(first, may_publish_unsaved)
             }
             for (form in forms.drop(1)) {
                 if (now_ms() < unsupported_until) break
                 if (is_refused(form)) continue
                 try {
-                    upload_entry(form)
+                    upload_entry(form, may_publish_unsaved)
                 } catch (c: CancellationException) {
                     throw c
                 } catch (_: Throwable) {
@@ -332,9 +370,16 @@ open class AddressIdentityDirectory @Inject constructor(
     }
 
     suspend fun address_entry_state(address: String): AddressEntryState =
-        with_publish_owner(owner_source) { owned_entry_state(address) }
+        with_publish_owner(owner_source) { owned_entry_state(address, may_publish_unsaved = false) }
 
-    private suspend fun owned_entry_state(address: String): AddressEntryState {
+    private suspend fun sender_entry_state(address: String): AddressEntryState =
+        with_publish_owner(owner_source) {
+            val needs_publish = now_ms() >= unsupported_until &&
+                cached_state(AddressIdentity.normalize(address), key_fingerprint()) == null
+            owned_entry_state(address, may_publish_unsaved = needs_publish && may_publish_for_send())
+        }
+
+    private suspend fun owned_entry_state(address: String, may_publish_unsaved: Boolean): AddressEntryState {
         val exact = AddressIdentity.normalize(address)
         if (exact.isEmpty() || session_key_store.get_ratchet_identity_jwk().isNullOrBlank()) {
             return AddressEntryState.FAILED
@@ -345,7 +390,7 @@ open class AddressIdentityDirectory @Inject constructor(
         return publish_mutex.withLock {
             cached_state(exact, fingerprint)?.let { return@withLock it }
             if (now_ms() < unsupported_until) return@withLock AddressEntryState.INACTIVE
-            publish_forms(exact, fingerprint)
+            publish_forms(exact, fingerprint, may_publish_unsaved)
         }
     }
 
@@ -487,7 +532,7 @@ open class AddressIdentityDirectory @Inject constructor(
 
     suspend fun resolve_sender_identity(sender_email: String): DerivedAddressKey? {
         if (is_primary_address(sender_email)) return account_sender_identity()
-        return when (address_entry_state(sender_email)) {
+        return when (sender_entry_state(sender_email)) {
             AddressEntryState.FAILED -> confirm_sender_identity(sender_email)
             AddressEntryState.INACTIVE -> account_sender_identity()
             AddressEntryState.ACTIVE ->
@@ -533,7 +578,7 @@ open class AddressIdentityDirectory @Inject constructor(
         val source = current_source() ?: return null
         if (is_key_set_saved(source)) return null
         return local_sets.firstOrNull { it.identity_public == published.kem_identity_key }
-            ?: throw SenderIdentityLookupException("sender keys are not saved yet")
+            ?: throw SenderKeysUnsavedException()
     }
 
     fun local_address_bundle(address: String, identity_public: String): PrekeyBundleResponse? {
@@ -825,6 +870,8 @@ open class AddressIdentityDirectory @Inject constructor(
     }
 
     companion object {
+        private const val MAX_FAILED_SAVES = 3
+        private const val SAVE_RETRY_MS = 10_000L
         const val ADDRESS_IDENTITY_VERSION: Int = 1
         const val INACTIVE_RETRY_MS: Long = 10L * 60 * 1000
         const val ACTIVE_REFRESH_MS: Long = 6L * 60 * 60 * 1000

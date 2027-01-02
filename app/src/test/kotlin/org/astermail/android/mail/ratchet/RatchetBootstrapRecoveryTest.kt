@@ -230,4 +230,69 @@ class RatchetBootstrapRecoveryTest {
         assertEquals(prekey_jwk, store.get_ratchet_signed_prekey_jwk())
         coVerify(exactly = 0) { ratchet_api.upload_prekey_bundle(any()) }
     }
+
+    private fun store_with_unsaved_set(vault: JSONObject): SessionKeyStore {
+        val identity = RatchetCrypto.generate_p256_keypair()
+        val prekey = RatchetCrypto.generate_p256_keypair()
+        val envelope = CryptoNative.encrypt_vault_with_password(
+            vault.toString().toByteArray(Charsets.UTF_8),
+            vault_phrase.toByteArray(Charsets.UTF_8),
+        )
+        val encoder = java.util.Base64.getEncoder()
+        coEvery { keys_api.fetch_current_vault() } returns CurrentVaultResult.Available(
+            encrypted_vault = encoder.encodeToString(envelope.encrypted_vault),
+            vault_nonce = encoder.encodeToString(envelope.vault_nonce),
+            vault_kdf_iterations = 310_000,
+        )
+        return SessionKeyStore(null).also { store ->
+            store.put_user_id("user-a")
+            store.put_passphrase(vault_phrase.toByteArray(Charsets.UTF_8))
+            store.put_ratchet_keys(
+                RatchetCrypto.p256_private_to_jwk(identity.private_key),
+                RatchetCrypto.b64_encode(identity.public_raw),
+                RatchetCrypto.p256_private_to_jwk(prekey.private_key),
+                RatchetCrypto.b64_encode(prekey.public_raw),
+            )
+            store.put_ratchet_pq_identity("local_pq", "local_pq_public")
+        }
+    }
+
+    private fun updates_to(server: StoredVaultServer): VaultUpdates {
+        val updater = server.updater("user-a")
+        val updates = mockk<VaultUpdates>()
+        every { updates.session() } returns updater
+        coEvery { updates.update_identity(any(), any()) } coAnswers {
+            updater.update(edit = secondArg<suspend (VaultDraft) -> VaultEdit>())
+        }
+        return updates
+    }
+
+    @Test
+    fun saving_the_current_set_reports_whether_the_vault_took_it() = runTest {
+        for ((held, replaced_pq, expected) in listOf(
+            Triple(5, "held_pq", KeySetSave.SAVED),
+            Triple(140, "", KeySetSave.SAVED),
+            Triple(140, "held_pq", KeySetSave.REFUSED),
+        )) {
+            val vault = JSONObject()
+                .put("ratchet_previous_keys", large_key_sets("held", held))
+                .put("ratchet_pq_identity_key", replaced_pq)
+            val store = store_with_unsaved_set(vault)
+            val identity = store.get_ratchet_identity_jwk()
+            val server = StoredVaultServer(vault)
+
+            assertEquals(expected, service(store, updates_to(server)).save_current_key_set())
+
+            assertEquals(identity, store.get_ratchet_identity_jwk())
+            assertEquals(if (expected == KeySetSave.SAVED) identity else "", server.vault.optString("ratchet_identity_key", ""))
+            assertTrue(saved_set_names(server.vault).containsAll(key_set_names("held", held)))
+        }
+    }
+
+    @Test
+    fun saving_the_current_set_waits_while_the_server_cannot_be_reached() = runTest {
+        val store = store_with_unsaved_set(JSONObject())
+        coEvery { keys_api.fetch_current_vault() } returns CurrentVaultResult.Unavailable
+        assertEquals(KeySetSave.UNREACHABLE, service(store).save_current_key_set())
+    }
 }
