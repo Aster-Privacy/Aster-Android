@@ -23,6 +23,7 @@ package org.astermail.android.mail.ratchet
 
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
@@ -51,14 +52,18 @@ suspend fun <T> settling_account_keys(
 ): T {
     if (pins == null || account.isNullOrBlank()) return send()
     val uses = AccountKeyUses()
-    val outcome = withContext(uses) { send() }
-    if (is_accepted(outcome)) {
-        uses.used.toList().forEach { (recipient, fingerprint) ->
-            pins.settle_account_key(account, recipient, fingerprint)
+    return withContext(uses) {
+        val outcome = send()
+        if (is_accepted(outcome)) {
+            withContext(NonCancellable) {
+                uses.used.toList().forEach { (recipient, fingerprint) ->
+                    pins.settle_account_key(account, recipient, fingerprint)
+                }
+                uses.sent.toList().forEach { (recipient, fingerprint) ->
+                    pins.settle_sent_contact(account, recipient, fingerprint)
+                }
+            }
         }
-        uses.sent.toList().forEach { (recipient, fingerprint) ->
-            pins.settle_sent_contact(account, recipient, fingerprint)
-        }
+        outcome
     }
-    return outcome
 }

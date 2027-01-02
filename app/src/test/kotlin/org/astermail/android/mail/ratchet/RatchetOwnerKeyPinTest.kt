@@ -27,6 +27,8 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
@@ -673,6 +675,22 @@ class RatchetOwnerKeyPinTest {
         assertEquals("AAAA", store.attachment_key_pin(contact))
         assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "aaaa"))
         assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+    }
+
+    @Test
+    fun `an accepted send is remembered when its screen closes`() = runTest {
+        sign_in()
+        val sending = launch {
+            settling_account_keys(store, "user_1", { sent: Boolean -> sent }) {
+                require_usable_account_key(store, contact, "AAAA")
+                coroutineContext[Job]!!.cancel()
+                true
+            }
+        }
+        sending.join()
+        assertTrue(sending.isCancelled)
+        assertTrue(store.was_sent_to(contact))
+        assertEquals("AAAA", store.attachment_key_pin(contact))
     }
 
     @Test

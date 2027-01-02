@@ -9111,6 +9111,43 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `reactions and scheduled mail mark the contact once they are accepted`() = runTest {
+        val sends = listOf<suspend () -> Result<*>>(
+            { repo.send_reaction("msg_1", "group_1", null, friend, "x", allow_non_post_quantum = true) },
+            {
+                repo.schedule_email(
+                    subject = "Later",
+                    body_html = "<p>later</p>",
+                    sender_email = "me@astermail.org",
+                    to = listOf(friend),
+                    scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString(),
+                    allow_non_post_quantum = true,
+                )
+            },
+        )
+        for (is_accepted in listOf(false, true)) {
+            for (send in sends) {
+                val pins = known_from_mail(3, is_held = false, is_known = false)
+                coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } coAnswers {
+                    org.astermail.android.mail.ratchet.note_sent_contact(friend, friend_fingerprint())
+                    "sealed"
+                }
+                coEvery { send_api.react(any()) } answers {
+                    if (!is_accepted) throw java.io.IOException("offline")
+                    org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
+                }
+                coEvery { scheduled_api.create_scheduled(any()) } answers {
+                    if (!is_accepted) throw java.io.IOException("offline")
+                    org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_1", success = true)
+                }
+
+                assertEquals(is_accepted, send().isSuccess)
+                assertEquals(is_accepted, pins.was_sent_to(friend))
+            }
+        }
+    }
+
+    @Test
     fun `a key accepted in an earlier version is reviewed once with a file`() = runTest {
         val pins = known_from_mail(3, is_held = false)
         pins.mark_sent_to(friend, "ABCD".repeat(10))

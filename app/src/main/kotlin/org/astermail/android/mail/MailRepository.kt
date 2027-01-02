@@ -9849,6 +9849,14 @@ class MailRepository @Inject constructor(
         return sealed.shared_body to sealed.recipient_bodies
     }
 
+    private suspend fun <T> settling_sent_contacts(send: suspend () -> Result<T>): Result<T> =
+        org.astermail.android.mail.ratchet.settling_account_keys(
+            identity_pins_provider?.get(),
+            session_key_store.get_user_id(),
+            { it.isSuccess },
+            send,
+        )
+
     suspend fun send_reaction(
         target_message_id: String,
         message_group_id: String?,
@@ -9863,10 +9871,12 @@ class MailRepository @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<String?> = org.astermail.android.mail.ratchet.with_queued_send_owner(session_key_store.get_user_id()) {
         with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-            send_reaction_sealed(
-                target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
-                sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
-            )
+            settling_sent_contacts {
+                send_reaction_sealed(
+                    target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
+                    sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
+                )
+            }
         }
     }
 
@@ -11179,10 +11189,12 @@ class MailRepository @Inject constructor(
         }
         return org.astermail.android.mail.ratchet.with_queued_send_owner(send_owner?.trim()) {
             with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-                schedule_email_sealed(
-                    subject, body_html, sender_email, sender_display_name, to, cc, bcc, scheduled_at,
-                    sender_alias_hash, allow_non_post_quantum,
-                )
+                settling_sent_contacts {
+                    schedule_email_sealed(
+                        subject, body_html, sender_email, sender_display_name, to, cc, bcc, scheduled_at,
+                        sender_alias_hash, allow_non_post_quantum,
+                    )
+                }
             }
         }
     }
