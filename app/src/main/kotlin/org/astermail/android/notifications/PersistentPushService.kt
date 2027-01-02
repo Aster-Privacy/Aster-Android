@@ -47,6 +47,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -154,9 +155,17 @@ class PersistentPushService : Service() {
             client = ws_client,
             url = websocket_url(),
             session = other_account_session(applicationContext),
-            on_mail = ::deliver_other_account_mail,
+            on_change = {
+                acquire_wake_lock(OTHER_WAKE_LOCK_MS)
+                other_wakes.add(it)
+            },
         )
     }
+
+    private val other_wakes = account_wakes { check_other_accounts(it) }
+
+    @Volatile
+    private var ended_token: String? = null
 
     private val ws_client: OkHttpClient by lazy {
         val specs = if (BuildConfig.API_BASE_URL.startsWith("http://")) {
@@ -185,6 +194,7 @@ class PersistentPushService : Service() {
         register_link_check()
         scope.launch { fetch_requests.consumeEach { fetch_and_notify() } }
         scope.launch { catch_up_requests.consumeEach { catch_up() } }
+        scope.launch { other_wakes.run() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -208,6 +218,7 @@ class PersistentPushService : Service() {
         }
         if (intent?.getBooleanExtra("account_changed", false) == true) {
             generation.incrementAndGet()
+            ended_token = null
             close_socket()
         }
         if (!authenticated) connect()
@@ -354,7 +365,7 @@ class PersistentPushService : Service() {
         scope.launch {
             delay(LINK_CHECK_SETTLE_MS)
             sync_other_links()
-            check_other_accounts()
+            scope.launch { check_other_accounts() }
             if (link_usable(authenticated, opened_on, default_network(), silent_for_ms())) {
                 release_wake_lock(lock)
                 return@launch
@@ -364,33 +375,39 @@ class PersistentPushService : Service() {
         }
     }
 
+    private fun linked_other_accounts(): List<String> =
+        runCatching { UnifiedPushState.unregistered_other_accounts(applicationContext) }.getOrDefault(emptyList())
+
     private fun sync_other_links() {
-        scope.launch {
-            runCatching { other_links.sync(UnifiedPushState.other_accounts_with_session(applicationContext)) }
-        }
+        scope.launch { other_links.sync(linked_other_accounts()) }
     }
 
-    private fun check_other_accounts() {
-        scope.launch {
-            val lock = acquire_wake_lock(FETCH_WAKE_LOCK_TIMEOUT_MS)
-            try {
-                withTimeoutOrNull(FETCH_TIMEOUT_MS) {
-                    runCatching { MailPollingWorker.check_other_accounts(applicationContext) }
-                }
-            } finally {
-                release_wake_lock(lock)
-            }
-        }
-    }
-
-    private fun deliver_other_account_mail(account_id: String, payload: String) {
-        if (!is_allowed(this) || account_id !in UnifiedPushState.other_accounts_with_session(this)) return
-        val lock = acquire_wake_lock(WAKE_LOCK_TIMEOUT_MS)
+    private suspend fun check_other_accounts(only: Set<String>? = null) {
+        if (!is_allowed(this)) return
+        val lock = acquire_wake_lock(FETCH_WAKE_LOCK_TIMEOUT_MS)
         try {
-            runCatching { handle_other_account_push(this, account_id, payload) }
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+                MailPollingWorker.check_other_accounts(applicationContext, only = only)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
         } finally {
             release_wake_lock(lock)
         }
+    }
+
+    private fun end_active_link() {
+        if (linked_other_accounts().isEmpty()) {
+            stop_cleanly()
+            return
+        }
+        ended_token = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
+        generation.incrementAndGet()
+        reconnect_job?.cancel()
+        reconnect_attempt = 0
+        close_socket()
+        sync_other_links()
     }
 
     private fun has_network(): Boolean {
@@ -410,9 +427,10 @@ class PersistentPushService : Service() {
         connect_job = scope.launch {
             val token = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
             if (token.isNullOrBlank()) {
-                stop_cleanly()
+                end_active_link()
                 return@launch
             }
+            if (token == ended_token) return@launch
             if (!has_network()) {
                 val wait_for_network = org.astermail.android.api.network.should_wait_for_network(
                     has_network = false,
@@ -455,7 +473,7 @@ class PersistentPushService : Service() {
     private fun stop_for_suspension() {
         reconnect_job?.cancel()
         AuthEventBus.emit_suspended()
-        stop_cleanly()
+        end_active_link()
     }
 
     private fun stop_cleanly() {
@@ -612,7 +630,7 @@ class PersistentPushService : Service() {
                     runCatching { webSocket.close(NORMAL_CLOSURE, null) }
                     recover_session()
                 }
-                "session_revoked" -> stop_cleanly()
+                "session_revoked" -> end_active_link()
                 "ping" -> runCatching { webSocket.send(PONG_FRAME) }
                 "new_mail" -> deliver_new_mail()
                 "new_reaction" -> deliver_reaction(text)
@@ -688,7 +706,7 @@ class PersistentPushService : Service() {
                 runCatching { refresher.refresh() }.getOrDefault(RefreshOutcome.Transient)
             }
             if (outcome == RefreshOutcome.AuthFailed) {
-                stop_cleanly()
+                end_active_link()
             } else {
                 schedule_reconnect()
             }
@@ -706,6 +724,7 @@ class PersistentPushService : Service() {
         private const val WAKE_LOCK_TAG = "aster:persistent_push"
         private const val WAKE_LOCK_TIMEOUT_MS = 30_000L
         private const val FETCH_TIMEOUT_MS = 90_000L
+        private const val OTHER_WAKE_LOCK_MS = 20_000L
         private const val FETCH_WAKE_LOCK_TIMEOUT_MS = 100_000L
         private const val MIN_RECONNECT_DELAY_MS = 5_000L
         private const val MAX_RECONNECT_DELAY_MS = 300_000L

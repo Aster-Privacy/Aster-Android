@@ -22,21 +22,6 @@
 package org.astermail.android.notifications
 
 import android.content.Context
-import java.util.concurrent.ConcurrentHashMap
-
-internal object announced_account_mail {
-    private val counts = ConcurrentHashMap<String, Int>()
-
-    fun add(account_id: String) {
-        counts.merge(account_id, 1, Int::plus)
-    }
-
-    fun count(account_id: String): Int = counts[account_id] ?: 0
-
-    fun settle(account_id: String, counted: Int) {
-        counts.computeIfPresent(account_id) { _, now -> (now - counted).takeIf { it > 0 } }
-    }
-}
 
 fun handle_other_account_push(
     context: Context,
@@ -55,6 +40,5 @@ fun handle_other_account_push(
         if (item_id.isNotBlank()) MailPollingWorker.release_item_notification(context, item_id)
         return PushResult.Ignore
     }
-    announced_account_mail.add(account_id)
     return PushResult.Shown
 }

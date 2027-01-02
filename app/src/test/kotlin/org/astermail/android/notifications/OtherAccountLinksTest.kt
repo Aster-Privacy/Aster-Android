@@ -28,6 +28,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -57,7 +60,7 @@ class OtherAccountLinksTest {
     private val sockets = ConcurrentHashMap<String, WebSocket>()
     private val signed_in = LinkedBlockingQueue<String>()
     private val closed = LinkedBlockingQueue<String>()
-    private val mail = LinkedBlockingQueue<Pair<String, String>>()
+    private val changes = LinkedBlockingQueue<String>()
     private val tokens = ConcurrentHashMap(mapOf("b" to "token-b", "c" to "token-c"))
     private val refreshed = LinkedBlockingQueue<String>()
 
@@ -107,7 +110,7 @@ class OtherAccountLinksTest {
             client = client,
             url = server.url("/ws").toString(),
             session = session,
-            on_mail = { account_id, payload -> mail.add(account_id to payload) },
+            on_change = { changes.add(it) },
             min_wait_ms = 50L,
             max_wait_ms = 100L,
         )
@@ -127,17 +130,32 @@ class OtherAccountLinksTest {
     }
 
     @Test
-    fun new_mail_for_every_other_account_is_delivered_to_that_account() {
+    fun new_mail_wakes_the_account_it_belongs_to() {
         links.sync(listOf("b", "c"))
         assertEquals(setOf("token-b", "token-c"), setOf(signed_in.next(), signed_in.next()))
+        assertEquals(setOf("b", "c"), setOf(changes.next(), changes.next()))
 
         announce("token-c", "item-1")
-        val first = mail.next()!!
-        assertEquals("c", first.first)
-        assertEquals("item-1", push_payload_item_id(first.second))
+        assertEquals("c", changes.next())
 
         announce("token-b", "item-2")
-        assertEquals("b", mail.next()!!.first)
+        assertEquals("b", changes.next())
+    }
+
+    @Test
+    fun a_burst_of_wakes_becomes_a_few_checks() = runTest {
+        val checks = mutableListOf<Set<String>>()
+        val wakes = account_wakes { checks.add(it) }
+        val job = launch { wakes.run() }
+
+        repeat(50) { wakes.add(if (it % 2 == 0) "b" else "c") }
+        advanceTimeBy(4_000L)
+        assertEquals(listOf(setOf("b", "c")), checks)
+
+        repeat(50) { wakes.add("b") }
+        advanceTimeBy(20_000L)
+        assertEquals(listOf(setOf("b", "c"), setOf("b")), checks)
+        job.cancel()
     }
 
     @Test

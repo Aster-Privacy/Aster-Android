@@ -803,7 +803,8 @@ class MailPollingWorker(
         private const val KEY_OTHER_ACCOUNTS_CHECK_MS = "other_accounts_check_ms"
         private const val KEY_OTHER_ACCOUNT_NOTIFIABLE_PREFIX = "other_account_notifiable_"
         const val OTHER_ACCOUNTS_CHECK_INTERVAL_MS = 9L * 60_000L
-        private const val EXTRA_ACCOUNT_MAIL_COUNT = "org.astermail.android.extra.ACCOUNT_MAIL_COUNT"
+        private val other_accounts_check = kotlinx.coroutines.sync.Mutex()
+        internal const val EXTRA_ACCOUNT_MAIL_COUNT = "org.astermail.android.extra.ACCOUNT_MAIL_COUNT"
         private const val OTHER_ACCOUNT_FETCH_TIMEOUT_MS = 20_000L
         private const val KEY_LAST_NOTIFIED_COUNT = "last_notified_notifiable_count"
         private const val KEY_NOTIFIED_ITEM_IDS = "notified_item_ids"
@@ -1624,12 +1625,24 @@ class MailPollingWorker(
         suspend fun check_other_accounts(
             context: Context,
             now_ms: Long = System.currentTimeMillis(),
+            only: Set<String>? = null,
             fetch_notifiable: suspend (String) -> Int? = { fetch_other_account_notifiable(context, it) },
+        ) = other_accounts_check.withLock {
+            run_other_accounts_check(context, now_ms, only, fetch_notifiable)
+        }
+
+        private suspend fun run_other_accounts_check(
+            context: Context,
+            now_ms: Long,
+            only: Set<String>?,
+            fetch_notifiable: suspend (String) -> Int?,
         ) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return
             val last_check_ms = prefs.getLong(KEY_OTHER_ACCOUNTS_CHECK_MS, 0L)
-            if (last_check_ms != 0L && now_ms - last_check_ms in 0 until OTHER_ACCOUNTS_CHECK_INTERVAL_MS) return
+            val checked_lately = last_check_ms != 0L &&
+                now_ms - last_check_ms in 0 until OTHER_ACCOUNTS_CHECK_INTERVAL_MS
+            if (only == null && checked_lately) return
             val accounts = runCatching { UnifiedPushState.unregistered_other_accounts(context) }
                 .getOrDefault(emptyList())
             val kept_keys = accounts.map { other_account_baseline_key(it) }.toSet()
@@ -1641,7 +1654,7 @@ class MailPollingWorker(
                 stale_keys.forEach { editor.remove(it) }
                 editor.apply()
             }
-            for (account_id in accounts) {
+            for (account_id in accounts.filter { only == null || it in only }) {
                 val notifiable = try {
                     fetch_notifiable(account_id)
                 } catch (cancelled: CancellationException) {
@@ -1650,8 +1663,7 @@ class MailPollingWorker(
                     null
                 } ?: continue
                 val baseline_key = other_account_baseline_key(account_id)
-                val announced = announced_account_mail.count(account_id)
-                val added = notifiable - prefs.getInt(baseline_key, notifiable) - announced
+                val added = notifiable - prefs.getInt(baseline_key, notifiable)
                 val rose = added > 0
                 if (rose && is_quiet_hours_now(context)) continue
                 if (rose && (is_notify_new_email(context) || is_notify_replies(context))) {
@@ -1660,9 +1672,8 @@ class MailPollingWorker(
                     )
                 }
                 prefs.edit().putInt(baseline_key, notifiable).apply()
-                announced_account_mail.settle(account_id, announced)
             }
-            prefs.edit().putLong(KEY_OTHER_ACCOUNTS_CHECK_MS, now_ms).apply()
+            if (only == null) prefs.edit().putLong(KEY_OTHER_ACCOUNTS_CHECK_MS, now_ms).apply()
         }
 
         private suspend fun fetch_other_account_notifiable(context: Context, account_id: String): Int? {

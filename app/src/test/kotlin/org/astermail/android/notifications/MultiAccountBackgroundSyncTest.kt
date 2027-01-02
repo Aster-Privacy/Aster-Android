@@ -37,6 +37,7 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.astermail.android.contacts.sync.ContactSyncEntryPoint
 import org.astermail.android.storage.AccountStore
@@ -170,27 +171,65 @@ class MultiAccountBackgroundSyncTest {
         assertTrue(manager.activeNotifications.any { it.id == notification_id })
     }
 
-    @Test
-    fun mail_already_announced_is_not_announced_again_but_later_mail_is() = runBlocking {
-        register(active_id)
-        mockkObject(UnifiedPushState)
-        every { UnifiedPushState.account_label(any(), any()) } returns "other@example.test"
-        val step = MailPollingWorker.OTHER_ACCOUNTS_CHECK_INTERVAL_MS
-        val notify_context = stub_context(application)
+    private fun shown_count(): Int? {
         val manager = application.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notification_id = MailPollingWorker.account_generic_notification_id(other_id)
-        fun shown() = manager.activeNotifications.any { it.id == notification_id }
+        return manager.activeNotifications.firstOrNull { it.id == notification_id }
+            ?.notification?.extras?.getInt(MailPollingWorker.EXTRA_ACCOUNT_MAIL_COUNT)
+    }
+
+    private fun label_accounts() {
+        mockkObject(UnifiedPushState)
+        every { UnifiedPushState.account_label(any(), any()) } returns "other@example.test"
+    }
+
+    @Test
+    fun a_wake_for_one_account_is_checked_at_once_and_counts_every_message() = runBlocking {
+        register(active_id)
+        label_accounts()
+        val notify_context = stub_context(application)
+        val only = setOf(other_id)
 
         MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_000L) { 0 }
-        handle_other_account_push(notify_context, other_id, """{"type":"new_mail","item_id":"item-announced"}""")
-        assertTrue(shown())
-        manager.cancel(notification_id)
+        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_100L, only = only) { 1 }
+        assertTrue(shown_count() == 1)
+        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_200L, only = only) { 1 }
+        assertTrue(shown_count() == 1)
+        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_300L, only = only) { 2 }
+        assertTrue(shown_count() == 2)
+    }
 
-        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_000L + step) { 1 }
-        assertFalse(shown())
+    @Test
+    fun two_checks_at_the_same_time_announce_a_message_once() = runBlocking {
+        register(active_id)
+        label_accounts()
+        val notify_context = stub_context(application)
+        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_000L) { 0 }
 
-        MailPollingWorker.check_other_accounts(notify_context, now_ms = 1_000_000L + 2 * step) { 2 }
-        assertTrue(shown())
+        kotlinx.coroutines.coroutineScope {
+            repeat(2) {
+                launch {
+                    MailPollingWorker.check_other_accounts(notify_context, 1_000_100L, setOf(other_id)) {
+                        kotlinx.coroutines.delay(50)
+                        1
+                    }
+                }
+            }
+        }
+
+        assertTrue(shown_count() == 1)
+    }
+
+    @Test
+    fun a_wake_is_ignored_when_notifications_are_off() = runBlocking {
+        register(active_id)
+        application.getSharedPreferences("mail_polling_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("push_notifications_enabled", false).commit()
+        var calls = 0
+
+        MailPollingWorker.check_other_accounts(application, only = setOf(other_id)) { calls++; 1 }
+
+        assertTrue(calls == 0)
     }
 
     @Test

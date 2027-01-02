@@ -28,6 +28,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -70,7 +71,7 @@ internal class other_account_links(
     private val client: OkHttpClient,
     private val url: String,
     private val session: other_account_tokens,
-    private val on_mail: (account_id: String, payload: String) -> Unit,
+    private val on_change: (account_id: String) -> Unit,
     private val min_wait_ms: Long = 5_000L,
     private val max_wait_ms: Long = 300_000L,
 ) {
@@ -158,13 +159,13 @@ internal class other_account_links(
             if (ended.isCompleted || text.length > MAX_FRAME_CHARS) return
             val frame = runCatching { JSONObject(text) }.getOrNull() ?: return
             when (frame.optString("type")) {
-                "auth_success" -> opened.complete(Unit)
+                "auth_success" -> if (opened.complete(Unit)) on_change(account_id)
                 "auth_error" -> ended.complete(
                     if (org.astermail.android.mail.is_suspended_refusal(text)) link_end.ended else link_end.refused,
                 )
                 "session_revoked" -> ended.complete(link_end.ended)
                 "ping" -> webSocket.send(PONG_FRAME)
-                "new_mail" -> if (opened.isCompleted) on_mail(account_id, mail_payload(frame))
+                "new_mail", "mail_mutation" -> if (opened.isCompleted) on_change(account_id)
             }
         }
 
@@ -186,10 +187,28 @@ internal class other_account_links(
         private const val MAX_STEPS = 6
         private const val MAX_FRAME_CHARS = 65_536
         private const val PONG_FRAME = "{\"type\":\"pong\"}"
+    }
+}
 
-        internal fun mail_payload(frame: JSONObject): String {
-            val item_id = frame.optString("mail_item_id").ifBlank { frame.optString("item_id") }
-            return JSONObject().put("type", "new_mail").put("item_id", item_id).toString()
+internal class account_wakes(
+    private val settle_ms: Long = 3_000L,
+    private val gap_ms: Long = 12_000L,
+    private val check: suspend (Set<String>) -> Unit,
+) {
+    private val waiting = LinkedHashSet<String>()
+    private val signal = Channel<Unit>(Channel.CONFLATED)
+
+    fun add(account_id: String) {
+        synchronized(waiting) { waiting.add(account_id) }
+        signal.trySend(Unit)
+    }
+
+    suspend fun run() {
+        for (wake in signal) {
+            delay(settle_ms)
+            val accounts = synchronized(waiting) { waiting.toSet().also { waiting.clear() } }
+            if (accounts.isNotEmpty()) check(accounts)
+            delay(gap_ms)
         }
     }
 }
