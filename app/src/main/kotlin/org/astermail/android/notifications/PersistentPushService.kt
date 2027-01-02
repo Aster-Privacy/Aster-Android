@@ -399,7 +399,9 @@ class PersistentPushService : Service() {
 
     private fun end_active_link(marker: Long, token: String?) {
         if (generation.get() != marker) return
-        if (linked_other_accounts().isEmpty()) {
+        val saved = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
+        val has_newer_session = has_newer_session(ended = token, saved = saved)
+        if (!has_newer_session && linked_other_accounts().isEmpty()) {
             stop_cleanly()
             return
         }
@@ -409,8 +411,7 @@ class PersistentPushService : Service() {
         reconnect_attempt = 0
         close_socket()
         sync_other_links()
-        val saved = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
-        if (!saved.isNullOrBlank() && saved != token) connect()
+        if (has_newer_session) connect()
     }
 
     private fun has_network(): Boolean {

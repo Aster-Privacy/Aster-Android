@@ -38,3 +38,6 @@ internal fun lost_open_link(opened_on: Long?, lost: Long): Boolean = opened_on =
 
 internal fun reconnect_awake_ms(wait_ms: Long): Long? =
     if (wait_ms <= RECONNECT_AWAKE_LIMIT_MS) wait_ms + 20_000L else null
+
+internal fun has_newer_session(ended: String?, saved: String?): Boolean =
+    !saved.isNullOrBlank() && saved != ended
