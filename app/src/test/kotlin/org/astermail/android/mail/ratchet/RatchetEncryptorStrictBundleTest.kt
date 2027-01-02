@@ -1113,6 +1113,31 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `text in a session goes out when a message named another account key`() = runTest {
+        coEvery { state_store.load(any()) } returns null
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        val key = generate_pgp_key()
+        val served = serve_account_key(key)
+        val sessions = keep_sessions()
+        send_with_signed_bundle(key)
+        identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+        identity_pins.record_owner_evidence(recipient_email, recipient_identity_b64, "ab".repeat(20))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.file_key_standing(recipient_email, served))
+
+        val ephemeral = sessions.last().bootstrap!!.ephemeral_key
+        for (has_session in listOf(true, false)) {
+            if (!has_session) coEvery { state_store.load(any()) } returns null
+            var sealed_with_pgp = false
+            val sealed = seal_with_fallback { sealed_with_pgp = true }.getOrThrow()
+            assertTrue(is_ratchet_envelope(sealed))
+            assertFalse(sealed_with_pgp)
+            assertEquals(has_session, sessions.last().bootstrap!!.ephemeral_key == ephemeral)
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
     fun `signing in again with synced sessions leaves a served account key unproven`() = runTest {
         val key = generate_pgp_key()
         val sessions = keep_sessions()
