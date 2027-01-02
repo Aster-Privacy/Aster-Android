@@ -2270,7 +2270,7 @@ class AuthRepository @Inject constructor(
                     ),
                 )
 
-                org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)
+                org.astermail.android.mail.ratchet.fold_fitting_local_ratchet_keys_into_vault(vault_obj, session_key_store)
                 val vault_key_fingerprints = org.astermail.android.mail.ratchet.collect_vault_key_fingerprints(vault_obj)
                 val history_reader = org.astermail.android.mail.ratchet.PqSecretReader()
                 val absorbed_history_digests = absorbed_history_rows_field(covered_history_rows) { row ->
@@ -2920,7 +2920,7 @@ class AuthRepository @Inject constructor(
                             }.getOrDefault(emptyList())
                         },
                     )
-                    recovered_ratchet.add(retain_previous_ratchet_keys(old_vault))
+                    recovered_ratchet.add(archived_ratchet_keys(old_vault))
                     unlocked.add(set.id)
                     old_vaults.add(old_vault)
                 }
@@ -3028,7 +3028,7 @@ class AuthRepository @Inject constructor(
                 unlocked_keys.putAll(read_unlocked_keys(backup))
                 val old_vault = strip_backup_fields(backup)
                 recovered_keks.addAll(harvest_storage_keks(old_vault))
-                recovered_ratchet.add(retain_previous_ratchet_keys(old_vault))
+                recovered_ratchet.add(archived_ratchet_keys(old_vault))
                 opened.add(key_set.inactive_vault_id)
                 password_bound.add(!carries_master_key(old_vault))
                 old_vaults.add(old_vault)

@@ -444,7 +444,7 @@ class DeviceRecovery internal constructor(
             legacy_identity_keys = legacy_identity_keys,
             unlocked_keys = unlocked_keys,
             storage_keys = harvest_storage_keks(vault_obj) { vault_codec.password_storage_keys(passphrase, it) },
-            ratchet_keys = retain_previous_ratchet_keys(vault_obj),
+            ratchet_keys = archived_ratchet_keys(vault_obj),
             unswept_keks = json_strings(vault_obj.optJSONArray(UNSWEPT_SERVER_KNOWN_KEKS_FIELD)),
         )
     }

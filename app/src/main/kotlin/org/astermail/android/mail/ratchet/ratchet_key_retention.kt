@@ -72,7 +72,7 @@ private fun pq_secret_of(entry: JSONObject): String =
 fun holds_pq_secret(entry: JSONObject): Boolean = pq_secret_of(entry).isNotBlank()
 
 private fun holds_retained_keys(entry: JSONObject): Boolean =
-    entry.text("ratchet_identity_key").isNotBlank() || pq_secret_of(entry).isNotBlank()
+    listOf(entry.text("ratchet_identity_key"), entry.text("ratchet_signed_prekey"), pq_secret_of(entry)).any { it.isNotBlank() }
 
 private val pq_identity_fields = listOf(
     "ratchet_pq_identity_key",
@@ -368,6 +368,28 @@ fun fold_local_ratchet_keys_into_vault(vault_json: JSONObject, session_key_store
         session_key_store.get_ratchet_previous_keys_json(),
     ) ?: return
     vault_json.put("ratchet_previous_keys", JSONArray(merged))
+}
+
+private fun vault_bytes(vault: JSONObject): Int = vault.toString().toByteArray(Charsets.UTF_8).size
+
+fun fold_fitting_local_ratchet_keys_into_vault(vault_json: JSONObject, session_key_store: SessionKeyStore) {
+    val complete = JSONObject(vault_json.toString())
+    fold_local_ratchet_keys_into_vault(complete, session_key_store)
+    if (vault_bytes(complete) <= vault_max_bytes) {
+        complete.optJSONArray("ratchet_previous_keys")?.let { vault_json.put("ratchet_previous_keys", it) }
+        return
+    }
+    val held = ratchet_history_of(vault_json)
+    val previous = session_key_store.get_ratchet_previous_keys_json()?.let { runCatching { JSONArray(it) }.getOrNull() }
+    val local = listOfNotNull(local_ratchet_key_entry(session_key_store)) +
+        (0 until (previous?.length() ?: 0)).mapNotNull { previous?.optJSONObject(it) }
+    vault_json.put("ratchet_previous_keys", JSONArray(held))
+    var bytes = vault_bytes(vault_json)
+    val added = entries_with_missing_secrets(held + stored_key_entry(vault_json), local).filter { entry ->
+        val needed = vault_bytes(entry) + 1
+        (bytes + needed <= vault_max_bytes).also { fits -> if (fits) bytes += needed }
+    }
+    vault_json.put("ratchet_previous_keys", JSONArray(held + added))
 }
 
 fun retain_local_ratchet_keys(

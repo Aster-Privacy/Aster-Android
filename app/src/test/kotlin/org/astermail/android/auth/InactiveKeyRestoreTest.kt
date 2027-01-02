@@ -338,6 +338,43 @@ class InactiveKeyRestoreTest {
     }
 
     @Test
+    fun a_held_set_that_has_only_a_signed_prekey_stays_in_the_history() {
+        val unnamed = JSONObject().put("ratchet_signed_prekey", private_jwk("other"))
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray().put(unnamed), listOf(full_set(), unnamed))
+
+        assertEquals(setOf(full_set().toString(), unnamed.toString()), texts(merged.keys).toSet())
+        assertEquals(0, merged.dropped)
+    }
+
+    @Test
+    fun an_archived_current_set_with_missing_fields_is_restored_or_reported() {
+        fun without(vararg fields: String) = full_set().apply { fields.forEach { remove(it) } }
+        val pq_only = JSONObject().put("ratchet_pq_identity_key", "pq").put("ratchet_pq_identity_public", "pq_public")
+        val cases = listOf(
+            without("ratchet_signed_prekey", "ratchet_signed_prekey_public") to 0,
+            without("ratchet_signed_prekey_public") to 0,
+            without("ratchet_identity_public") to 0,
+            pq_only to 0,
+            without("ratchet_identity_key", "ratchet_identity_public") to 1,
+        )
+        for ((current, dropped) in cases) {
+            val name = current.keys().asSequence().toList().toString()
+            val earlier = full_set().put("ratchet_identity_key", private_jwk("earlier")).put("ratchet_identity_public", "earlier")
+                .put("ratchet_signed_prekey", private_jwk("earlier_prekey"))
+            val archive = JSONObject(current.toString()).put("ratchet_previous_keys", JSONArray().put(earlier))
+            val restored = archived_ratchet_keys(archive)
+            assertEquals(name, listOf(current.toString(), earlier.toString()), restored.map { it.toString() })
+
+            val merged = merge_previous_ratchet_keys_reporting(JSONArray(), restored)
+            assertEquals(name, dropped, merged.dropped)
+            assertEquals(name, dropped == 0, current.toString() in texts(merged.keys))
+            assertTrue(name, earlier.toString() in texts(merged.keys))
+        }
+        assertTrue(archived_ratchet_keys(JSONObject().put("ratchet_identity_public", "public")).isEmpty())
+        assertEquals(1, archived_ratchet_keys(full_set()).size)
+    }
+
+    @Test
     fun a_stored_set_with_another_private_key_does_not_count_as_stored() {
         fun vault(set: JSONObject) = recovered_vault().put("ratchet_previous_keys", JSONArray().put(set))
 

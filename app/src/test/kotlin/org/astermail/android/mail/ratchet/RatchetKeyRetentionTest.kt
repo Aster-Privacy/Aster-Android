@@ -658,6 +658,48 @@ class RatchetKeyRetentionTest {
         assertEquals("id_local", kept.getJSONObject(0).getString("ratchet_identity_key"))
     }
 
+    private fun large_entries(name: String, count: Int): List<JSONObject> = (0 until count).map {
+        JSONObject()
+            .put("ratchet_identity_key", "${name}_$it".padEnd(5500, '.'))
+            .put("ratchet_identity_public", "${name}_$it")
+    }
+
+    @Test
+    fun `a password change adds the device sets that fit next to every vault set`() {
+        fun names(vault: JSONObject) = entries_of(vault.optJSONArray("ratchet_previous_keys"))
+            .map { it.optString("ratchet_identity_public") }
+        fun bytes(vault: JSONObject) = vault.toString().toByteArray(Charsets.UTF_8).size
+
+        for ((held, expected) in listOf(5 to 20, 100 to 32, 140 to 0)) {
+            val count = if (held == 5) 20 else 150
+            val store = SessionKeyStore(null)
+            store.put_ratchet_previous_keys(JSONArray(large_entries("device", count)).toString())
+            val vault = JSONObject()
+                .put("ratchet_identity_key", "id_vault")
+                .put("ratchet_previous_keys", JSONArray(large_entries("held", held)))
+            val before = bytes(vault)
+            fold_fitting_local_ratchet_keys_into_vault(vault, store)
+
+            val kept = names(vault)
+            assertEquals((0 until held).map { "held_$it" }, kept.filter { it.startsWith("held_") })
+            val added = kept.filter { it.startsWith("device_") }
+            assertEquals((0 until added.size).map { "device_$it" }, added)
+            assertTrue("$held held, ${added.size} added", kotlin.math.abs(added.size - expected) <= 1)
+            assertTrue(bytes(vault) <= maxOf(before, vault_max_bytes))
+        }
+    }
+
+    @Test
+    fun `a password change keeps the local set when the device history does not fit`() {
+        val store = store_with("id_local", "spk_local")
+        store.put_ratchet_previous_keys(JSONArray(large_entries("device", 150)).toString())
+        val vault = JSONObject().put("ratchet_identity_key", "id_vault")
+        fold_fitting_local_ratchet_keys_into_vault(vault, store)
+        val kept = entries_of(vault.getJSONArray("ratchet_previous_keys"))
+        assertEquals("id_local", kept.first().getString("ratchet_identity_key"))
+        assertTrue(kept.size in 2..149)
+    }
+
     @Test
     fun `retained key set comparison sees a new entry`() {
         val before = JSONArray().put(JSONObject().put("ratchet_identity_key", "id_a"))
