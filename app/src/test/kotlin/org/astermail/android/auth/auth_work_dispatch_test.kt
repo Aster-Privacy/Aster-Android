@@ -829,6 +829,86 @@ class auth_work_dispatch_test {
         verify(exactly = 1) { account_store.remove(account_id) }
     }
 
+    private suspend fun delete_while_leaving(auth: AuthRepository, leave: Boolean) = kotlinx.coroutines.coroutineScope {
+        val sent = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(any()) } coAnswers {
+            sent.complete(Unit)
+            answer.await()
+        }
+        val caller = launch { auth.delete_account("current-password") { error("no key was asked for") } }
+        sent.await()
+        if (leave) caller.cancel()
+        answer.complete(Unit)
+        caller.join()
+    }
+
+    private fun save_another_account(): String {
+        val next_account = "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809"
+        val saved = org.astermail.android.storage.StoredAccount(id = next_account, email = "next@example.com", added_at = 1)
+        every { account_store.get_all() } returns listOf(saved)
+        every { account_store.account_exists(next_account) } returns true
+        every { session_snapshot_store.has(next_account) } returns true
+        every { session_snapshot_store.load(next_account) } returns
+            org.astermail.android.storage.SessionSnapshot(
+                token_access = "access",
+                token_refresh = "refresh",
+                csrf_token = null,
+                session_key = null,
+                passphrase = null,
+                identity_key = null,
+                encrypted_vault = null,
+                vault_nonce = null,
+                password_salt = null,
+                user_id = next_account,
+                user_email = null,
+                recovery_codes = null,
+                previous_keys = null,
+                legacy_keks = null,
+            )
+        return next_account
+    }
+
+    @Test
+    fun leaving_during_the_delete_request_opens_the_next_account() = runBlocking {
+        val next_account = save_another_account()
+        val auth = repository()
+        val switches = mutableListOf<String>()
+        val watcher = launch(Dispatchers.Unconfined) { auth.forced_account_switch.collect { switches += it } }
+
+        delete_while_leaving(auth, leave = true)
+        watcher.cancel()
+
+        assertEquals(next_account, auth.active_account_id.value)
+        assertEquals(listOf(next_account), switches)
+        assertFalse(auth.session_expired.value)
+    }
+
+    @Test
+    fun leaving_during_the_delete_request_returns_to_sign_in_without_another_account() = runBlocking {
+        val auth = repository()
+
+        delete_while_leaving(auth, leave = true)
+
+        assertFalse(auth.is_signed_in.value)
+        assertTrue(auth.session_expired.value)
+    }
+
+    @Test
+    fun staying_on_the_screen_lets_it_finish_the_deletion() = runBlocking {
+        save_another_account()
+        val auth = repository()
+        val switches = mutableListOf<String>()
+        val watcher = launch(Dispatchers.Unconfined) { auth.forced_account_switch.collect { switches += it } }
+
+        delete_while_leaving(auth, leave = false)
+        watcher.cancel()
+
+        assertEquals(emptyList<String>(), switches)
+        assertFalse(auth.session_expired.value)
+    }
+
     @Test
     fun leaving_the_screen_during_the_key_check_sends_nothing_more() = runBlocking {
         val asked = CompletableDeferred<Unit>()

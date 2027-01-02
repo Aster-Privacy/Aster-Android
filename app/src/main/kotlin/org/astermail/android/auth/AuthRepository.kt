@@ -46,6 +46,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3667,7 +3668,8 @@ class AuthRepository @Inject constructor(
         val password_hash = derive_password_hash_b64(password)
             ?: throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
         run_with_reauth(password_hash, totp_code, key_assertion) { proof ->
-            currentCoroutineContext().ensureActive()
+            val screen = currentCoroutineContext()
+            screen.ensureActive()
             withContext(NonCancellable) {
                 check_same_account(owner)
                 try {
@@ -3772,10 +3774,18 @@ class AuthRepository @Inject constructor(
                     runCatching {
                         wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
                     }
-                    if (!restore_first_candidate(current_id)) {
+                    val switched = restore_first_candidate(current_id)
+                    if (!switched) {
                         _active_account_id.value = null
                         _is_signed_in.value = false
                         runCatching { app_lock_store.get().forget_after_last_sign_out() }
+                    }
+                    if (!screen.isActive) {
+                        if (switched) {
+                            _active_account_id.value?.let { _forced_account_switch.tryEmit(it) }
+                        } else {
+                            _session_expired.value = true
+                        }
                     }
                 }
             }
