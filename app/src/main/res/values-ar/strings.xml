@@ -1052,6 +1052,7 @@
     <string name="session_expired_sign_in">انتهت هذه الجلسة. يُرجى تسجيل الدخول مجددًا حفاظًا على أمانك.</string>
     <string name="vault_open_failed_title">تعذّر فتح بعض الرسائل</string>
     <string name="vault_open_failed_body">سجّل الدخول على الويب، ثم سجّل الدخول هنا مرة أخرى.</string>
+    <string name="vault_older_copy_body">أرسل الخادم نسخة من مفاتيح التشفير الخاصة بك أقدم من النسخة التي استُخدمت آخر مرة على هذا الجهاز، لذلك لم يستخدمها Aster Mail. تواصل مع الدعم للحصول على المساعدة.</string>
     <string name="storage_key_update_pending_notice">تعذّر على Aster Mail إكمال تحديث المفتاح الذي يحمي بياناتك المحفوظة. لا تزال تغييراتك تُحفظ، ويواصل Aster Mail المحاولة في الخلفية.</string>
     <string name="storage_key_saved_chats_pending_notice">تعذّر نقل بعض بيانات المحادثات المحفوظة إلى مفتاحك الجديد، لذلك لا يزال Aster Mail يقبل مفتاحك القديم. يواصل Aster Mail المحاولة.</string>
     <string name="storage_key_saved_items_pending_notice">تعذّر تحديث بعض العناصر المحفوظة بعد، لذلك يظل مفتاح أقدم مستخدمًا. يواصل Aster Mail المحاولة.</string>

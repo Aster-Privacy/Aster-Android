@@ -561,7 +561,9 @@ fun InboxScreen(
     var show_recover_data_dialog by remember { mutableStateOf(false) }
     val vault_notice_vm: org.astermail.android.auth.VaultNoticeViewModel = hiltViewModel()
     val vault_failed_accounts by vault_notice_vm.failed_accounts.collectAsStateWithLifecycle()
-    val show_vault_open_banner = settings_state.user?.user_id in vault_failed_accounts
+    val vault_older_copy_accounts by vault_notice_vm.older_copy_accounts.collectAsStateWithLifecycle()
+    val show_vault_older_copy = settings_state.user?.user_id in vault_older_copy_accounts
+    val show_vault_open_banner = show_vault_older_copy || settings_state.user?.user_id in vault_failed_accounts
     val locked_data_preferences_loaded = settings_state.preferences != null &&
         (settings_state.preferences_authoritative || settings_state.preferences_locked)
     LaunchedEffect(locked_data_preferences_loaded) {
@@ -2847,7 +2849,7 @@ fun InboxScreen(
                         if (show_vault_open_banner && !select_mode) {
                             item(key = "_vault_open_banner", contentType = "vault_open_banner") {
                                 Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
-                                    vault_open_failed_banner(on_dismiss = vault_notice_vm::dismiss)
+                                    vault_open_failed_banner(on_dismiss = vault_notice_vm::dismiss, older_copy = show_vault_older_copy)
                                 }
                             }
                         }

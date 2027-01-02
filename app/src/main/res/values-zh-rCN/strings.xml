@@ -1052,6 +1052,7 @@
     <string name="session_expired_sign_in">此会话已结束。为了您的安全，请重新登录。</string>
     <string name="vault_open_failed_title">部分邮件无法打开</string>
     <string name="vault_open_failed_body">请先在网页版登录，然后在此处重新登录。</string>
+    <string name="vault_older_copy_body">服务器发送的加密密钥副本比此设备上次使用的副本更旧，因此 Aster Mail 未使用它。请联系支持团队获取帮助。</string>
     <string name="storage_key_update_pending_notice">Aster Mail 无法完成更新用于保护你已存数据的密钥。你的更改仍会保存，Aster Mail 会在后台继续重试。</string>
     <string name="storage_key_saved_chats_pending_notice">部分已保存的聊天数据无法迁移到您的新密钥，因此 Aster Mail 仍接受旧密钥。Aster Mail 会继续尝试。</string>
     <string name="storage_key_saved_items_pending_notice">部分已保存的项目尚无法更新，因此仍在使用旧密钥。Aster Mail 会继续尝试。</string>

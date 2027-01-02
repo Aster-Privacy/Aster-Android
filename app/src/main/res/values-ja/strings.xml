@@ -1052,6 +1052,7 @@
     <string name="session_expired_sign_in">このセッションは終了しました。安全のため、もう一度サインインしてください。</string>
     <string name="vault_open_failed_title">一部のメールを開けません</string>
     <string name="vault_open_failed_body">ウェブ版でサインインしてから、ここでもう一度サインインしてください。</string>
+    <string name="vault_older_copy_body">サーバーから送られた暗号化キーのコピーは、このデバイスで最後に使用したものより古いため、Aster Mail は使用しませんでした。サポートにお問い合わせください。</string>
     <string name="storage_key_update_pending_notice">Aster Mail は保存済みデータを保護するキーの更新を完了できませんでした。変更は引き続き保存され、Aster Mail はバックグラウンドで再試行を続けます。</string>
     <string name="storage_key_saved_chats_pending_notice">保存されたチャットデータの一部を新しいキーに移行できなかったため、Aster Mail は以前のキーも引き続き受け付けます。Aster Mail は移行を再試行し続けます。</string>
     <string name="storage_key_saved_items_pending_notice">保存済みの一部の項目をまだ更新できないため、古い鍵が引き続き使用されています。Aster Mail は再試行を続けます。</string>

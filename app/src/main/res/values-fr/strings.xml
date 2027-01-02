@@ -1106,6 +1106,7 @@
     <string name="session_expired_sign_in">Cette session est terminée. Reconnectez-vous pour votre sécurité.</string>
     <string name="vault_open_failed_title">Certains e-mails ne s\'ouvrent pas</string>
     <string name="vault_open_failed_body">Connectez-vous sur le web, puis reconnectez-vous ici.</string>
+    <string name="vault_older_copy_body">Le serveur a envoyé une copie de vos clés de chiffrement plus ancienne que la dernière utilisée sur cet appareil. Aster Mail ne l\'a donc pas utilisée. Contactez l\'assistance pour obtenir de l\'aide.</string>
     <string name="storage_key_update_pending_notice">Aster Mail n\'a pas pu terminer la mise à jour de la clé qui protège vos données enregistrées. Vos modifications sont toujours enregistrées, et Aster Mail continue d\'essayer en arrière-plan.</string>
     <string name="storage_key_saved_chats_pending_notice">Certaines données de discussion enregistrées n\'ont pas pu être transférées vers votre nouvelle clé. Aster Mail accepte donc toujours votre ancienne clé. Aster Mail continue d\'essayer.</string>
     <string name="storage_key_saved_items_pending_notice">Certains éléments enregistrés n\'ont pas encore pu être mis à jour, une ancienne clé reste donc utilisée. Aster Mail continue d’essayer.</string>

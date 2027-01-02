@@ -22,6 +22,7 @@
 package org.astermail.android.auth
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,5 +45,17 @@ class PasswordChangeRefusalSourceTest {
             "the refusal must use its own message",
             body.substring(refusal, wrong_password).contains("R.string.password_change_vault_refused"),
         )
+    }
+
+    private fun after(start: String, from: String, until: String): String {
+        val body = source.substring(source.indexOf(start).also { assertTrue(start, it >= 0) })
+        return body.substring(body.indexOf(from).also { assertTrue(from, it >= 0) }).substringBefore(until)
+    }
+
+    @Test
+    fun an_older_vault_copy_is_not_reported_as_a_connection_problem() {
+        val refusal = after("suspend fun change_password(", "is_rolled_back_vault(", "val replaced_storage_key")
+        assertTrue(refusal.contains("R.string.password_change_vault_refused"))
+        assertFalse(refusal.contains("ApiError.NetworkError"))
     }
 }
