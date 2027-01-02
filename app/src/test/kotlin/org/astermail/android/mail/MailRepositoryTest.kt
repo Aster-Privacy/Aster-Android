@@ -9111,6 +9111,23 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a key accepted in an earlier version is reviewed once with a file`() = runTest {
+        val pins = known_from_mail(3, is_held = false)
+        pins.mark_sent_to(friend, "ABCD".repeat(10))
+        assertTrue(pins.pin_owner_key_if_absent(friend, friend_fingerprint()))
+        val sent = accept_sends()
+
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_accepted_before"))
+        assertTrue(sent.isEmpty())
+        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+        for (attempt in 1..3) {
+            assertEquals(PendingSendOutcome.SENT, queue_file("p_reviewed_$attempt"))
+            assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
+        }
+        assertEquals(3, sent.size)
+    }
+
+    @Test
     fun `a file sent after the contact replied needs no review`() = runTest {
         val pins = known_from_mail(3, is_held = false, is_known = false)
         pins.mark_sent_to(friend, friend_fingerprint())
