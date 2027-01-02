@@ -6259,6 +6259,77 @@ class MailRepositoryTest {
         }
     }
 
+    private fun load_unlocked_own_key() {
+        val keys = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
+        every { session_key_store.get_identity_key() } returns keys.armored_private_key
+        every { session_key_store.get_passphrase() } answers { "pw".toByteArray(Charsets.UTF_8) }
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "sealed_for_others"
+    }
+
+    private fun assert_own_address_stays_local() {
+        coVerify(exactly = 0) {
+            ratchet_encryptor.encrypt_envelope(any(), match { "me@astermail.org" in it }, any(), any(), any())
+        }
+        coVerify(exactly = 0) { keys_api.get_recipient_public_key("me", any()) }
+    }
+
+    @Test
+    fun `a message with only hidden recipients keeps the shared copy on your own key`() = runTest {
+        load_unlocked_own_key()
+        coEvery { send_api.send_simple(any()) } returns
+            SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_hidden_only")
+
+        val result = repo.send_email(
+            to = emptyList(),
+            bcc = listOf("hidden@astermail.org"),
+            subject = "Hi",
+            body_html = "<p>hello</p>",
+            sender_email = "me@astermail.org",
+        )
+
+        assertTrue(result.isSuccess)
+        val request = slot<org.astermail.android.api.send.SimpleSendRequest>()
+        coVerify(exactly = 1) { send_api.send_simple(capture(request)) }
+        assertTrue(request.captured.body.startsWith("-----BEGIN PGP MESSAGE-----"))
+        assertEquals(mapOf("hidden@astermail.org" to "sealed_for_others"), request.captured.recipient_bodies)
+        assert_own_address_stays_local()
+    }
+
+    @Test
+    fun `a message with only hidden recipients is not sent without your own key`() = runTest {
+        load_unlocked_own_key()
+        every { session_key_store.get_passphrase() } returns null
+
+        val result = repo.send_email(
+            to = emptyList(),
+            bcc = listOf("hidden@astermail.org"),
+            subject = "Hi",
+            body_html = "<p>hello</p>",
+            sender_email = "me@astermail.org",
+        )
+
+        assertTrue(result.isFailure)
+        coVerify(exactly = 0) { send_api.send_simple(any()) }
+        assert_own_address_stays_local()
+    }
+
+    @Test
+    fun `a reaction to your own message uses your own key`() = runTest {
+        load_unlocked_own_key()
+        coEvery { send_api.react(any()) } returns
+            org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
+
+        val result = repo.send_reaction("msg_1", "group_1", null, "me@astermail.org", "x")
+
+        assertEquals("r1", result.getOrNull())
+        val request = slot<org.astermail.android.api.send.ReactRequest>()
+        coVerify(exactly = 1) { send_api.react(capture(request)) }
+        assertTrue(request.captured.body.startsWith("-----BEGIN PGP MESSAGE-----"))
+        assertTrue(request.captured.is_e2e_encrypted)
+        assert_own_address_stays_local()
+    }
+
     @Test
     fun `send_email sends no private copies without hidden bcc`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true

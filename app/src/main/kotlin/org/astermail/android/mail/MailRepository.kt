@@ -9939,7 +9939,7 @@ class MailRepository @Inject constructor(
             if (from_addr.isBlank() || !ensure_ratchet_keys_ready()) {
                 throw IllegalStateException(context.getString(R.string.e2e_keys_not_ready))
             }
-            seal_internal_envelope(from_addr, listOf(target), payload, allow_non_post_quantum)
+            seal_with_private_bcc(from_addr, listOf(target), emptyList(), payload, allow_non_post_quantum).first
         } else {
             payload
         }

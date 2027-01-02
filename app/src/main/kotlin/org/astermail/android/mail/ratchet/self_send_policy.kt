@@ -35,10 +35,10 @@ suspend fun seal_with_self_policy(
 ): SelfAwareSeal {
     val own_shared = shared_internal.filter(is_own_address)
     val ratchet_shared = shared_internal.filterNot(is_own_address)
-    val shared_body = if (ratchet_shared.isEmpty() && own_shared.isNotEmpty()) {
-        seal_own_copy(own_shared.first())
+    val shared_body = if (ratchet_shared.isEmpty()) {
+        seal_own_copy(own_shared.firstOrNull() ?: from_addr)
     } else {
-        seal_ratchet(ratchet_shared.ifEmpty { listOf(from_addr) })
+        seal_ratchet(ratchet_shared)
     }
     val bodies = LinkedHashMap<String, String>()
     for (recipient in hidden_bcc) {
