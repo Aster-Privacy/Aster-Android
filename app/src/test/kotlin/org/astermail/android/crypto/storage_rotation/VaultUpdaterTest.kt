@@ -21,13 +21,20 @@
 
 package org.astermail.android.crypto.storage_rotation
 
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import java.security.MessageDigest
+import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.astermail.android.api.ApiError
 import org.astermail.android.crypto.VaultKdf
+import org.astermail.android.mail.ratchet.rotate_ratchet_identity
+import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -166,6 +173,122 @@ class VaultUpdaterTest {
             send = { _, _, _ -> true },
         )
         assertEquals(listOf("refresh", "seal", "refresh", "seal"), events)
+    }
+
+    private fun key_set(name: String): JSONObject = JSONObject()
+        .put("ratchet_identity_key", "${name}_key".padEnd(5500, '.'))
+        .put("ratchet_identity_public", "${name}_public")
+        .put("ratchet_signed_prekey", "${name}_prekey")
+        .put("ratchet_signed_prekey_public", "${name}_prekey_public")
+
+    private fun history(vararg first: String, count: Int): JSONArray = JSONArray().also { list ->
+        first.forEach { list.put(key_set(it)) }
+        repeat(count) { list.put(key_set("held_$it")) }
+    }
+
+    private fun vault_with_history(current: String, history: JSONArray): JSONObject =
+        key_set(current).put("identity_key", "identity").put("ratchet_previous_keys", history)
+
+    private fun replace_set(vault: JSONObject, history: JSONArray): VaultEdit {
+        key_set("renewed").let { set -> set.keys().forEach { vault.put(it, set.get(it)) } }
+        vault.put("ratchet_previous_keys", history)
+        return VaultEdit.CHANGED
+    }
+
+    @Test
+    fun a_full_history_grows_only_by_the_set_a_save_replaces() = runBlocking {
+        val server = Server(vault_with_history("current", history(count = 87)))
+
+        val unrelated = updater(server).update { draft ->
+            replace_set(draft.vault, history("current", "unrelated", count = 87))
+        }
+        assertEquals("key_history_full", (unrelated as VaultUpdateOutcome.Failed).reason)
+        assertEquals(0, server.puts)
+
+        val replaced = updater(server).update { draft ->
+            replace_set(draft.vault, history("current", count = 87))
+        }
+        assertTrue(replaced is VaultUpdateOutcome.Written)
+        assertEquals(88, server.vault.getJSONArray("ratchet_previous_keys").length())
+    }
+
+    @Test
+    fun an_identity_rotation_keeps_every_set_next_to_a_long_history() = runBlocking {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            Base64.getEncoder().encodeToString(firstArg<ByteArray>())
+        }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            Base64.getDecoder().decode(firstArg<String>())
+        }
+        try {
+            for (count in listOf(87, 95)) {
+                val vault = vault_with_history("current", history(count = count))
+                val server = Server(vault)
+                val keys = SessionKeyStore(null)
+                keys.put_ratchet_keys(
+                    vault.getString("ratchet_identity_key"),
+                    vault.getString("ratchet_identity_public"),
+                    vault.getString("ratchet_signed_prekey"),
+                    vault.getString("ratchet_signed_prekey_public"),
+                )
+
+                val rotated = rotate_ratchet_identity(keys) { edit ->
+                    updater(server).update { draft ->
+                        if (edit(draft.vault)) VaultEdit.CHANGED else VaultEdit.ABORT
+                    } is VaultUpdateOutcome.Written
+                }
+
+                assertTrue(rotated)
+                val saved = server.vault.getJSONArray("ratchet_previous_keys")
+                assertEquals(count + 1, saved.length())
+                assertEquals("current_public", saved.getJSONObject(0).getString("ratchet_identity_public"))
+            }
+        } finally {
+            unmockkStatic(android.util.Base64::class)
+        }
+    }
+
+    @Test
+    fun a_replaced_signed_prekey_keeps_every_set_next_to_a_long_history() = runBlocking {
+        for (count in listOf(87, 95)) {
+            val server = Server(vault_with_history("current", history(count = count)))
+
+            val outcome = updater(server).update { draft ->
+                draft.vault.put("ratchet_signed_prekey", "renewed_prekey")
+                draft.vault.put("ratchet_signed_prekey_public", "renewed_prekey_public")
+                draft.vault.put("ratchet_previous_keys", history("current", count = count))
+                VaultEdit.CHANGED
+            }
+
+            assertTrue(outcome is VaultUpdateOutcome.Written)
+            assertEquals(count + 1, server.vault.getJSONArray("ratchet_previous_keys").length())
+        }
+    }
+
+    @Test
+    fun a_save_that_keeps_a_long_history_as_it_is_goes_through() = runBlocking {
+        val server = Server(vault_with_history("current", history(count = 140)))
+
+        val outcome = updater(server).update { draft ->
+            draft.vault.put("future_field", "next")
+            VaultEdit.CHANGED
+        }
+
+        assertTrue(outcome is VaultUpdateOutcome.Written)
+        assertEquals(140, server.vault.getJSONArray("ratchet_previous_keys").length())
+    }
+
+    @Test
+    fun a_replaced_set_is_refused_when_the_whole_vault_would_be_too_large() = runBlocking {
+        val server = Server(vault_with_history("current", history(count = 135)))
+
+        val outcome = updater(server).update { draft ->
+            replace_set(draft.vault, history("current", count = 135))
+        }
+
+        assertEquals("key_history_full", (outcome as VaultUpdateOutcome.Failed).reason)
+        assertEquals(0, server.puts)
     }
 
     @Test
@@ -581,5 +704,42 @@ class VaultUpdaterTest {
         assertFalse(absorb_retired_marker(store, vault))
         assertFalse(store.legacy_storage_keys_retired())
         assertTrue(vault_lacks_retired_marker(vault, listOf(retired_hash(13))))
+    }
+
+    private fun device_store(history: Int): SessionKeyStore = SessionKeyStore(null).also { store ->
+        store.put_ratchet_keys("device_key", "device_current", "device_prekey", "device_prekey_public")
+        store.put_ratchet_previous_keys(large_key_sets("device", history).toString())
+    }
+
+    private fun backup_service(store: SessionKeyStore) =
+        StorageRekeyService(mockk(relaxed = true), mockk(relaxed = true), store)
+
+    @Test
+    fun a_backup_refresh_saves_the_device_sets_that_fit() = runBlocking {
+        for ((held, all_fit) in listOf(5 to true, 20 to false, 90 to false)) {
+            val history = if (all_fit) 10 else 150
+            val store = device_store(history)
+            val server = StoredVaultServer(JSONObject().put("ratchet_previous_keys", large_key_sets("held", held)))
+
+            backup_service(store).merge_local_ratchet_keys(server.updater("user-1"))
+
+            val saved = saved_set_names(server.vault)
+            val added = saved.count { it.startsWith("device_") && it != "device_current" }
+            assertEquals(1, server.puts)
+            assertTrue(saved.containsAll(key_set_names("held", held) + "device_current"))
+            assertEquals(all_fit, added == history)
+            if (held == 90) assertEquals(0, added) else assertTrue(added > 0)
+            assertEquals(history, JSONArray(store.get_ratchet_previous_keys_json()).length())
+        }
+    }
+
+    @Test
+    fun a_backup_refresh_leaves_a_vault_without_room_as_it_is() = runBlocking {
+        val server = StoredVaultServer(JSONObject().put("ratchet_previous_keys", large_key_sets("held", 140)))
+
+        backup_service(device_store(3)).merge_local_ratchet_keys(server.updater("user-1"))
+
+        assertEquals(0, server.puts)
+        assertEquals(key_set_names("held", 140), saved_set_names(server.vault))
     }
 }

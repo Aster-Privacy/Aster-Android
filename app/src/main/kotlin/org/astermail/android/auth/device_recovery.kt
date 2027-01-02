@@ -444,7 +444,7 @@ class DeviceRecovery internal constructor(
             legacy_identity_keys = legacy_identity_keys,
             unlocked_keys = unlocked_keys,
             storage_keys = harvest_storage_keks(vault_obj) { vault_codec.password_storage_keys(passphrase, it) },
-            ratchet_keys = retain_previous_ratchet_keys(vault_obj),
+            ratchet_keys = archived_ratchet_keys(vault_obj),
             unswept_keks = json_strings(vault_obj.optJSONArray(UNSWEPT_SERVER_KNOWN_KEKS_FIELD)),
         )
     }
@@ -517,7 +517,7 @@ class DeviceRecovery internal constructor(
                 vault_obj = vault_obj,
                 identity_keys = identity_keys,
                 recovered_keks = opened.snapshots.flatMap { it.payload.storage_keys },
-                recovered_ratchet = opened.snapshots.flatMap { it.payload.ratchet_keys },
+                recovered_ratchet = newest_sets_first(opened.snapshots.map { it.payload.ratchet_keys }),
                 base_encrypted_vault = stored.first,
                 recovered_unswept = opened.snapshots.flatMap { it.payload.unswept_keks },
             )

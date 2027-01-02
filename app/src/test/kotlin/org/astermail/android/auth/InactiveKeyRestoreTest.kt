@@ -213,6 +213,55 @@ class InactiveKeyRestoreTest {
         assertEquals(0, merged.dropped)
     }
 
+    private fun large_sets(name: String, count: Int): List<JSONObject> = (0 until count).map {
+        JSONObject()
+            .put("ratchet_identity_public", "$name-$it")
+            .put("ratchet_identity_key", "$name-$it-key".padEnd(5500, '.'))
+    }
+
+    private fun names(keys: JSONArray): List<String> =
+        (0 until keys.length()).map { keys.getJSONObject(it).getString("ratchet_identity_public") }
+
+    @Test
+    fun adds_the_newest_restored_sets_that_fit_next_to_every_held_set() {
+        val held = JSONArray(large_sets("held", 84))
+        val merged = merge_previous_ratchet_keys_reporting(held, large_sets("archived", 10))
+        val added = names(merged.keys).drop(84)
+
+        assertEquals(names(held), names(merged.keys).take(84))
+        assertTrue(added.isNotEmpty())
+        assertEquals(added.indices.map { "archived-$it" }, added)
+        assertEquals(10 - added.size, merged.dropped)
+        assertTrue(merged.keys.toString().length <= 480 * 1024 + 2)
+
+        val again = merge_previous_ratchet_keys_reporting(merged.keys, large_sets("archived", 10))
+        assertEquals(names(merged.keys), names(again.keys))
+        assertEquals(merged.dropped, again.dropped)
+    }
+
+    @Test
+    fun shares_the_room_between_two_archives_that_are_too_large_together() {
+        val groups = listOf(large_sets("first", 50), large_sets("second", 50))
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray(large_sets("held", 1)), newest_sets_first(groups))
+        val kept = names(merged.keys)
+
+        for (name in listOf("first", "second")) {
+            val added = kept.filter { it.startsWith(name) }
+            assertTrue(added.size > 40)
+            assertEquals(added.indices.map { "$name-$it" }, added)
+        }
+        assertEquals("held-0", kept.first())
+        assertTrue(merged.dropped > 0)
+    }
+
+    @Test
+    fun restores_every_set_when_the_history_stays_under_the_limit() {
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray(large_sets("held", 40)), large_sets("archived", 40))
+
+        assertEquals(80, merged.keys.length())
+        assertEquals(0, merged.dropped)
+    }
+
     @Test
     fun keeps_post_quantum_entries_that_carry_no_identity_key() {
         val merged = merge_previous_ratchet_keys(
@@ -235,6 +284,118 @@ class InactiveKeyRestoreTest {
         )
 
         assertEquals(2, merged.length())
+    }
+
+    private fun private_jwk(name: String): String = JSONObject()
+        .put("kty", "EC")
+        .put("crv", "P-256")
+        .put("d", java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(name.padEnd(32, '.').toByteArray()))
+        .toString()
+
+    private fun full_set(): JSONObject = JSONObject()
+        .put("ratchet_identity_key", private_jwk("identity"))
+        .put("ratchet_identity_public", "shared")
+        .put("ratchet_signed_prekey", private_jwk("prekey"))
+        .put("ratchet_signed_prekey_public", "shared_prekey")
+
+    private val private_fields = listOf("ratchet_identity_key", "ratchet_signed_prekey")
+
+    private fun texts(keys: JSONArray): List<String> =
+        (0 until keys.length()).map { keys.getJSONObject(it).toString() }
+
+    @Test
+    fun keeps_the_restored_copy_when_a_held_private_key_differs() {
+        for (field in private_fields) {
+            val held = full_set().put(field, private_jwk("other"))
+            val merged = merge_previous_ratchet_keys_reporting(JSONArray().put(held), listOf(full_set()))
+
+            assertEquals(field, listOf(held.toString(), full_set().toString()), texts(merged.keys))
+            assertEquals(field, 0, merged.dropped)
+
+            val again = merge_previous_ratchet_keys_reporting(merged.keys, listOf(full_set()))
+            assertEquals(field, texts(merged.keys), texts(again.keys))
+        }
+    }
+
+    @Test
+    fun reports_a_restored_copy_that_has_no_room_when_a_held_private_key_differs() {
+        for (field in private_fields) {
+            val held = JSONArray(listOf(full_set().put(field, private_jwk("other"))) + large_sets("held", 99))
+            val merged = merge_previous_ratchet_keys_reporting(held, listOf(full_set()))
+
+            assertEquals(field, texts(held), texts(merged.keys))
+            assertEquals(field, 1, merged.dropped)
+        }
+    }
+
+    @Test
+    fun reports_a_restored_set_that_has_only_a_signed_prekey() {
+        val unnamed = JSONObject().put("ratchet_signed_prekey", private_jwk("prekey"))
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray(), listOf(full_set(), unnamed, JSONObject()))
+
+        assertEquals(listOf(full_set().toString()), texts(merged.keys))
+        assertEquals(1, merged.dropped)
+    }
+
+    @Test
+    fun a_held_set_that_has_only_a_signed_prekey_stays_in_the_history() {
+        val unnamed = JSONObject().put("ratchet_signed_prekey", private_jwk("other"))
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray().put(unnamed), listOf(full_set(), unnamed))
+
+        assertEquals(setOf(full_set().toString(), unnamed.toString()), texts(merged.keys).toSet())
+        assertEquals(0, merged.dropped)
+    }
+
+    @Test
+    fun an_archived_current_set_with_missing_fields_is_restored_or_reported() {
+        fun without(vararg fields: String) = full_set().apply { fields.forEach { remove(it) } }
+        val pq_only = JSONObject().put("ratchet_pq_identity_key", "pq").put("ratchet_pq_identity_public", "pq_public")
+        val cases = listOf(
+            without("ratchet_signed_prekey", "ratchet_signed_prekey_public") to 0,
+            without("ratchet_signed_prekey_public") to 0,
+            without("ratchet_identity_public") to 0,
+            pq_only to 0,
+            without("ratchet_identity_key", "ratchet_identity_public") to 1,
+        )
+        for ((current, dropped) in cases) {
+            val name = current.keys().asSequence().toList().toString()
+            val earlier = full_set().put("ratchet_identity_key", private_jwk("earlier")).put("ratchet_identity_public", "earlier")
+                .put("ratchet_signed_prekey", private_jwk("earlier_prekey"))
+            val archive = JSONObject(current.toString()).put("ratchet_previous_keys", JSONArray().put(earlier))
+            val restored = archived_ratchet_keys(archive)
+            assertEquals(name, listOf(current.toString(), earlier.toString()), restored.map { it.toString() })
+
+            val merged = merge_previous_ratchet_keys_reporting(JSONArray(), restored)
+            assertEquals(name, dropped, merged.dropped)
+            assertEquals(name, dropped == 0, current.toString() in texts(merged.keys))
+            assertTrue(name, earlier.toString() in texts(merged.keys))
+        }
+        assertTrue(archived_ratchet_keys(JSONObject().put("ratchet_identity_public", "public")).isEmpty())
+        assertEquals(1, archived_ratchet_keys(full_set()).size)
+    }
+
+    @Test
+    fun a_stored_set_with_another_private_key_does_not_count_as_stored() {
+        fun vault(set: JSONObject) = recovered_vault().put("ratchet_previous_keys", JSONArray().put(set))
+
+        assertTrue(holds_recovered_keys(vault(full_set()), vault(full_set())))
+        for (field in private_fields) {
+            val stored = vault(full_set().put(field, private_jwk("other")))
+            org.junit.Assert.assertFalse(field, holds_recovered_keys(stored, vault(full_set())))
+        }
+    }
+
+    @Test
+    fun a_later_merge_keeps_both_copies_when_a_private_key_differs() {
+        for (field in private_fields) {
+            val other = JSONArray().put(full_set().put(field, private_jwk("other")))
+            val merged = org.astermail.android.mail.ratchet.merge_retained_ratchet_keys(
+                other.toString(),
+                JSONArray().put(full_set()).toString(),
+            )
+
+            assertEquals(field, 2, JSONArray(merged).length())
+        }
     }
 
     private fun recovered_vault(missing: String? = null): org.json.JSONObject {

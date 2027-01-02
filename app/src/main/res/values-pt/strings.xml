@@ -1265,6 +1265,7 @@
     <string name="recover_data_code_description">Para desbloquear correio anterior a uma reposição da palavra-passe, introduza um dos códigos de recuperação que guardou antes da reposição.</string>
     <string name="recover_data_code_no_match">Esse código não desbloqueou nenhum dado. Introduza um código que guardou antes da reposição.</string>
     <string name="recover_data_partial">Parte do seu correio anterior está desbloqueada. Para desbloquear o resto, introduza a sua palavra-passe anterior.</string>
+    <string name="recover_data_no_room">Parte dos seus dados antigos está desbloqueada. A sua conta não tem espaço para as restantes chaves antigas, por isso continuam guardadas, mas bloqueadas.</string>
     <string name="recover_data_rate_limited">Demasiadas tentativas. Aguarde 30 minutos e tente novamente.</string>
     <plurals name="password_change_sent_mail_locked">
         <item quantity="one">A sua palavra-passe foi alterada. %1$d e-mail enviado foi encriptado com uma palavra-passe anterior e continua bloqueado. Para o desbloquear, toque em Recuperar dados no aviso na parte superior da sua caixa de entrada.</item>

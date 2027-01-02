@@ -1264,6 +1264,7 @@
     <string name="recover_data_code_description">Para desbloquear e-mails anteriores a uma redefinição de senha, digite um dos códigos de recuperação que você salvou antes da redefinição.</string>
     <string name="recover_data_code_no_match">Esse código não desbloqueou nenhum dado. Digite um código que você salvou antes da redefinição.</string>
     <string name="recover_data_partial">Parte dos seus e-mails anteriores está desbloqueada. Para desbloquear o restante, digite sua senha anterior.</string>
+    <string name="recover_data_no_room">Parte dos seus dados antigos está desbloqueada. Sua conta não tem espaço para o restante das chaves antigas, então elas continuam salvas, mas bloqueadas.</string>
     <string name="recover_data_rate_limited">Muitas tentativas. Aguarde 30 minutos e tente novamente.</string>
     <plurals name="password_change_sent_mail_locked">
         <item quantity="one">Sua senha mudou. %1$d e-mail enviado foi criptografado com uma senha anterior e continua bloqueado. Para desbloqueá-lo, toque em Recuperar dados no banner no topo da sua caixa de entrada.</item>

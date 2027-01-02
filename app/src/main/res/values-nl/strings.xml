@@ -1264,6 +1264,7 @@
     <string name="recover_data_code_description">Om e-mail van vóór een wachtwoordherstel te ontgrendelen, voer je een van de herstelcodes in die je vóór het herstel hebt opgeslagen.</string>
     <string name="recover_data_code_no_match">Die code heeft geen gegevens ontgrendeld. Voer een code in die je vóór het herstel hebt opgeslagen.</string>
     <string name="recover_data_partial">Een deel van je eerdere e-mail is ontgrendeld. Voer je vorige wachtwoord in om de rest te ontgrendelen.</string>
+    <string name="recover_data_no_room">Een deel van je oudere gegevens is ontgrendeld. Je account heeft geen ruimte voor de rest van je oudere sleutels. Ze blijven bewaard, maar vergrendeld.</string>
     <string name="recover_data_rate_limited">Te veel pogingen. Wacht 30 minuten en probeer het dan opnieuw.</string>
     <plurals name="password_change_sent_mail_locked">
         <item quantity="one">Je wachtwoord is gewijzigd. %1$d verzonden e-mails zijn met een ouder wachtwoord versleuteld en blijven vergrendeld. Tik op Gegevens herstellen in de banner boven je inbox om ze te ontgrendelen.</item>

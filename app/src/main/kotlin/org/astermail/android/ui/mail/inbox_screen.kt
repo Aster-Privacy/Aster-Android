@@ -845,7 +845,8 @@ fun InboxScreen(
     LaunchedEffect(locked_data_vm) {
         locked_data_vm.outcomes.collect { outcome ->
             val unlocked_some = outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.SUCCESS ||
-                outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.PARTIAL
+                outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.PARTIAL ||
+                outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.NO_ROOM
             if (unlocked_some) {
                 settings_vm.load_aliases(force = true)
                 mail_vm.reload_after_key_recovery()

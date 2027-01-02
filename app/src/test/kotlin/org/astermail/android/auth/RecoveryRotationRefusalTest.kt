@@ -46,16 +46,22 @@ import org.astermail.android.api.recovery.UnlockInactiveWithCodeRequest
 import org.astermail.android.api.recovery.UnlockInactiveWithCodeResponse
 import org.astermail.android.crypto.StorageKeyGate
 import org.astermail.android.crypto.SyncFormatReadiness
+import org.astermail.android.crypto.storage_rotation.BACKUP_DROPS_PUBLISHED_KEY_CODE
+import org.astermail.android.crypto.storage_rotation.PlainVaultCodec
 import org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE
 import org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE
 import org.astermail.android.crypto.storage_rotation.SealedVault
 import org.astermail.android.crypto.storage_rotation.ServerVaultSnapshot
 import org.astermail.android.crypto.storage_rotation.StorageRekeyService
+import org.astermail.android.crypto.storage_rotation.StoredVaultServer
 import org.astermail.android.crypto.storage_rotation.VaultDraft
 import org.astermail.android.crypto.storage_rotation.VaultEdit
 import org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome
 import org.astermail.android.crypto.storage_rotation.VaultUpdater
 import org.astermail.android.crypto.storage_rotation.VaultUpdates
+import org.astermail.android.crypto.storage_rotation.key_set_names
+import org.astermail.android.crypto.storage_rotation.large_key_sets
+import org.astermail.android.crypto.storage_rotation.saved_set_names
 import org.astermail.android.crypto.sync_format_readiness
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
@@ -63,6 +69,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -112,6 +119,7 @@ class RecoveryRotationRefusalTest {
     private fun repository_refusing_once_with(
         code: String,
         context: Context = ApplicationProvider.getApplicationContext(),
+        prepare_store: (SessionKeyStore) -> Unit = {},
     ): AuthRepository {
         recovery_api = mockk(relaxed = true)
         coEvery { recovery_api.codes_status() } returns CodesStatusResponse(backup_generation = 0L)
@@ -128,6 +136,7 @@ class RecoveryRotationRefusalTest {
         every { session_key_store.get_passphrase() } answers { "passphrase".toByteArray() }
         every { session_key_store.get_user_id() } returns "user-1"
         every { session_key_store.get_user_email() } returns "user@astermail.org"
+        prepare_store(session_key_store)
         return AuthRepository(
             auth_api = mockk(relaxed = true),
             recovery_api = recovery_api,
@@ -298,5 +307,36 @@ class RecoveryRotationRefusalTest {
             .jsonObject
         assertEquals(3, body["codes"]!!.jsonArray.size)
         saved_requests.forEach { request -> assertEquals(listOf("set-1"), request.archived_key_sets_kept) }
+    }
+
+    @Test
+    fun `new recovery codes are saved next to a long device history`() = runBlocking {
+        for (held in listOf(5, 90, 140)) {
+            saved_tokens.clear()
+            saved_requests.clear()
+            val vault = JSONObject().put("ratchet_previous_keys", large_key_sets("held", held))
+            every { anyConstructed<VaultUpdates>().with_passphrase(any()) } returns
+                StoredVaultServer(vault).updater("user-1")
+            val repository = repository_refusing_once_with(BACKUP_DROPS_PUBLISHED_KEY_CODE) { store ->
+                every { store.get_ratchet_identity_jwk() } returns "device_key"
+                every { store.get_ratchet_identity_public_b64() } returns "device_current"
+                every { store.get_ratchet_signed_prekey_jwk() } returns "device_prekey"
+                every { store.get_ratchet_signed_prekey_public_b64() } returns "device_prekey_public"
+                every { store.get_ratchet_pq_identity_secret() } returns null
+                every { store.get_ratchet_pq_identity_public() } returns null
+                every { store.get_ratchet_previous_keys_json() } returns large_key_sets("device", 150).toString()
+            }
+
+            val codes = repository.rotate_recovery_codes(step_up_token)
+
+            val sent = checkNotNull(saved_requests.last().encrypted_vault)
+            val saved_vault = checkNotNull(PlainVaultCodec().decrypt(sent, "nonce"))
+            val saved = saved_set_names(saved_vault)
+            assertEquals(RECOVERY_CODE_SET_SIZE, codes.size)
+            assertEquals(codes.size, saved_vault.getJSONArray("recovery_codes").length())
+            assertEquals(2, saved_requests.size)
+            assertTrue(saved.containsAll(key_set_names("held", held)))
+            assertEquals(held < 140, "device_current" in saved)
+        }
     }
 }

@@ -247,6 +247,36 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
+    fun `address rows count as tried once every list and row was read`() = runTest {
+        val store = io.mockk.mockk<RecoveryLaneKeyStore>(relaxed = true)
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
+        var is_listed = false
+        every { store.begin_address_round() } returns 7
+        every { store.were_rows_tried(any()) } answers { is_listed }
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, lane_keys = store)
+            .also { it.now_ms = { clock } }
+        val forms = AddressIdentity.entry_forms(alias).size
+        directory.remember_own_addresses("ALIAS", listOf(alias), is_complete = true)
+        directory.remember_own_addresses("DOMAIN_ADDRESS", emptyList(), is_complete = true)
+        directory.remember_own_addresses("GHOST", emptyList(), is_complete = true)
+        directory.publish_own_addresses("DOMAIN_ADDRESS", emptyList())
+        directory.publish_own_addresses("GHOST", emptyList())
+        directory.publish_own_addresses("ALIAS", listOf(alias))
+        directory.publish_known_addresses()
+        coVerify(exactly = forms) { store.ensure_lane_key_current(any(), any(), any()) }
+        io.mockk.verify(exactly = 0) { store.note_address_rows_tried(any(), any()) }
+
+        clock += 10L * 60 * 1000
+        coEvery { store.ensure_lane_key_current(any(), any(), any()) } answers {
+            is_listed = true
+            false
+        }
+        directory.publish_known_addresses()
+        coVerify(exactly = forms * 2) { store.ensure_lane_key_current(any(), any(), any()) }
+        io.mockk.verify(exactly = 1) { store.note_address_rows_tried(7, own_source.identity_public) }
+    }
+
+    @Test
     fun `inactive alias publishes no lane key`() = runTest {
         RecoveryLaneKeyStore.clear()
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = false)
@@ -797,6 +827,235 @@ class AddressIdentityDirectoryTest {
         ).also { it.now_ms = { clock } }
         directory.publish_address_entries(listOf(alias))
         coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    private fun saved_vault(source: AddressKeySource): Pair<String, String> {
+        val envelope = org.astermail.android.crypto.CryptoNative.encrypt_vault_with_password(
+            org.json.JSONObject()
+                .put("ratchet_identity_key", source.identity_jwk)
+                .put("ratchet_signed_prekey", source.signed_prekey_jwk)
+                .put("ratchet_signed_prekey_public", source.signed_prekey_public)
+                .toString()
+                .toByteArray(Charsets.UTF_8),
+            "saved-set-fixture".toByteArray(Charsets.UTF_8),
+        )
+        val encoder = java.util.Base64.getEncoder()
+        return encoder.encodeToString(envelope.encrypted_vault) to encoder.encodeToString(envelope.vault_nonce)
+    }
+
+    private fun directory_with_saved(
+        source: AddressKeySource,
+        saver: RatchetBootstrapService? = null,
+    ): AddressIdentityDirectory {
+        every { session_key_store.get_passphrase() } answers { "saved-set-fixture".toByteArray(Charsets.UTF_8) }
+        every { session_key_store.get_vault_kdf_iterations() } returns 310_000
+        every { session_key_store.vault_generation_floor() } returns 0L
+        every { session_key_store.get_encrypted_vault() } returns saved_vault(source)
+        return AddressIdentityDirectory(
+            session_key_store,
+            ratchet_api,
+            identity_pins,
+            saved_keys = SavedKeySetCheck(session_key_store),
+            key_saver = saver?.let { javax.inject.Provider { it } },
+        ).also { it.now_ms = { clock } }
+    }
+
+    @Test
+    fun `an address entry waits until the saved vault holds its keys`() = runTest {
+        val with_older_prekey = own_source.copy(
+            signed_prekey_jwk = peer_source.signed_prekey_jwk,
+            signed_prekey_public = peer_source.signed_prekey_public,
+        )
+        for (saved in listOf(peer_source, with_older_prekey)) {
+            val directory = directory_with_saved(saved)
+            directory.publish_address_entries(listOf(alias))
+            coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+        }
+
+        val directory = directory_with_saved(peer_source)
+        directory.publish_address_entries(listOf(alias))
+        every { session_key_store.get_encrypted_vault() } returns saved_vault(own_source)
+        directory.publish_address_entries(listOf(alias))
+        coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address still goes out while a newer signed prekey is unsaved`() = runTest {
+        val older = own_source.copy(
+            signed_prekey_jwk = peer_source.signed_prekey_jwk,
+            signed_prekey_public = peer_source.signed_prekey_public,
+        )
+        val entry = checkNotNull(AddressIdentity.sign_entry(older, emptyList(), alias))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns PrekeyBundleResponse(
+            user_id = "u_owner",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            address_scoped = true,
+        )
+
+        val sender = directory_with_saved(older).resolve_sender_identity(alias)
+
+        assertEquals(entry.kem_identity_key, sender?.identity_public)
+        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address is retried later while another saved identity is published`() = runTest {
+        val entry = checkNotNull(AddressIdentity.sign_entry(peer_source, emptyList(), alias))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns PrekeyBundleResponse(
+            user_id = "u_owner",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            address_scoped = true,
+        )
+
+        val failure = runCatching { directory_with_saved(peer_source).resolve_sender_identity(alias) }.exceptionOrNull()
+
+        assertTrue(failure is SenderKeysUnsavedException)
+        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    private fun publish_other_identity() {
+        val entry = checkNotNull(AddressIdentity.sign_entry(peer_source, emptyList(), alias))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns PrekeyBundleResponse(
+            user_id = "u_owner",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            address_scoped = true,
+        )
+    }
+
+    private fun own_alias_identity(): String? =
+        AddressIdentity.derive_sender_identity(own_source.identity_jwk, alias)?.identity_public
+
+    @Test
+    fun `mail from an address goes out when the vault has no room for its keys`() = runTest {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        coEvery { saver.save_current_key_set() } returns KeySetSave.REFUSED
+        val directory = directory_with_saved(peer_source, saver)
+
+        assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
+        assertNotNull(directory.resolve_sender_identity("second@aster.cx"))
+
+        coVerify(exactly = 1) { saver.save_current_key_set() }
+        coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address goes out after one successful save`() = runTest {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        var saves = 0
+        coEvery { saver.save_current_key_set() } answers {
+            saves += 1
+            if (saves == 1) {
+                KeySetSave.UNREACHABLE
+            } else {
+                every { session_key_store.get_encrypted_vault() } returns saved_vault(own_source)
+                KeySetSave.SAVED
+            }
+        }
+
+        val sender = directory_with_saved(peer_source, saver).resolve_sender_identity(alias)
+
+        assertEquals(own_alias_identity(), sender?.identity_public)
+        assertEquals(2, saves)
+        coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address waits under thirty seconds while saves fail online`() = runTest {
+        for (result in listOf(KeySetSave.FAILED, KeySetSave.UNREACHABLE)) {
+            publish_other_identity()
+            val saver = mockk<RatchetBootstrapService>()
+            coEvery { saver.save_current_key_set() } returns result
+            val directory = directory_with_saved(peer_source, saver)
+            val started = testScheduler.currentTime
+
+            assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
+            assertNotNull(directory.resolve_sender_identity("second@aster.cx"))
+
+            assertTrue(testScheduler.currentTime - started < 30_000L)
+            coVerify(exactly = 3) { saver.save_current_key_set() }
+        }
+    }
+
+    @Test
+    fun `a save that never answers holds mail from an address under thirty seconds`() = runTest {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        coEvery { saver.save_current_key_set() } coAnswers { kotlinx.coroutines.awaitCancellation() }
+
+        val directory = directory_with_saved(peer_source, saver)
+        assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
+        assertNotNull(directory.resolve_sender_identity("second@aster.cx"))
+
+        assertTrue(testScheduler.currentTime < 30_000L)
+    }
+
+    @Test
+    fun `the check before sending lists recipients without waiting for a save`() = kotlinx.coroutines.runBlocking {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        coEvery { saver.save_current_key_set() } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        val directory = io.mockk.spyk(directory_with_saved(peer_source, saver))
+        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any(), any(), any()) } returns null
+        val state_store = mockk<RatchetStateStore>(relaxed = true)
+        coEvery { state_store.load(any()) } returns RatchetState(
+            conversation_id = conversation_id,
+            dh_keypair = RatchetDhKeyPair("dh-public", "dh-secret"),
+            root_key = "root",
+            bootstrap = BootstrapData(
+                ephemeral_key = "ephemeral",
+                sender_identity_key = "earlier-identity",
+                recipient_identity_key = "peer-identity",
+            ),
+        )
+        val encryptor = RatchetEncryptor(
+            state_store,
+            session_key_store,
+            ratchet_api,
+            mockk<RatchetStateSyncer>(relaxed = true),
+            ConversationLocks(),
+            mockk<org.astermail.android.api.keys.KeysApi>(relaxed = true),
+            identity_pins,
+            directory,
+            mockk<RatchetSenderKeyHeal>(relaxed = true),
+        )
+
+        val coverage = kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+            encryptor.check_post_quantum_coverage(alias, listOf(peer_alias))
+        }
+
+        assertEquals(listOf(peer_alias), coverage?.missing)
+        coVerify(exactly = 0) { saver.save_current_key_set() }
+        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address is retried after an offline attempt`() = runTest {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        coEvery { saver.save_current_key_set() } returns KeySetSave.UNREACHABLE
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Failed
+        val directory = directory_with_saved(peer_source, saver)
+
+        val failure = runCatching { directory.resolve_sender_identity(alias) }.exceptionOrNull()
+        assertTrue(failure is SenderKeysUnsavedException)
+        assertFalse(is_permanent_send_failure_cause(failure))
+
+        clock += 60_000L
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
+        coEvery { saver.save_current_key_set() } answers {
+            every { session_key_store.get_encrypted_vault() } returns saved_vault(own_source)
+            KeySetSave.SAVED
+        }
+        assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
+        coVerify(exactly = 4) { saver.save_current_key_set() }
     }
 
     @Test

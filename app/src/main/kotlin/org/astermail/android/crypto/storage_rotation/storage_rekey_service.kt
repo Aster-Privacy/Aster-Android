@@ -49,7 +49,7 @@ import org.astermail.android.folders.FOLDER_KEY_PINS_FIELD
 import org.astermail.android.folders.merge_folder_key_pins
 import org.astermail.android.mail.ratchet.PublishOwnerSource
 import org.astermail.android.mail.ratchet.collect_vault_key_fingerprints
-import org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault
+import org.astermail.android.mail.ratchet.fold_fitting_local_ratchet_keys_into_vault
 import org.astermail.android.mail.vault_has_shared_scheduled_snapshot
 import org.astermail.android.mail.vault_marks_mail_legacy_retired
 import org.astermail.android.mail.vault_scheduled_untagged
@@ -608,10 +608,10 @@ class StorageRekeyService @Inject constructor(
         return stale
     }
 
-    private suspend fun merge_local_ratchet_keys(updater: VaultUpdater) {
+    internal suspend fun merge_local_ratchet_keys(updater: VaultUpdater) {
         updater.update { draft ->
             val before = draft.vault.optJSONArray("ratchet_previous_keys")?.toString()
-            fold_local_ratchet_keys_into_vault(draft.vault, session_key_store)
+            fold_fitting_local_ratchet_keys_into_vault(draft, session_key_store)
             if (draft.vault.optJSONArray("ratchet_previous_keys")?.toString() == before) {
                 VaultEdit.UNCHANGED
             } else {

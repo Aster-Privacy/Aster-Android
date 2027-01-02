@@ -2204,7 +2204,12 @@ class RatchetDecryptor @Inject constructor(
         }
         var opened: BootstrapOpening? = null
         for (keys in key_sets) {
-            val tag = receiver_key_set_tag(keys.identity_public_b64, keys.identity_jwk, keys.signed_prekey_public_b64)
+            val tag = receiver_key_set_tag(
+                keys.identity_public_b64,
+                keys.identity_jwk,
+                keys.signed_prekey_public_b64,
+                keys.signed_prekey_jwk,
+            )
             if (!tried.add(tag)) continue
             val candidates = try {
                 bootstrap(conversation_id, sender_identity_key_b64, recipient, keys, account_binding)

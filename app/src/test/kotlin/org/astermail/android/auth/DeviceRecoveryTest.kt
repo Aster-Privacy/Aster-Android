@@ -1347,6 +1347,18 @@ class DeviceRecoveryTest {
     }
 
     @Test
+    fun a_password_reset_restores_an_incomplete_current_key_set() = runTest {
+        vault_json = JSONObject(vault(archived_key.armored_private_key)).put("ratchet_identity_key", "alone").toString()
+        passphrase = old_password
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        arm_reset()
+
+        assertEquals(1, device_recovery.run(user_id))
+
+        assertEquals(listOf("alone"), commits.single().recovered_ratchet.map { it.optString("ratchet_identity_key") })
+    }
+
+    @Test
     fun an_archive_no_snapshot_matches_is_left_alone() = runTest {
         snapshot_the_old_vault()
         arm_reset()
