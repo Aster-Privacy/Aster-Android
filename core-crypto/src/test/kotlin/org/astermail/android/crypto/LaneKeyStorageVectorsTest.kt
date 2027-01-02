@@ -110,4 +110,31 @@ class LaneKeyStorageVectorsTest {
         assertFalse(RecoveryLaneKey.is_seal_key_sealed_private(before))
         assertNotNull(open(before, seal_key()))
     }
+
+    @Test
+    fun `derives the shared storage seal keys`() {
+        val cases = JSONObject(
+            checkNotNull(javaClass.classLoader?.getResourceAsStream("lane_storage_seal_vectors.json"))
+                .bufferedReader()
+                .use { it.readText() },
+        ).getJSONArray("cases")
+        assertTrue(cases.length() > 0)
+        for (index in 0 until cases.length()) {
+            val case = cases.getJSONObject(index)
+            val secret = RatchetCrypto.b64_decode(case.getString("pq_identity_secret"))
+            val record = case.getString("record")
+            val seal_key = checkNotNull(RecoveryLaneKey.derive_storage_seal_key(secret, record))
+            assertEquals(case.getString("seal_key"), RatchetCrypto.b64_encode(seal_key))
+            assertNotNull(
+                RecoveryLaneKey.open_private(
+                    case.getString("identity_jwk"),
+                    record,
+                    case.getString("sealed_private"),
+                    seal_key,
+                ),
+            )
+            assertNull(RecoveryLaneKey.derive_storage_seal_key(secret.copyOf(2399), record))
+            assertNull(RecoveryLaneKey.derive_storage_seal_key(secret, "AAAA"))
+        }
+    }
 }

@@ -358,18 +358,18 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
-    private suspend fun ensure_lane_key(identity_public_b64: String): Boolean {
-        val store = lane_key_store?.get() ?: return false
-        val identity_jwk = session_key_store.get_ratchet_identity_jwk() ?: return false
+    private suspend fun readable_lane_version(identity_public_b64: String): Int {
+        val store = lane_key_store?.get() ?: return 0
+        val identity_jwk = session_key_store.get_ratchet_identity_jwk() ?: return 0
         return try {
             val own_public = RatchetCrypto.b64_encode(RatchetCrypto.p256_public_raw_from_private_jwk(identity_jwk))
-            if (own_public != identity_public_b64) return false
+            if (own_public != identity_public_b64) return 0
             store.ensure_lane_key_current(identity_jwk, identity_public_b64)
-            store.has_current_lane_key(identity_jwk, identity_public_b64)
+            store.readable_version(identity_jwk, identity_public_b64)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
-            false
+            0
         }
     }
 
@@ -379,11 +379,7 @@ class RatchetBootstrapService @Inject constructor(
         pq_public: String,
         force: Boolean,
     ) {
-        val lane_version = if (ensure_lane_key(identity_public_b64)) {
-            EnvelopeCapabilityReporter.RECOVERY_LANE_VERSION
-        } else {
-            0
-        }
+        val lane_version = readable_lane_version(identity_public_b64)
         val capability = try {
             capability_reporter.report_if_due(
                 user_id,

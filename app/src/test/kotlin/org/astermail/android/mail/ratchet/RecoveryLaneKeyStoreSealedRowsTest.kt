@@ -26,12 +26,20 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.ratchet.OwnLaneKeyRow
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
+import org.astermail.android.crypto.ratchet.AddressIdentity
+import org.astermail.android.crypto.ratchet.AddressKeySource
+import org.astermail.android.crypto.ratchet.OwnLaneIdentity
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 import org.astermail.android.storage.SessionKeyStore
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,29 +50,73 @@ import org.junit.Before
 import org.junit.Test
 
 class RecoveryLaneKeyStoreSealedRowsTest {
-    private val vectors = JSONObject(
-        checkNotNull(javaClass.classLoader?.getResourceAsStream("lane_key_storage_vectors.json"))
+    private class SealCase(val json: JSONObject) {
+        val jwk: String = json.getString("identity_jwk")
+        val public: String = json.getString("identity_public")
+        val id: Long = json.getLong("lane_key_id")
+        val form: String? = if (json.isNull("address_form")) null else json.getString("address_form")
+        val row = OwnLaneKeyRow(json.getString("record"), json.getString("sealed_private"))
+        val seed: String = vault().getString("ratchet_pq_identity_seed")
+
+        fun vault(): JSONObject = JSONObject(json.getJSONObject("vault").toString())
+    }
+
+    private val cases: List<SealCase> = JSONObject(
+        checkNotNull(javaClass.classLoader?.getResourceAsStream("lane_storage_seal_vectors.json"))
             .bufferedReader()
             .use { it.readText() },
-    )
-    private val inputs = vectors.getJSONObject("inputs")
-    private val jwk = inputs.getString("identity_jwk")
-    private val public = inputs.getString("identity_public")
-    private val id = inputs.getLong("lane_key_id")
+    ).getJSONArray("cases").let { array -> (0 until array.length()).map { SealCase(array.getJSONObject(it)) } }
+    private val other_seed = java.util.Base64.getEncoder().encodeToString(ByteArray(64) { 9 })
     private val api = mockk<RatchetApi>()
     private val session = mockk<SessionKeyStore>(relaxed = true)
+    private var now = 1_798_000_000_000L
 
-    private fun seal_key(): ByteArray = RatchetCrypto.b64_decode(inputs.getString("prekey_seal_key"))
-
-    private fun store(): RecoveryLaneKeyStore {
-        val row = OwnLaneKeyRow(
-            inputs.getString("record"),
-            vectors.getJSONObject("expected").getString("sealed_private"),
-        )
-        coEvery { api.fetch_own_lane_keys(any()) } returns listOf(row)
+    private fun serve(vararg rows: OwnLaneKeyRow): RecoveryLaneKeyStore {
+        coEvery { api.fetch_own_lane_keys(any()) } returns rows.toList()
         coEvery { api.put_lane_key(any()) } returns true
-        return RecoveryLaneKeyStore(api, session).also { it.use_clock { 1_798_000_000_000L } }
+        return RecoveryLaneKeyStore(api, session).also {
+            it.use_clock { now }
+            it.use_server_vault { null }
+        }
     }
+
+    private fun hold(vault: JSONObject) {
+        fun text(name: String): String? = vault.optString(name, "").takeIf { it.isNotEmpty() }
+        every { session.get_ratchet_identity_jwk() } returns text("ratchet_identity_key")
+        every { session.get_ratchet_identity_public_b64() } returns text("ratchet_identity_public")
+        every { session.get_ratchet_signed_prekey_jwk() } returns text("ratchet_signed_prekey")
+        every { session.get_ratchet_signed_prekey_public_b64() } returns text("ratchet_signed_prekey_public")
+        every { session.get_ratchet_pq_identity_secret() } returns
+            (text("ratchet_pq_identity_key") ?: text("ratchet_pq_identity_seed")?.let { expand_pq_identity_secret(it) })
+        every { session.get_ratchet_previous_keys_json() } returns
+            vault.optJSONArray("ratchet_previous_keys")?.toString()
+    }
+
+    private fun with_other_pair(case: SealCase, vararg previous: JSONObject): JSONObject = case.vault()
+        .put("ratchet_pq_identity_seed", other_seed)
+        .put("ratchet_previous_keys", JSONArray(previous.toList()))
+
+    private fun history_entry(case: SealCase): JSONObject = case.vault().also { it.remove("ratchet_previous_keys") }
+
+    private fun expanded_entry(case: SealCase): JSONObject = history_entry(case).also {
+        it.remove("ratchet_pq_identity_seed")
+        it.put("ratchet_pq_identity_key", expand_pq_identity_secret(case.seed))
+    }
+
+    private fun vaults_holding_the_secret(case: SealCase): Map<String, JSONObject> = mapOf(
+        "current pair" to case.vault(),
+        "replaced pair" to with_other_pair(case, history_entry(case)),
+        "replaced expanded pair" to with_other_pair(case, expanded_entry(case)),
+        "seed-only entry" to with_other_pair(case, JSONObject().put("ratchet_pq_identity_seed", case.seed)),
+        "unreadable values" to with_other_pair(
+            case,
+            JSONObject().put("ratchet_pq_identity_key", "%").put("ratchet_pq_identity_seed", "%"),
+            JSONObject().put("ratchet_pq_identity_key", "AAAA").put("ratchet_pq_identity_seed", case.seed),
+        ).put("ratchet_pq_identity_key", "%"),
+    )
+
+    private suspend fun RecoveryLaneKeyStore.open(case: SealCase, jwk: String = case.jwk, form: String? = case.form) =
+        own_lane_key_secret(jwk, case.public, case.id, form)
 
     @Before
     fun clear_cache() {
@@ -95,48 +147,168 @@ class RecoveryLaneKeyStoreSealedRowsTest {
     }
 
     @Test
-    fun `opens a sealed own row with the held seal key`() = runTest {
-        every { session.get_prekey_seal_key() } answers { seal_key() }
-        assertNotNull(store().own_lane_key_secret(jwk, public, id))
+    fun `the reported version opens every shared row`() = runTest {
+        assertEquals(setOf(true, false), cases.map { it.form == null }.toSet())
+        for (case in cases) {
+            val sealed = RatchetCrypto.b64_decode(case.row.sealed_private)
+            assertEquals(EnvelopeCapabilityReporter.RECOVERY_LANE_VERSION, sealed[0].toInt())
+            for ((name, vault) in vaults_holding_the_secret(case)) {
+                RecoveryLaneKeyStore.clear()
+                hold(vault)
+                val secret = serve(case.row).open(case)
+                assertNotNull(name, secret)
+                assertEquals(
+                    case.json.getString("lane_ec_private"),
+                    RatchetCrypto.b64_encode(checkNotNull(secret).ec_private),
+                )
+            }
+        }
     }
 
     @Test
-    fun `reloads the vault when no seal key is held`() = runTest {
-        every { session.get_prekey_seal_key() } returns null
-        val store = store()
-        store.use_server_seal_key { seal_key() }
-        assertNotNull(store.own_lane_key_secret(jwk, public, id))
+    fun `the reloaded vault opens a row the held keys cannot`() = runTest {
+        for (case in cases) {
+            for ((name, vault) in vaults_holding_the_secret(case)) {
+                RecoveryLaneKeyStore.clear()
+                hold(with_other_pair(case))
+                val store = serve(case.row)
+                store.use_server_vault { vault }
+                assertNotNull(name, store.open(case))
+            }
+        }
     }
 
     @Test
-    fun `does not remember a row it could not open`() = runTest {
-        every { session.get_prekey_seal_key() } returns null
-        val store = store()
-        assertNull(store.own_lane_key_secret(jwk, public, id))
-        every { session.get_prekey_seal_key() } answers { seal_key() }
-        assertNotNull(store.own_lane_key_secret(jwk, public, id))
+    fun `a derived address key set carries its form`() {
+        for (case in cases) {
+            val form = case.form ?: continue
+            val vault = case.vault()
+            val source = AddressKeySource(
+                identity_jwk = vault.getString("ratchet_identity_key"),
+                identity_public = vault.getString("ratchet_identity_public"),
+                signed_prekey_jwk = vault.getString("ratchet_signed_prekey"),
+                signed_prekey_public = vault.getString("ratchet_signed_prekey_public"),
+                pq_identity_seed = case.seed,
+            )
+            val derived = checkNotNull(AddressIdentity.derive_key_set(source, form))
+            assertEquals(case.public, derived.identity_public)
+            assertEquals(form, derived.address_form)
+        }
+    }
+
+    @Test
+    fun `a failed row is tried again when any input changes`() = runTest {
+        for (case in cases) {
+            hold(case.vault())
+            assertNull(serve(case.row).open(case, jwk = "{}"))
+            assertNotNull(serve(case.row).open(case))
+
+            RecoveryLaneKeyStore.clear()
+            hold(with_other_pair(case))
+            assertNull(serve(case.row).open(case))
+            hold(case.vault())
+            assertNotNull(serve(case.row).open(case))
+
+            if (case.form != null) {
+                RecoveryLaneKeyStore.clear()
+                assertNull(serve(case.row).open(case, form = null))
+                assertNotNull(serve(case.row).open(case))
+            }
+        }
+    }
+
+    @Test
+    fun `the attempt id covers the record and every secret`() {
+        val case = cases.first()
+        val own = OwnLaneIdentity(case.jwk, case.public, case.form)
+        val secrets = LaneStorageSecrets.of_vault(case.vault())
+        val id = secrets.attempt_id(own, "record", "sealed")
+        assertEquals(id, LaneStorageSecrets.of_vault(case.vault()).attempt_id(own, "record", "sealed"))
+        val others = listOf(
+            secrets.attempt_id(own, "changed", "sealed"),
+            secrets.attempt_id(own, "record", "changed"),
+            secrets.attempt_id(own.copy(identity_jwk = "changed"), "record", "sealed"),
+            secrets.attempt_id(own.copy(address_form = "a@example.org"), "record", "sealed"),
+            LaneStorageSecrets.of_vault(with_other_pair(case)).attempt_id(own, "record", "sealed"),
+            LaneStorageSecrets.of_vault(
+                case.vault().put("ratchet_previous_keys", JSONArray().put(history_entry(case))),
+            ).attempt_id(own, "record", "sealed"),
+        )
+        assertEquals(others.size, (others - id).toSet().size)
     }
 
     @Test
     fun `asks for the vault again thirty seconds after a failed reload`() = runTest {
-        every { session.get_prekey_seal_key() } returns null
-        val store = store()
-        var now = 1_798_000_000_000L
+        val case = cases.first()
+        hold(with_other_pair(case))
+        val store = serve(case.row)
         var reloads = 0
-        store.use_clock { now }
-        store.use_server_seal_key { if (++reloads == 1) null else seal_key() }
-        assertNull(store.own_lane_key_secret(jwk, public, id))
+        store.use_server_vault { if (++reloads == 1) error("offline") else case.vault() }
+        assertNull(store.open(case))
         now += 29_000L
-        assertNull(store.own_lane_key_secret(jwk, public, id))
+        assertNull(store.open(case))
         assertEquals(1, reloads)
         now += 2_000L
-        assertNotNull(store.own_lane_key_secret(jwk, public, id))
+        assertNotNull(store.open(case))
+    }
+
+    private fun identity_sealed_row(case: SealCase): OwnLaneKeyRow {
+        val built = RecoveryLaneKey.generate(case.jwk, case.public, now / 1000)
+        return OwnLaneKeyRow(built.record, RecoveryLaneKey.seal_private(case.jwk, built.record, built.secret))
+    }
+
+    private suspend fun reported_version(case: SealCase, vararg rows: OwnLaneKeyRow): Int? {
+        RecoveryLaneKeyStore.clear()
+        val store = serve(*rows)
+        val request = slot<ReportEnvelopeCapabilityRequest>()
+        coEvery { api.report_envelope_capability(capture(request)) } returns null
+        val service = RatchetBootstrapService(
+            session,
+            api,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            lane_key_store = { store },
+        )
+        withContext(PublishOwner("user-a") { "user-a" }) {
+            call_private_suspend(service, "report_capability", "user-a", case.public, "", true)
+        }
+        return request.captured.recovery_lane_version
+    }
+
+    @Test
+    fun `an unreadable sealed row is not reported as supported`() = runTest {
+        val case = cases.first { it.form == null }
+        hold(case.vault())
+        assertEquals(3, reported_version(case, case.row, identity_sealed_row(case)))
+        hold(with_other_pair(case))
+        assertEquals(2, reported_version(case, case.row, identity_sealed_row(case)))
+    }
+
+    @Test
+    fun `sealed rows are reported only with a valid ML-KEM secret`() = runTest {
+        val case = cases.first { it.form == null }
+        val row = identity_sealed_row(case)
+        hold(case.vault())
+        assertEquals(3, reported_version(case, row))
+        val damaged = RatchetCrypto.b64_decode(checkNotNull(expand_pq_identity_secret(case.seed)))
+        damaged[7] = (damaged[7].toInt() xor 1).toByte()
+        hold(case.vault().put("ratchet_pq_identity_key", RatchetCrypto.b64_encode(damaged)))
+        assertEquals(2, reported_version(case, row))
+        hold(case.vault().also { it.remove("ratchet_pq_identity_seed") })
+        assertEquals(2, reported_version(case, row))
     }
 
     @Test
     fun `a sealed own row counts as current and publishes nothing`() = runTest {
-        every { session.get_prekey_seal_key() } answers { seal_key() }
-        assertFalse(store().ensure_lane_key_current(jwk, public))
+        for (case in cases) {
+            RecoveryLaneKeyStore.clear()
+            hold(case.vault())
+            assertFalse(serve(case.row).ensure_lane_key_current(case.jwk, case.public, case.form))
+        }
         coVerify(exactly = 0) { api.put_lane_key(any()) }
     }
 }

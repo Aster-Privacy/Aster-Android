@@ -78,11 +78,61 @@ private val pq_identity_fields = listOf(
 
 private fun entry_bytes(entry: JSONObject): Int = entry.toString().length + 1
 
-private fun holds_same_pq_secret(holder: JSONObject, entry: JSONObject): Boolean {
-    if (pq_secret_of(holder).isBlank()) return false
-    return pq_identity_fields.any { field ->
-        val value = entry.text(field)
-        value.isNotBlank() && holder.text(field) == value
+class PqSecretReader(
+    private val expand: (String) -> String? = ::expand_pq_identity_secret,
+    private val verify: (String) -> String? = ::verified_pq_public,
+) {
+    private val expanded = mutableMapOf<String, String?>()
+    private val verified = mutableMapOf<String, String?>()
+
+    fun expanded_secret(seed: String): String? {
+        if (seed !in expanded) expanded[seed] = expand(seed)
+        return expanded[seed]
+    }
+
+    fun public_of(secret: String): String? {
+        if (secret !in verified) verified[secret] = verify(secret)
+        return verified[secret]
+    }
+}
+
+private class PqHolding(entry: JSONObject, private val reader: PqSecretReader) {
+    private val stored_key = entry.text("ratchet_pq_identity_key")
+    private val stored_seed = entry.text("ratchet_pq_identity_seed")
+    private val texts = listOf(stored_key, stored_seed).filter { it.isNotBlank() }
+    private val named_publics = setOf(
+        entry.text("ratchet_pq_identity_public"),
+        kept_pq_public(null, stored_key),
+    ).filter { it.isNotBlank() }
+    private val valid_secrets: Map<String, String> by lazy {
+        listOfNotNull(
+            stored_key.takeIf { it.isNotBlank() },
+            stored_seed.takeIf { it.isNotBlank() }?.let { reader.expanded_secret(it) },
+        )
+            .mapNotNull { secret -> reader.public_of(secret)?.let { secret to it } }
+            .toMap()
+    }
+
+    fun is_held_by(holders: List<PqHolding>): Boolean {
+        if (texts.all { text -> holders.any { text in it.texts } }) return true
+        val alike = holders.filter { holder ->
+            holder.texts.isNotEmpty() && holder.named_publics.any { it in named_publics }
+        }
+        if (alike.isEmpty()) return false
+        if (valid_secrets.isNotEmpty()) {
+            return valid_secrets.keys.all { secret -> alike.any { secret in it.valid_secrets } }
+        }
+        return alike.any { holder -> holder.valid_secrets.values.any { it in named_publics } }
+    }
+}
+
+fun verified_pq_public(secret_b64: String?): String? {
+    if (secret_b64.isNullOrBlank()) return null
+    val secret = runCatching { RatchetCrypto.b64_decode(secret_b64) }.getOrNull() ?: return null
+    return try {
+        RatchetCrypto.ml_kem_768_verified_public(secret)?.let { RatchetCrypto.b64_encode(it) }
+    } finally {
+        secret.fill(0)
     }
 }
 
@@ -94,12 +144,19 @@ private fun pq_only_entry(entry: JSONObject): JSONObject {
     return result
 }
 
-fun keep_dropped_pq_secrets(kept: List<JSONObject>, dropped: List<JSONObject>): List<JSONObject> {
+fun keep_dropped_pq_secrets(
+    kept: List<JSONObject>,
+    dropped: List<JSONObject>,
+    reader: PqSecretReader = PqSecretReader(),
+): List<JSONObject> {
     val result = kept.toMutableList()
+    val holders = kept.map { PqHolding(it, reader) }.toMutableList()
     for (entry in dropped) {
         if (pq_secret_of(entry).isBlank()) continue
-        if (result.any { holds_same_pq_secret(it, entry) }) continue
+        val holding = PqHolding(entry, reader)
+        if (holding.is_held_by(holders)) continue
         result.add(pq_only_entry(entry))
+        holders.add(holding)
     }
     return result
 }
@@ -107,10 +164,13 @@ fun keep_dropped_pq_secrets(kept: List<JSONObject>, dropped: List<JSONObject>): 
 fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retained_ratchet_key_sets): List<JSONObject> {
     val kept = entries.toMutableList()
     var bytes = kept.sumOf { entry_bytes(it) }
+    val dropped = mutableListOf<JSONObject>()
     while (kept.size > limit && bytes > ratchet_history_max_bytes) {
-        bytes -= entry_bytes(kept.removeAt(kept.size - 1))
+        val last = kept.removeAt(kept.size - 1)
+        bytes -= entry_bytes(last)
+        dropped.add(0, last)
     }
-    return kept
+    return keep_dropped_pq_secrets(kept, dropped)
 }
 
 private fun same_signed_prekey(a: JSONObject, b: JSONObject): Boolean {
@@ -123,9 +183,16 @@ private fun same_signed_prekey(a: JSONObject, b: JSONObject): Boolean {
     return a_jwk.isNotBlank() && a_jwk == b_jwk
 }
 
+private fun seeds_agree(a: JSONObject, b: JSONObject): Boolean {
+    val a_seed = a.text("ratchet_pq_identity_seed")
+    val b_seed = b.text("ratchet_pq_identity_seed")
+    return a_seed.isBlank() || b_seed.isBlank() || a_seed == b_seed
+}
+
 private fun same_retained_set(a: JSONObject, b: JSONObject): Boolean =
     a.text("ratchet_identity_key") == b.text("ratchet_identity_key") &&
         pq_secret_of(a) == pq_secret_of(b) &&
+        seeds_agree(a, b) &&
         same_signed_prekey(a, b)
 
 fun receiver_key_set_tag(
