@@ -1051,6 +1051,7 @@
     <string name="session_expired_sign_in">Esta sessão terminou. Entre novamente para sua segurança.</string>
     <string name="vault_open_failed_title">Alguns e-mails não abrem</string>
     <string name="vault_open_failed_body">Faça login na web e depois faça login aqui novamente.</string>
+    <string name="vault_older_copy_body">O servidor enviou uma cópia das suas chaves de criptografia mais antiga do que a última usada neste dispositivo, então o Aster Mail não a usou. Fale com o suporte para receber ajuda.</string>
     <string name="storage_key_update_pending_notice">O Aster Mail não conseguiu concluir a atualização da chave que protege seus dados salvos. Suas alterações continuam sendo salvas, e o Aster Mail continua tentando em segundo plano.</string>
     <string name="storage_key_saved_chats_pending_notice">Não foi possível mover alguns dados de chats salvos para a sua nova chave, por isso o Aster Mail ainda aceita a chave antiga. O Aster Mail continua tentando.</string>
     <string name="storage_key_saved_items_pending_notice">Ainda não foi possível atualizar alguns itens salvos, por isso uma chave antiga continua em uso. O Aster Mail continua tentando.</string>

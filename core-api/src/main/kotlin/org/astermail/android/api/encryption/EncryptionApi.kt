@@ -108,6 +108,7 @@ data class UpdateEncryptionSettingsRequest(
     val require_encryption: Boolean? = null,
     val ipfs_storage_enabled: Boolean? = null,
     val alias_pgp_enabled: Boolean? = null,
+    val publish_keys_to_keyserver: Boolean? = null,
     val password_hash: String? = null,
     val totp_code: String? = null,
     val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
@@ -123,6 +124,11 @@ data class WkdStatusResponse(
 data class KeyserverStatusResponse(
     val published: Boolean = false,
     val fingerprint: String? = null,
+)
+
+@Serializable
+data class PublishKeyserverRequest(
+    val addresses: List<String>,
 )
 
 @Serializable
@@ -214,7 +220,7 @@ interface EncryptionApi {
     suspend fun unpublish_from_wkd(
         proof: org.astermail.android.api.security.ReauthProofRequest? = null,
     ): PublishKeyResponse
-    suspend fun publish_to_keyserver(): PublishKeyResponse
+    suspend fun publish_to_keyserver(addresses: List<String>): PublishKeyResponse
     suspend fun republish_pgp_key(request: RepublishPgpKeyRequest): RepublishPgpKeyResponse
     suspend fun get_external_pgp_key(): ExternalPgpKeyInfo? = null
     suspend fun get_identity_key_status(): IdentityKeyStatus? = null
@@ -306,11 +312,11 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
         return decode_or_throw(response)
     }
 
-    override suspend fun publish_to_keyserver(): PublishKeyResponse {
+    override suspend fun publish_to_keyserver(addresses: List<String>): PublishKeyResponse {
         val response = client.http.post("${client.base_url}$crypto_base/keys/publish/keyserver") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
-            setBody(emptyMap<String, String>())
+            setBody(PublishKeyserverRequest(addresses))
         }
         return decode_or_throw(response)
     }

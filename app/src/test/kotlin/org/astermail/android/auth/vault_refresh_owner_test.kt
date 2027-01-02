@@ -37,6 +37,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.auth.AuthApi
+import org.astermail.android.api.auth.LoginResponse
 import org.astermail.android.api.auth.VaultResponse
 import org.astermail.android.api.keys.CurrentVaultResult
 import org.astermail.android.api.keys.KeysApi
@@ -197,6 +198,119 @@ class vault_refresh_owner_test {
     }
 
     @Test
+    fun an_older_copy_is_reported_until_a_current_one_opens() = runBlocking {
+        store.raise_vault_generation_floor(5)
+        val repository = repository()
+        val refused = runCatching {
+            repository.require_current_vault(JSONObject().put("vault_generation", 4), first_id)
+        }.exceptionOrNull()
+        assertTrue(refused is OlderVaultCopyException)
+        assertEquals(setOf(first_id), repository.vault_older_copy.value)
+        assertEquals(setOf(first_id), repository().vault_older_copy.value)
+        assertTrue(repository.vault_open_failed.value.isEmpty())
+
+        coEvery { auth_api.get_vault() } returns served
+        repository.try_refresh_vault_keys()
+        assertEquals(setOf(first_id), repository.vault_older_copy.value)
+        assertEquals("held_first_key", store.get_identity_key())
+
+        val current = CryptoNative.encrypt_vault_with_password(
+            JSONObject().put("identity_key", "first_key").put("vault_generation", 6).toString().toByteArray(),
+            shared_password.toByteArray(),
+            VaultKdf.DEFAULT_ITERATIONS,
+            true,
+        )
+        coEvery { auth_api.get_vault() } returns
+            VaultResponse(encoded(current.encrypted_vault), encoded(current.vault_nonce), VaultKdf.DEFAULT_ITERATIONS)
+        repository.try_refresh_vault_keys()
+        assertTrue(repository.vault_older_copy.value.isEmpty())
+        assertEquals("first_key", store.get_identity_key())
+    }
+
+    @Test
+    fun a_refused_refresh_is_reported_only_without_keys_and_once() = runBlocking {
+        coEvery { auth_api.get_vault() } returns served
+        store.raise_vault_generation_floor(5)
+        val repository = repository()
+        repository.try_refresh_vault_keys()
+        assertTrue(repository.vault_older_copy.value.isEmpty())
+
+        store.clear()
+        store.put_user_id(first_id)
+        store.put_passphrase(shared_password.toByteArray())
+        assertFalse(repository.try_refresh_vault_keys())
+        assertEquals(setOf(first_id), repository.vault_older_copy.value)
+        assertEquals(null, store.get_identity_key())
+
+        repository.dismiss_vault_open_failed()
+        repository.try_refresh_vault_keys()
+        assertTrue(repository.vault_older_copy.value.isEmpty())
+    }
+
+    @Test
+    fun a_failed_open_replaces_the_older_copy_notice() = runBlocking {
+        coEvery { auth_api.get_vault() } returns served
+        store.raise_vault_generation_floor(5)
+        val repository = repository()
+        runCatching { repository.require_current_vault(JSONObject().put("vault_generation", 4), first_id) }
+        store.put_passphrase(next_password.toByteArray())
+        repository.try_refresh_vault_keys()
+        assertTrue(repository.vault_older_copy.value.isEmpty())
+        assertEquals(setOf(first_id), repository.vault_open_failed.value)
+    }
+
+    private fun sign_in_answer(vault: VaultResponse) = LoginResponse(
+        user_id = first_id,
+        username = "first",
+        email = "first@example.test",
+        csrf_token = "csrf",
+        encrypted_vault = vault.encrypted_vault,
+        vault_nonce = vault.vault_nonce,
+        vault_kdf_iterations = vault.vault_kdf_iterations,
+    )
+
+    private suspend fun open_at_sign_in(repository: AuthRepository) = repository.open_sign_in_vault(
+        sign_in_answer(served),
+        shared_password.toByteArray(),
+        ByteArray(32) { 5 },
+        null,
+    ) {}
+
+    @Test
+    fun a_refused_sign_in_raises_the_notice_and_stores_nothing() = runBlocking {
+        store.raise_vault_generation_floor(5)
+        store.clear()
+        store.put_user_id(first_id)
+        store.put_passphrase(shared_password.toByteArray())
+        val repository = repository()
+        open_at_sign_in(repository)
+        assertEquals(setOf(first_id), repository.vault_older_copy.value)
+        assertTrue(repository.vault_open_failed.value.isEmpty())
+        assertEquals(null, store.get_identity_key())
+        assertEquals(null, store.get_encrypted_vault())
+    }
+
+    @Test
+    fun a_current_sign_in_stores_the_vault_without_a_notice() = runBlocking {
+        store.clear()
+        store.put_user_id(first_id)
+        store.put_passphrase(shared_password.toByteArray())
+        val repository = repository()
+        open_at_sign_in(repository)
+        assertTrue(repository.vault_older_copy.value.isEmpty())
+        assertEquals("first_key", store.get_identity_key())
+        assertEquals(served.encrypted_vault, store.get_encrypted_vault()?.first)
+    }
+
+    @Test
+    fun a_current_copy_raises_no_notice() {
+        store.raise_vault_generation_floor(5)
+        val repository = repository()
+        repository.require_current_vault(JSONObject().put("vault_generation", 5), first_id)
+        assertTrue(repository.vault_older_copy.value.isEmpty())
+    }
+
+    @Test
     fun a_failure_that_is_not_about_the_password_raises_no_notice() = runBlocking {
         coEvery { auth_api.get_vault() } returns served
         every {
@@ -224,6 +338,7 @@ class vault_refresh_owner_test {
         try {
             val repository = mockk<AuthRepository>(relaxed = true)
             every { repository.vault_open_failed } returns kotlinx.coroutines.flow.MutableStateFlow(setOf(first_id))
+            every { repository.vault_older_copy } returns kotlinx.coroutines.flow.MutableStateFlow(emptySet())
             VaultNoticeViewModel(repository)
             coVerify { repository.try_refresh_vault_keys() }
         } finally {

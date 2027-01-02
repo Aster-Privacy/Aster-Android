@@ -1052,6 +1052,7 @@
     <string name="session_expired_sign_in">Deze sessie is beëindigd. Meld je voor je veiligheid opnieuw aan.</string>
     <string name="vault_open_failed_title">Sommige e-mails kunnen niet worden geopend</string>
     <string name="vault_open_failed_body">Log in op het web en log daarna hier opnieuw in.</string>
+    <string name="vault_older_copy_body">De server stuurde een oudere kopie van je versleutelingssleutels dan de kopie die het laatst op dit apparaat is gebruikt, dus Aster Mail heeft die niet gebruikt. Neem contact op met support voor hulp.</string>
     <string name="storage_key_update_pending_notice">Aster Mail kon het bijwerken van de sleutel die je opgeslagen gegevens beschermt niet voltooien. Je wijzigingen worden nog steeds opgeslagen en Aster Mail blijft het op de achtergrond proberen.</string>
     <string name="storage_key_saved_chats_pending_notice">Sommige opgeslagen chatgegevens konden niet naar je nieuwe sleutel worden verplaatst, dus Aster Mail accepteert je oudere sleutel nog. Aster Mail blijft het proberen.</string>
     <string name="storage_key_saved_items_pending_notice">Sommige opgeslagen items konden nog niet worden bijgewerkt, dus blijft een oudere sleutel in gebruik. Aster Mail blijft het proberen.</string>
