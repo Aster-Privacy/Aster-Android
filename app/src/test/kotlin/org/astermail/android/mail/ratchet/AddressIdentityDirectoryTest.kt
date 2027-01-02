@@ -169,6 +169,119 @@ class AddressIdentityDirectoryTest {
         address_scoped = scoped,
     )
 
+    private fun rotate_signed_prekey() {
+        val spk = RatchetCrypto.generate_p256_keypair()
+        val previous = org.json.JSONObject()
+            .put("ratchet_identity_key", own_source.identity_jwk)
+            .put("ratchet_identity_public", own_source.identity_public)
+            .put("ratchet_signed_prekey", own_source.signed_prekey_jwk)
+            .put("ratchet_signed_prekey_public", own_source.signed_prekey_public)
+        every { session_key_store.get_ratchet_previous_keys_json() } returns
+            org.json.JSONArray().put(previous).toString()
+        every { session_key_store.get_ratchet_signed_prekey_jwk() } returns to_private_jwk(spk)
+        every { session_key_store.get_ratchet_signed_prekey_public_b64() } returns
+            RatchetCrypto.b64_encode(spk.public_raw)
+    }
+
+    private fun published_entry(form: String, source: AddressKeySource = own_source, signature: String? = "signed"): PrekeyBundleResponse {
+        val keys = checkNotNull(AddressIdentity.derive_key_set(source, form))
+        return PrekeyBundleResponse(
+            user_id = "u_own",
+            kem_identity_key = keys.identity_public,
+            signed_prekey = keys.signed_prekey_public,
+            signed_prekey_signature = "",
+            pq_kem_public_key = keys.pq_identity_public,
+            address_scoped = true,
+            owner_signature = signature,
+        )
+    }
+
+    private fun signing_directory(
+        signature: String?,
+        refusals: AddressRefusalStore? = null,
+    ): AddressIdentityDirectory {
+        val owner_keys = mockk<AddressOwnerKeys>()
+        coEvery { owner_keys.sign(any()) } returns signature
+        return AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, owner_keys, refusals = refusals)
+            .also { it.now_ms = { clock } }
+    }
+
+    @Test
+    fun `changed keys wait for the account signature and are then published`() = runTest {
+        val forms = AddressIdentity.entry_forms(alias).size
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } answers { published_entry(secondArg()) }
+        rotate_signed_prekey()
+        val directory = signing_directory(null)
+        for (minutes in listOf(1L, 5L, 30L, 120L)) {
+            assertEquals(AddressEntryState.ACTIVE, directory.address_entry_state(alias))
+            clock += minutes * 60_000
+            coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+        }
+        assertEquals(AddressEntryState.ACTIVE, directory.address_entry_state(alias))
+        coVerify(exactly = forms) { ratchet_api.upload_address_bundle(match { it.owner_signature == null }) }
+    }
+
+    @Test
+    fun `waiting for the account signature starts over when the clock is set back`() = runTest {
+        val forms = AddressIdentity.entry_forms(alias).size
+        val refusals = MemoryRefusalStore()
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } answers { published_entry(secondArg()) }
+        rotate_signed_prekey()
+        clock = 60L * 24 * 60 * 60_000
+        signing_directory(null, refusals).address_entry_state(alias)
+        clock -= 30L * 24 * 60 * 60_000
+        for (minutes in listOf(1L, 5L, 30L, 120L)) {
+            assertEquals(AddressEntryState.ACTIVE, signing_directory(null, refusals).address_entry_state(alias))
+            clock += minutes * 60_000
+            coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+        }
+        signing_directory(null, refusals).address_entry_state(alias)
+        coVerify(exactly = forms) { ratchet_api.upload_address_bundle(match { it.owner_signature == null }) }
+    }
+
+    @Test
+    fun `each step of the wait for the account signature needs its own try`() = runTest {
+        val forms = AddressIdentity.entry_forms(alias).size
+        val refusals = MemoryRefusalStore()
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } answers { published_entry(secondArg()) }
+        rotate_signed_prekey()
+        for (attempt in 1..4) {
+            assertEquals(AddressEntryState.ACTIVE, signing_directory(null, refusals).address_entry_state(alias))
+            coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+            clock += 3L * 60 * 60_000
+        }
+        signing_directory(null, refusals).address_entry_state(alias)
+        coVerify(exactly = forms) { ratchet_api.upload_address_bundle(match { it.owner_signature == null }) }
+    }
+
+    @Test
+    fun `changed keys are published at once when they are signed`() = runTest {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } answers { published_entry(secondArg()) }
+        rotate_signed_prekey()
+        signing_directory("signed").address_entry_state(alias)
+        coVerify(exactly = AddressIdentity.entry_forms(alias).size) {
+            ratchet_api.upload_address_bundle(match { it.owner_signature == "signed" })
+        }
+    }
+
+    @Test
+    fun `an unsigned publish goes ahead without a usable signed entry`() = runTest {
+        val forms = AddressIdentity.entry_forms(alias).size
+        val other = new_source()
+        val entries = listOf<(String) -> PrekeyBundleResponse?>(
+            { null },
+            { throw java.io.IOException("offline") },
+            { published_entry(it, signature = null) },
+            { published_entry(it, other) },
+        )
+        rotate_signed_prekey()
+        entries.forEachIndexed { index, entry ->
+            coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } answers { entry(secondArg()) }
+            signing_directory(null).address_entry_state(alias)
+            coVerify(exactly = forms * (index + 1)) { ratchet_api.upload_address_bundle(any()) }
+        }
+    }
+
     @Test
     fun `primary address signs with the account identity`() = runTest {
         val identity = new_directory().resolve_sender_identity(primary)
