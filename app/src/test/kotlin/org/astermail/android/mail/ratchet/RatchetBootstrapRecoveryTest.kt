@@ -191,4 +191,43 @@ class RatchetBootstrapRecoveryTest {
             assertTrue(store.get_ratchet_previous_keys_json().orEmpty().contains("local_pq_public"))
         }
     }
+
+    @Test
+    fun a_signed_prekey_the_vault_could_not_take_is_kept_and_not_published() = runTest {
+        val identity = RatchetCrypto.generate_p256_keypair()
+        val prekey = RatchetCrypto.generate_p256_keypair()
+        val identity_jwk = RatchetCrypto.p256_private_to_jwk(identity.private_key)
+        val prekey_jwk = RatchetCrypto.p256_private_to_jwk(prekey.private_key)
+        val envelope = CryptoNative.encrypt_vault_with_password(
+            JSONObject().put("ratchet_identity_key", identity_jwk).toString().toByteArray(Charsets.UTF_8),
+            vault_phrase.toByteArray(Charsets.UTF_8),
+        )
+        val encoder = java.util.Base64.getEncoder()
+        val store = SessionKeyStore(null)
+        store.put_user_id("user-a")
+        store.put_user_email("person@astermail.org")
+        store.put_passphrase(vault_phrase.toByteArray(Charsets.UTF_8))
+        store.put_encrypted_vault(
+            encoder.encodeToString(envelope.encrypted_vault),
+            encoder.encodeToString(envelope.vault_nonce),
+            310_000,
+        )
+        store.put_ratchet_keys(
+            identity_jwk,
+            RatchetCrypto.b64_encode(identity.public_raw),
+            prekey_jwk,
+            RatchetCrypto.b64_encode(prekey.public_raw),
+        )
+        store.put_ratchet_pq_identity("local_pq", "local_pq_public")
+        coEvery { ratchet_api.fetch_own_ratchet_identity(any(), any()) } returns OwnRatchetIdentityLookup.NotFound
+
+        val outcome = service(store).bootstrap_if_needed()
+
+        assertEquals(
+            RatchetBootstrapOutcome.Deferred("the key vault does not hold the keys to publish"),
+            outcome,
+        )
+        assertEquals(prekey_jwk, store.get_ratchet_signed_prekey_jwk())
+        coVerify(exactly = 0) { ratchet_api.upload_prekey_bundle(any()) }
+    }
 }

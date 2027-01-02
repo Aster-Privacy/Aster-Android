@@ -68,6 +68,7 @@ open class AddressIdentityDirectory @Inject constructor(
     private val lane_keys: RecoveryLaneKeyStore? = null,
     private val token_store: TokenStore? = null,
     private val refusals: AddressRefusalStore? = null,
+    private val saved_keys: SavedKeySetCheck? = null,
 ) {
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
@@ -234,8 +235,12 @@ open class AddressIdentityDirectory @Inject constructor(
             AddressIdentity.same_canonical_address(address, primary)
     }
 
+    private fun is_key_set_saved(source: AddressKeySource): Boolean = saved_keys?.is_saved(source) != false
+
     private suspend fun upload_entry(form: String): UploadOutcome {
-        val entry = AddressIdentity.sign_entry(current_source(), previous_identity_jwks(), form)
+        val source = current_source()
+        if (source != null && !is_key_set_saved(source)) return UploadOutcome(AddressEntryState.FAILED, 0L)
+        val entry = AddressIdentity.sign_entry(source, previous_identity_jwks(), form)
             ?: return UploadOutcome(AddressEntryState.FAILED, 0L)
         val result = publish_api.upload_address_bundle(
             UploadAddressBundleRequest(
@@ -517,9 +522,18 @@ open class AddressIdentityDirectory @Inject constructor(
             throw SenderIdentityLookupException("sender address lookup failed", t)
         } ?: throw SenderIdentityLookupException("sender address lookup failed")
         if (published.address_scoped != true) return account_sender_identity()
-        val own = local_key_sets(sender_email).firstOrNull { matches_entry(it, published) }
+        val local_sets = local_key_sets(sender_email)
+        val own = local_sets.firstOrNull { matches_entry(it, published) }
+            ?: unsaved_sender_set(local_sets, published)
             ?: throw SenderAddressEntryMismatchException("published sender address entry does not match")
         return DerivedAddressKey(own.identity_jwk, own.identity_public)
+    }
+
+    private fun unsaved_sender_set(local_sets: List<AddressKeySet>, published: PrekeyBundleResponse): AddressKeySet? {
+        val source = current_source() ?: return null
+        if (is_key_set_saved(source)) return null
+        return local_sets.firstOrNull { it.identity_public == published.kem_identity_key }
+            ?: throw SenderIdentityLookupException("sender keys are not saved yet")
     }
 
     fun local_address_bundle(address: String, identity_public: String): PrekeyBundleResponse? {

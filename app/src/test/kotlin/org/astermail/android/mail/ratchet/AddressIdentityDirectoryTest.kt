@@ -829,6 +829,90 @@ class AddressIdentityDirectoryTest {
         coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
     }
 
+    private fun saved_vault(source: AddressKeySource): Pair<String, String> {
+        val envelope = org.astermail.android.crypto.CryptoNative.encrypt_vault_with_password(
+            org.json.JSONObject()
+                .put("ratchet_identity_key", source.identity_jwk)
+                .put("ratchet_signed_prekey", source.signed_prekey_jwk)
+                .put("ratchet_signed_prekey_public", source.signed_prekey_public)
+                .toString()
+                .toByteArray(Charsets.UTF_8),
+            "saved-set-fixture".toByteArray(Charsets.UTF_8),
+        )
+        val encoder = java.util.Base64.getEncoder()
+        return encoder.encodeToString(envelope.encrypted_vault) to encoder.encodeToString(envelope.vault_nonce)
+    }
+
+    private fun directory_with_saved(source: AddressKeySource): AddressIdentityDirectory {
+        every { session_key_store.get_passphrase() } answers { "saved-set-fixture".toByteArray(Charsets.UTF_8) }
+        every { session_key_store.get_vault_kdf_iterations() } returns 310_000
+        every { session_key_store.vault_generation_floor() } returns 0L
+        every { session_key_store.get_encrypted_vault() } returns saved_vault(source)
+        return AddressIdentityDirectory(
+            session_key_store,
+            ratchet_api,
+            identity_pins,
+            saved_keys = SavedKeySetCheck(session_key_store),
+        ).also { it.now_ms = { clock } }
+    }
+
+    @Test
+    fun `an address entry waits until the saved vault holds its keys`() = runTest {
+        val with_older_prekey = own_source.copy(
+            signed_prekey_jwk = peer_source.signed_prekey_jwk,
+            signed_prekey_public = peer_source.signed_prekey_public,
+        )
+        for (saved in listOf(peer_source, with_older_prekey)) {
+            val directory = directory_with_saved(saved)
+            directory.publish_address_entries(listOf(alias))
+            coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+        }
+
+        val directory = directory_with_saved(peer_source)
+        directory.publish_address_entries(listOf(alias))
+        every { session_key_store.get_encrypted_vault() } returns saved_vault(own_source)
+        directory.publish_address_entries(listOf(alias))
+        coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address still goes out while a newer signed prekey is unsaved`() = runTest {
+        val older = own_source.copy(
+            signed_prekey_jwk = peer_source.signed_prekey_jwk,
+            signed_prekey_public = peer_source.signed_prekey_public,
+        )
+        val entry = checkNotNull(AddressIdentity.sign_entry(older, emptyList(), alias))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns PrekeyBundleResponse(
+            user_id = "u_owner",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            address_scoped = true,
+        )
+
+        val sender = directory_with_saved(older).resolve_sender_identity(alias)
+
+        assertEquals(entry.kem_identity_key, sender?.identity_public)
+        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address is retried later while another saved identity is published`() = runTest {
+        val entry = checkNotNull(AddressIdentity.sign_entry(peer_source, emptyList(), alias))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns PrekeyBundleResponse(
+            user_id = "u_owner",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            address_scoped = true,
+        )
+
+        val failure = runCatching { directory_with_saved(peer_source).resolve_sender_identity(alias) }.exceptionOrNull()
+
+        assertTrue(failure is SenderIdentityLookupException)
+        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+    }
+
     @Test
     fun `a sender address with no lookup username fails before any request`() = runTest {
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns own_account()
