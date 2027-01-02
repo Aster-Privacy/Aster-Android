@@ -30,11 +30,13 @@ import io.mockk.unmockkStatic
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.astermail.android.mail.safety.SafetyNumberRecord
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -803,6 +805,54 @@ class RatchetOwnerKeyPinTest {
         assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
         assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
         assertEquals(AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
+    }
+
+    @Test
+    fun `a key the person accepted is reviewed again once for each other key a message names`() = runTest {
+        val accepts = mapOf<String, suspend () -> Unit>(
+            "trusted" to {
+                assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
+                store.settle_account_key("user_1", contact, "AAAA")
+            },
+            "trusted and not sent" to { assertTrue(store.approve_account_key("user_1", contact, "AAAA")) },
+            "compared" to {
+                assertTrue(store.save_safety_number_record(contact, SafetyNumberRecord("CCCC", "AAAA", 1L)))
+            },
+        )
+        for ((name, accept) in accepts) {
+            values.clear()
+            sign_in()
+            store.remember_sender_identity(contact, first_identity)
+            store.pin_owner_key_if_absent(contact, "AAAA")
+            accept()
+            assertNotEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+            for (named in listOf("bbbb", "dddd")) {
+                store.record_owner_evidence(contact, first_identity, named)
+                assertEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+                assertEquals(name, AccountKeyStanding.UNPROVEN, standing())
+                assertEquals(name, AccountKeyReviewKind.UNCONFIRMED, store.file_review_kind(contact, "AAAA"))
+                accept()
+                store.record_owner_evidence(contact, first_identity, named)
+                assertNotEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "aaaa"))
+                assertNotEquals(name, AccountKeyStanding.UNPROVEN, standing())
+            }
+            store.record_owner_evidence(contact, first_identity, "aaaa")
+            assertEquals(name, AccountKeyStanding.PROVEN, store.file_key_standing(contact, "AAAA"))
+        }
+    }
+
+    @Test
+    fun `an accepted key change needs no second review`() = runTest {
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        store.pin_owner_key_if_absent(contact, "AAAA")
+        store.record_owner_evidence(contact, first_identity, "aaaa")
+        store.flag_owner_key_change(contact, "BBBB", 1L)
+        store.acknowledge_sender(contact)
+        assertEquals("BBBB", store.owner_key_pin(contact))
+        assertNotEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+        store.record_owner_evidence(contact, first_identity, "cccc")
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
     }
 
     @Test

@@ -809,6 +809,25 @@ class RatchetIdentityPinStore @Inject constructor(
     private fun is_owner_confirmed(scope: String, contact: PinContact, owner_fingerprint: String): Boolean =
         named_owner(scope, contact).equals(owner_fingerprint.trim(), ignoreCase = true)
 
+    private fun settled_pair(owner_fingerprint: String, named: String): String =
+        owner_fingerprint.trim().lowercase(java.util.Locale.ROOT) + proof_separator + named
+
+    private fun names_unsettled_owner(scope: String, contact: PinContact, owner_fingerprint: String): Boolean {
+        val named = named_owner(scope, contact) ?: return false
+        return !named.equals(owner_fingerprint.trim(), ignoreCase = true) &&
+            contact_marker(scope, owner_settled_prefix, contact) != settled_pair(owner_fingerprint, named)
+    }
+
+    private fun settle_named_owner(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        contact: PinContact,
+        owner_fingerprint: String,
+    ) {
+        val named = runCatching { named_owner(scope, contact) }.getOrNull() ?: return
+        write_contact_value(editor, scope, owner_settled_prefix, contact, settled_pair(owner_fingerprint, named))
+    }
+
     fun account_key_standing(email: String, owner_fingerprint: String): AccountKeyStanding =
         key_standing(email, owner_fingerprint) { scope, contact, saved ->
             contact_marker(scope, owner_held_prefix, contact) != null ||
@@ -878,6 +897,7 @@ class RatchetIdentityPinStore @Inject constructor(
                 served.isEmpty() || !is_readable -> AccountKeyStanding.UNPROVEN
                 saved != null && !saved.equals(served, ignoreCase = true) -> AccountKeyStanding.UNPROVEN
                 is_owner_confirmed(scope, contact, served) -> AccountKeyStanding.PROVEN
+                names_unsettled_owner(scope, contact, served) -> AccountKeyStanding.UNPROVEN
                 is_marked(owner_confirmed_prefix) || is_number_verified(email, served) -> AccountKeyStanding.PROVEN
                 is_marked(owner_approved_prefix) -> AccountKeyStanding.APPROVED
                 earlier != null && !earlier.equals(served, ignoreCase = true) -> AccountKeyStanding.UNPROVEN
@@ -971,6 +991,7 @@ class RatchetIdentityPinStore @Inject constructor(
                 if (saved_key != null && !saved_key.equals(approved, ignoreCase = true)) return@runCatching false
                 val editor = prefs.edit()
                 write_contact_value(editor, scope, owner_approved_prefix, contact, approved)
+                settle_named_owner(editor, scope, contact, approved)
                 if (saved_key == null) {
                     editor.putString(scoped(scope, "$attachment_key_prefix${contact.id}"), approved)
                 }
@@ -2267,6 +2288,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     write_contact_value(editor, scope, owner_authorized_prefix, contact, owner)
                     write_contact_value(editor, scope, owner_held_prefix, contact, null)
                     write_contact_value(editor, scope, owner_approved_prefix, contact, null)
+                    settle_named_owner(editor, scope, contact, owner)
                 }
                 write_contact_value(editor, scope, compare_prefix, contact, null)
                 val saved = editor.commit()
@@ -2456,6 +2478,7 @@ class RatchetIdentityPinStore @Inject constructor(
                         val contact = PinIdentity.describe(change.conversation_id.removePrefix(owner_change_prefix))
                         write_contact_value(editor, scope, owner_authorized_prefix, contact, null)
                         write_contact_value(editor, scope, owner_approved_prefix, contact, change.current_fingerprint)
+                        settle_named_owner(editor, scope, contact, change.current_fingerprint)
                         (contact_names(scope, owner_prefix, contact) ?: listOf(contact.id)).map { owner_key(it) }
                     } else {
                         val replaced = read_string(scope, pin_key(change.conversation_id))
@@ -2741,6 +2764,7 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val owner_approved_prefix = "ownerapproved_"
         private const val owner_evidence_prefix = "ownerseen_"
         private const val owner_confirmed_prefix = "ownerconfirmed_"
+        private const val owner_settled_prefix = "ownersettled_"
         private const val owner_late_prefix = "ownerlate_"
         private const val owner_only_prefix = "owneronly_"
         private const val owner_origin_prefix = "ownerorigin_"
@@ -2784,6 +2808,7 @@ class RatchetIdentityPinStore @Inject constructor(
             owner_approved_prefix,
             owner_evidence_prefix,
             owner_confirmed_prefix,
+            owner_settled_prefix,
             owner_late_prefix,
             owner_only_prefix,
             owner_origin_prefix,
