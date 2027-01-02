@@ -24,6 +24,7 @@ package org.astermail.android.auth
 
 import java.util.Base64
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.mail.ratchet.entries_with_missing_secrets
 import org.astermail.android.mail.ratchet.fits_ratchet_history
 import org.json.JSONArray
 import org.json.JSONObject
@@ -162,6 +163,20 @@ private fun ratchet_entry_identity(entry: JSONObject): String? {
     return listOf(identity, text("ratchet_signed_prekey_public"), pq).joinToString("|")
 }
 
+private fun entries_to_add(held: List<JSONObject>, entries: List<JSONObject>): List<JSONObject> {
+    val named = entries.filter { ratchet_entry_identity(it) != null }
+    val missing = entries_with_missing_secrets(held, named)
+    val seen = held.mapNotNull(::ratchet_entry_identity).toMutableSet()
+    return named.filter { entry ->
+        ratchet_entry_identity(entry)?.let(seen::add) == true || missing.any { it === entry }
+    }
+}
+
+private fun previous_key_sets(vault: JSONObject): List<JSONObject> {
+    val array = vault.optJSONArray("ratchet_previous_keys") ?: return emptyList()
+    return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+}
+
 fun holds_recovered_keys(stored: JSONObject?, written: JSONObject): Boolean {
     if (stored == null) return false
     fun <T : Any> entries(vault: JSONObject, name: String, read: (JSONArray, Int) -> T?): Set<T> {
@@ -180,6 +195,7 @@ fun holds_recovered_keys(stored: JSONObject?, written: JSONObject): Boolean {
     val unswept = org.astermail.android.crypto.storage_rotation.UNSWEPT_SERVER_KNOWN_KEKS_FIELD
     return listOf("previous_keys", "legacy_identity_keys", unswept).all { texts(stored, it).containsAll(texts(written, it)) } &&
         ratchets(stored).containsAll(ratchets(written)) &&
+        entries_with_missing_secrets(previous_key_sets(stored) + stored, previous_key_sets(written)).isEmpty() &&
         keks(stored, set_aside).containsAll(keks(written, set_aside)) &&
         stored_keks.containsAll(keks(written, "legacy_keks"))
 }
@@ -188,18 +204,9 @@ fun merge_previous_ratchet_keys_reporting(
     existing: JSONArray?,
     recovered: List<JSONObject>,
 ): MergedRatchetKeys {
-    val merged = mutableListOf<JSONObject>()
-    val seen = mutableSetOf<String>()
-
-    if (existing != null) {
-        for (i in 0 until existing.length()) {
-            val entry = existing.optJSONObject(i) ?: continue
-            val identity = ratchet_entry_identity(entry) ?: continue
-            if (seen.add(identity)) merged.add(entry)
-        }
-    }
-
-    val added = recovered.filter { entry -> ratchet_entry_identity(entry)?.let(seen::add) == true }
+    val held = (0 until (existing?.length() ?: 0)).mapNotNull { existing?.optJSONObject(it) }
+    val merged = entries_to_add(emptyList(), held).toMutableList()
+    val added = entries_to_add(merged, recovered)
     if (fits_ratchet_history(merged + added)) return MergedRatchetKeys(JSONArray(merged + added), 0)
 
     var dropped = 0

@@ -537,11 +537,53 @@ class RatchetKeyRetentionTest {
 
     @Test
     fun `receiver key set tags tell signed prekeys of one identity apart`() {
-        val first = receiver_key_set_tag("id_public", "id_jwk", "spk_a_public")
-        val second = receiver_key_set_tag("id_public", "id_jwk", "spk_b_public")
+        val first = receiver_key_set_tag("id_public", "id_jwk", "spk_a_public", "spk_jwk")
+        val second = receiver_key_set_tag("id_public", "id_jwk", "spk_b_public", "spk_jwk")
         assertFalse(first == second)
-        assertEquals(first, receiver_key_set_tag("id_public", "other_jwk", "spk_a_public"))
-        assertEquals(receiver_key_set_tag("", "id_jwk", "spk"), receiver_key_set_tag("", "id_jwk", "spk"))
+        assertEquals(first, receiver_key_set_tag("id_public", "id_jwk", "spk_a_public", "spk_jwk"))
+    }
+
+    @Test
+    fun `receiver key set tags tell two copies with other private keys apart`() {
+        val first = receiver_key_set_tag("id_public", "id_jwk", "spk_public", "spk_jwk")
+        assertFalse(first == receiver_key_set_tag("id_public", "other_jwk", "spk_public", "spk_jwk"))
+        assertFalse(first == receiver_key_set_tag("id_public", "id_jwk", "spk_public", "other_jwk"))
+    }
+
+    @Test
+    fun `two copies with other private keys settle on the same history in either order`() {
+        val good = JSONObject()
+            .put("ratchet_identity_key", "id_jwk")
+            .put("ratchet_identity_public", "id_public")
+            .put("ratchet_signed_prekey", "spk_jwk")
+            .put("ratchet_signed_prekey_public", "spk_public")
+        fun texts(merged: String?) = entries_of(JSONArray(merged)).map { it.toString() }
+        for (field in listOf("ratchet_identity_key", "ratchet_signed_prekey")) {
+            val other = JSONObject(good.toString()).put(field, "other_jwk")
+            val ours = JSONArray().put(good).toString()
+            val theirs = JSONArray().put(other).toString()
+            val merged = merge_retained_ratchet_keys(ours, theirs)
+
+            assertEquals(2, texts(merged).size)
+            assertEquals(texts(merged).toSet(), texts(merge_retained_ratchet_keys(theirs, ours)).toSet())
+            assertEquals(texts(merged), texts(merge_retained_ratchet_keys(merged, merged)))
+            assertEquals(texts(merged), texts(merge_retained_ratchet_keys(merged, theirs)))
+            assertEquals(texts(merged), texts(merge_retained_ratchet_keys(merged, ours)))
+        }
+    }
+
+    @Test
+    fun `a long history never trims either copy of a private key`() {
+        fun entry(name: String, jwk: String) = JSONObject()
+            .put("ratchet_identity_key", jwk)
+            .put("ratchet_identity_public", name)
+            .put("ratchet_signed_prekey", "$name-spk")
+            .put("ratchet_signed_prekey_public", "$name-spk-public")
+        val held = (0 until 120).map { entry("held-$it", "held-$it".padEnd(5500, '.')) }
+        val copies = listOf(entry("shared", "other"), entry("shared", "good"))
+        val kept = cap_retained_ratchet_keys(held + copies).map { it.toString() }
+
+        assertTrue(kept.containsAll(copies.map { it.toString() }))
     }
 
     @Test

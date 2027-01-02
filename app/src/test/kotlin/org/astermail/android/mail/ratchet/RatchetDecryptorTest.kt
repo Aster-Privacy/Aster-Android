@@ -7433,6 +7433,41 @@ class RatchetDecryptorTest {
     }
 
     @Test
+    fun `a message opens with the second copy when the first private key does not work`() = runTest {
+        for (field in listOf("ratchet_identity_key", "ratchet_signed_prekey")) {
+            val fixture = build_fixture()
+            val unrelated = build_fixture().receiver_keys
+            val good = JSONObject()
+                .put("ratchet_identity_key", fixture.receiver_keys.identity_jwk)
+                .put("ratchet_identity_public", fixture.receiver_keys.identity_public_b64)
+                .put("ratchet_signed_prekey", fixture.receiver_keys.spk_jwk)
+                .put("ratchet_signed_prekey_public", fixture.receiver_keys.spk_public_b64)
+            val other = JSONObject(good.toString())
+                .put(field, if (field == "ratchet_identity_key") unrelated.identity_jwk else unrelated.spk_jwk)
+            val store = SessionKeyStore(null).also {
+                seed_session_key_store(it, unrelated)
+                it.put_ratchet_previous_keys(JSONArray().put(other).put(good).toString())
+            }
+            val sealed = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+            val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, sealed))
+            val decryptor = chain_decryptor(
+                fixture,
+                stateful_store(mutableListOf()),
+                real_pin_store(),
+                mockk(relaxed = true),
+                escrow_returning(null),
+                store,
+            )
+
+            assertEquals(
+                field,
+                "hello kchaos",
+                decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_copies_$field"),
+            )
+        }
+    }
+
+    @Test
     fun `a message is handled the same way across two key sets`() = runTest {
         val saved = mutableListOf<RatchetState>()
         val escrow = escrow_returning(null)

@@ -286,6 +286,72 @@ class InactiveKeyRestoreTest {
         assertEquals(2, merged.length())
     }
 
+    private fun private_jwk(name: String): String = JSONObject()
+        .put("kty", "EC")
+        .put("crv", "P-256")
+        .put("d", java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(name.padEnd(32, '.').toByteArray()))
+        .toString()
+
+    private fun full_set(): JSONObject = JSONObject()
+        .put("ratchet_identity_key", private_jwk("identity"))
+        .put("ratchet_identity_public", "shared")
+        .put("ratchet_signed_prekey", private_jwk("prekey"))
+        .put("ratchet_signed_prekey_public", "shared_prekey")
+
+    private val private_fields = listOf("ratchet_identity_key", "ratchet_signed_prekey")
+
+    private fun texts(keys: JSONArray): List<String> =
+        (0 until keys.length()).map { keys.getJSONObject(it).toString() }
+
+    @Test
+    fun keeps_the_restored_copy_when_a_held_private_key_differs() {
+        for (field in private_fields) {
+            val held = full_set().put(field, private_jwk("other"))
+            val merged = merge_previous_ratchet_keys_reporting(JSONArray().put(held), listOf(full_set()))
+
+            assertEquals(field, listOf(held.toString(), full_set().toString()), texts(merged.keys))
+            assertEquals(field, 0, merged.dropped)
+
+            val again = merge_previous_ratchet_keys_reporting(merged.keys, listOf(full_set()))
+            assertEquals(field, texts(merged.keys), texts(again.keys))
+        }
+    }
+
+    @Test
+    fun reports_a_restored_copy_that_has_no_room_when_a_held_private_key_differs() {
+        for (field in private_fields) {
+            val held = JSONArray(listOf(full_set().put(field, private_jwk("other"))) + large_sets("held", 99))
+            val merged = merge_previous_ratchet_keys_reporting(held, listOf(full_set()))
+
+            assertEquals(field, texts(held), texts(merged.keys))
+            assertEquals(field, 1, merged.dropped)
+        }
+    }
+
+    @Test
+    fun a_stored_set_with_another_private_key_does_not_count_as_stored() {
+        fun vault(set: JSONObject) = recovered_vault().put("ratchet_previous_keys", JSONArray().put(set))
+
+        assertTrue(holds_recovered_keys(vault(full_set()), vault(full_set())))
+        for (field in private_fields) {
+            val stored = vault(full_set().put(field, private_jwk("other")))
+            org.junit.Assert.assertFalse(field, holds_recovered_keys(stored, vault(full_set())))
+        }
+    }
+
+    @Test
+    fun a_later_merge_keeps_both_copies_when_a_private_key_differs() {
+        for (field in private_fields) {
+            val other = JSONArray().put(full_set().put(field, private_jwk("other")))
+            val merged = org.astermail.android.mail.ratchet.merge_retained_ratchet_keys(
+                other.toString(),
+                JSONArray().put(full_set()).toString(),
+            )
+
+            assertEquals(field, 2, JSONArray(merged).length())
+        }
+    }
+
     private fun recovered_vault(missing: String? = null): org.json.JSONObject {
         fun texts(name: String) = org.json.JSONArray(
             if (missing == name) listOf("${name}_a") else listOf("${name}_a", "${name}_b"),

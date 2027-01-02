@@ -246,6 +246,7 @@ private fun same_signed_prekey(a: JSONObject, b: JSONObject): Boolean {
     val a_jwk = a.text("ratchet_signed_prekey")
     val b_jwk = b.text("ratchet_signed_prekey")
     if ((a_public.isBlank() && a_jwk.isBlank()) || (b_public.isBlank() && b_jwk.isBlank())) return true
+    if (a_jwk.isNotBlank() && b_jwk.isNotBlank() && private_key_id(a_jwk) != private_key_id(b_jwk)) return false
     if (a_public.isNotBlank() && b_public.isNotBlank()) return a_public == b_public
     return a_jwk.isNotBlank() && a_jwk == b_jwk
 }
@@ -266,7 +267,13 @@ fun receiver_key_set_tag(
     identity_public_b64: String,
     identity_jwk: String,
     signed_prekey_public_b64: String,
-): String = "${identity_public_b64.ifBlank { identity_jwk }}|$signed_prekey_public_b64"
+    signed_prekey_jwk: String,
+): String = listOf(
+    identity_public_b64,
+    signed_prekey_public_b64,
+    private_key_id(identity_jwk),
+    private_key_id(signed_prekey_jwk),
+).joinToString("|")
 
 fun merge_retained_ratchet_keys(vararg sources: String?, limit: Int = max_retained_ratchet_key_sets): String? {
     val merged = mutableListOf<JSONObject>()
