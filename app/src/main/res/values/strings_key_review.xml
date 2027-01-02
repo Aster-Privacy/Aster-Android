@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Encryption key not confirmed</string>
+    <string name="key_review_message">This device hasn\'t confirmed the encryption key for %1$s. Before you continue, compare the fingerprint with them another way.</string>
+    <string name="key_review_detail">Current fingerprint for %1$s:</string>
+    <string name="key_review_confirm">Trust key</string>
+    <string name="key_review_first_files_title">Sending files for the first time</string>
+    <string name="key_review_first_files_message">You haven\'t sent files to %1$s from this device before. To check their encryption key first, compare the fingerprint with them another way. You can also continue without comparing.</string>
+    <string name="key_review_earlier_contact_title">Check the key before you send files</string>
+    <string name="key_review_earlier_contact_message">To check the encryption key for %1$s, compare the fingerprint with them another way. You can also continue without comparing. Aster Mail may ask this once for a contact you had before this update.</string>
+</resources>

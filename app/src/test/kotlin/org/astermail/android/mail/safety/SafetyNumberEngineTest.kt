@@ -72,7 +72,18 @@ class SafetyNumberEngineTest {
 
         override suspend fun delete_record(email: String): Boolean {
             records.remove(email)
+            record_read_fails = false
+            marked = false
             return true
+        }
+
+        var marked = false
+        override fun requires_comparison(email: String): Boolean {
+            if (!marked) return false
+            if (record_read_fails) return true
+            val record = records[email] ?: return false
+            val pinned = (pin as? SafetyNumberContactPin.Found)?.fingerprint
+            return pinned != record.contact_fingerprint || status != IdentityProofStatus.CONFIRMED
         }
 
         override suspend fun own_fingerprint(): String? = own
@@ -271,6 +282,137 @@ class SafetyNumberEngineTest {
         source.own = "22".repeat(20)
         assertFalse(engine.mark_verified(view))
         assertTrue(source.records.isEmpty())
+    }
+
+    @Test
+    fun comparison_reports_why_it_was_not_saved() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        val view = engine.load(contact)!!
+
+        source.status = IdentityProofStatus.UNSIGNED
+        assertEquals(SafetyNumberComparison.UNCONFIRMABLE, engine.compare(view))
+        source.status = IdentityProofStatus.UNPUBLISHED
+        assertEquals(SafetyNumberComparison.UNCONFIRMABLE, engine.compare(view))
+        source.status = IdentityProofStatus.UNKNOWN
+        assertEquals(SafetyNumberComparison.FAILED, engine.compare(view))
+        assertTrue(source.records.isEmpty())
+
+        source.status = IdentityProofStatus.CONFIRMED
+        assertEquals(SafetyNumberComparison.SAVED, engine.compare(view))
+    }
+
+    private class HeldCase(
+        val name: String,
+        val actions: List<SafetyNumberAction>,
+        val hold: SafetyNumberHold,
+        val change: FakeSource.() -> Unit,
+    )
+
+    private val compare_or_remove = listOf(SafetyNumberAction.COMPARE, SafetyNumberAction.REMOVE)
+    private val remove_only = listOf(SafetyNumberAction.REMOVE)
+    private val send_again = listOf(SafetyNumberAction.SEND_AGAIN)
+
+    private fun held_cases() = listOf(
+        HeldCase("account key changed", compare_or_remove, SafetyNumberHold.COMPARE) {
+            pin = SafetyNumberContactPin.Found(bob_new_fp)
+        },
+        HeldCase("account key not saved", compare_or_remove, SafetyNumberHold.COMPARE) {
+            pin = SafetyNumberContactPin.Absent
+            fingerprints["bob_key"] = bob_new_fp
+        },
+        HeldCase("address key without a signature", remove_only, SafetyNumberHold.REMOVE) {
+            status = IdentityProofStatus.UNSIGNED
+        },
+        HeldCase("no published keys", remove_only, SafetyNumberHold.REMOVE) {
+            status = IdentityProofStatus.UNPUBLISHED
+        },
+        HeldCase("address key signed by the earlier account key", compare_or_remove, SafetyNumberHold.COMPARE) {
+            status = IdentityProofStatus.UNKNOWN
+        },
+        HeldCase("account key lookup fails", remove_only, SafetyNumberHold.COMPARE) {
+            published = null
+            status = IdentityProofStatus.UNKNOWN
+        },
+        HeldCase("own key unavailable", remove_only, SafetyNumberHold.COMPARE) {
+            own = null
+            cached_own = null
+            status = IdentityProofStatus.UNKNOWN
+        },
+        HeldCase("saved account key unreadable", remove_only, SafetyNumberHold.COMPARE) {
+            pin = SafetyNumberContactPin.Unreadable
+        },
+        HeldCase("saved comparison unreadable", remove_only, SafetyNumberHold.COMPARE) {
+            record_read_fails = true
+        },
+        HeldCase("compared from the contact page", send_again, SafetyNumberHold.NONE) {
+            marked = false
+        },
+        HeldCase("key published again with a signature", send_again, SafetyNumberHold.NONE) {
+            status = IdentityProofStatus.CONFIRMED
+        },
+        HeldCase("verification already removed", send_again, SafetyNumberHold.NONE) {
+            records.clear()
+        },
+    )
+
+    @Test
+    fun every_held_contact_has_a_way_to_send() = runBlocking {
+        for (case in held_cases()) {
+            val source = ready_source()
+            source.pin = SafetyNumberContactPin.Found(bob_fp)
+            source.records[contact] = SafetyNumberRecord(own_fp, bob_fp, 1L)
+            source.marked = true
+            case.change(source)
+            val engine = SafetyNumberEngine(source)
+            val view = engine.load(contact)
+            val actions = safety_number_actions(view, engine.is_held(contact), can_remove = false, from_send = true)
+
+            assertEquals(case.name, case.actions, actions)
+            assertEquals(case.name, case.hold, engine.check_hold(contact))
+            if (SafetyNumberAction.REMOVE in actions) assertTrue(case.name, engine.clear(contact))
+            assertFalse(case.name, engine.is_held(contact))
+            assertEquals(
+                case.name,
+                send_again,
+                safety_number_actions(engine.load(contact), engine.is_held(contact), can_remove = false, from_send = true),
+            )
+        }
+    }
+
+    @Test
+    fun comparing_a_changed_account_key_ends_the_wait() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_new_fp)
+        source.records[contact] = SafetyNumberRecord(own_fp, bob_fp, 1L)
+        source.marked = true
+        val engine = SafetyNumberEngine(source)
+
+        assertEquals(SafetyNumberComparison.SAVED, engine.compare(engine.load(contact)!!))
+        assertFalse(engine.is_held(contact))
+    }
+
+    @Test
+    fun a_contact_page_without_a_wait_is_unchanged() {
+        val view = SafetyNumberView(contact, emptyList(), SafetyNumberState.UNVERIFIED, own_fp, bob_fp, null)
+        fun actions(next: SafetyNumberView?, can_remove: Boolean = false) =
+            safety_number_actions(next, is_held = false, can_remove = can_remove, from_send = false)
+
+        assertEquals(listOf(SafetyNumberAction.COMPARE), actions(view))
+        assertEquals(remove_only, actions(view.copy(state = SafetyNumberState.VERIFIED)))
+        assertEquals(listOf(SafetyNumberAction.COMPARE), actions(view.copy(state = SafetyNumberState.CHANGED)))
+        assertEquals(compare_or_remove, actions(view.copy(state = SafetyNumberState.CHANGED), can_remove = true))
+        assertEquals(emptyList<SafetyNumberAction>(), actions(null))
+    }
+
+    @Test
+    fun unreadable_record_is_reported() {
+        val source = ready_source()
+        val engine = SafetyNumberEngine(source)
+        assertFalse(engine.is_record_unreadable(contact))
+        source.record_read_fails = true
+        assertTrue(engine.is_record_unreadable(contact))
     }
 
     @Test

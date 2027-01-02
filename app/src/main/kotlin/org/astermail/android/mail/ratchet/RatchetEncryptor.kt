@@ -56,6 +56,18 @@ class RecipientKeyUnconfirmedException(
     recipient: String,
 ) : RecipientKeyUntrustedException(recipient, "recipient key is not confirmed")
 
+enum class AccountKeyReviewKind { UNCONFIRMED, FIRST_FILE, EARLIER_CONTACT }
+
+class AccountKeyReviewException(
+    recipient: String,
+    val fingerprint: String,
+    val kind: AccountKeyReviewKind = AccountKeyReviewKind.UNCONFIRMED,
+) : RecipientKeyUntrustedException(recipient, "recipient account key awaits a review")
+
+class RecipientComparisonRequiredException(
+    recipient: String,
+) : RatchetIdentityPinException(recipient, "recipient safety number awaits a comparison")
+
 class PostQuantumUnavailableException(
     val recipients: List<String>,
     val identities: Map<String, String> = emptyMap(),
@@ -439,6 +451,9 @@ class RatchetEncryptor @Inject constructor(
         val unsigned_recipients = linkedMapOf<String, String?>()
         val unverified = mutableSetOf<String>()
         val downgraded = mutableSetOf<String>()
+        mark_known_recipients(sender_email, recipients.filter {
+            own_address_identity == null || AddressIdentity.normalize(it) != own_address
+        })
         for (recipient_email in recipients) {
             val required_identity = own_address_identity
                 ?.takeIf { AddressIdentity.normalize(recipient_email) == own_address }
@@ -655,10 +670,32 @@ class RatchetEncryptor @Inject constructor(
         true
     }
 
+    private suspend fun mark_late_account_key(
+        conversation_id: String,
+        recipient_email: String,
+        has_session: Boolean,
+    ) = try {
+        identity_pins.mark_late_account_key(
+            recipient_email,
+            has_session || contact_identity_known(conversation_id, recipient_email),
+        )
+    } catch (c: kotlinx.coroutines.CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        throw RecipientLookupUnavailableException(recipient_email, t)
+    }
+
+    private suspend fun mark_known_recipients(sender_email: String, recipients: List<String>) {
+        for (recipient_email in recipients) {
+            val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
+            mark_late_account_key(conversation_id, recipient_email, state_store.is_saved(conversation_id))
+        }
+    }
+
     private fun late_owner_pin(conversation_id: String, recipient_email: String, resolved: ResolvedRecipientBundle): Boolean =
         resolved.owner_pin == OwnerPinStatus.FIRST && contact_identity_known(conversation_id, recipient_email)
 
-    private suspend fun verify_identity_pin(
+    internal suspend fun verify_identity_pin(
         conversation_id: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
@@ -669,6 +706,7 @@ class RatchetEncryptor @Inject constructor(
                 "recipient prekey bundle carries no identity key",
             )
         }
+        val was_known = contact_identity_known(conversation_id, recipient_email)
         when (identity_pins.evaluate(conversation_id, recipient_email, bundle.kem_identity_key)) {
             IdentityPinOutcome.UNCHANGED -> Unit
             IdentityPinOutcome.FIRST_CONTACT ->
@@ -689,23 +727,51 @@ class RatchetEncryptor @Inject constructor(
                 )
             }
         }
+        if (was_known) identity_pins.hold_unconfirmed_account_key(recipient_email)
+        identity_pins.remember_account_only(recipient_email, null)
         record_sent_contact(recipient_email)
     }
 
     private suspend fun record_sent_contact(recipient_email: String) {
         try {
             if (identity_pins.was_sent_to(recipient_email)) return
-            val fingerprint = if (identity_pins.owner_key_pin(recipient_email).isNullOrBlank()) {
-                PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email)) ?: return
+            val fingerprint = first_account_key(recipient_email)
+            if (note_sent_contact(recipient_email, fingerprint)) {
+                identity_pins.save_text_key(recipient_email, fingerprint)
             } else {
-                null
+                identity_pins.mark_sent_to(recipient_email, fingerprint)
             }
-            identity_pins.mark_sent_to(recipient_email, fingerprint)
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (_: Throwable) {
             return
         }
+    }
+
+    private suspend fun first_account_key(recipient_email: String): String? = try {
+        if (identity_pins.owner_key_pin(recipient_email).isNullOrBlank()) {
+            PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email))
+        } else {
+            null
+        }
+    } catch (c: kotlinx.coroutines.CancellationException) {
+        throw c
+    } catch (_: Throwable) {
+        null
+    }
+
+    private suspend fun record_reused_session(conversation_id: String, recipient_email: String) {
+        if (identity_pins.was_sent_to(recipient_email)) return
+        try {
+            if (contact_identity_known(conversation_id, recipient_email)) {
+                identity_pins.hold_unconfirmed_account_key(recipient_email)
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return
+        }
+        record_sent_contact(recipient_email)
     }
 
     private fun differs_from_pinned_identity(
@@ -736,6 +802,17 @@ class RatchetEncryptor @Inject constructor(
     private suspend fun served_owner_differs(recipient_email: String, pinned_owner: String): Boolean {
         val served_owner = PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email)) ?: return false
         return !served_owner.equals(pinned_owner, ignoreCase = true)
+    }
+
+    fun require_compared(recipient_email: String, account_key_only: Boolean = false) {
+        val awaits_comparison = try {
+            identity_pins.requires_comparison(recipient_email, account_key_only)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            throw RecipientLookupUnavailableException(recipient_email, t)
+        }
+        if (awaits_comparison) throw RecipientComparisonRequiredException(recipient_email)
     }
 
     private suspend fun require_pinned_owner(recipient_email: String) {
@@ -924,6 +1001,32 @@ class RatchetEncryptor @Inject constructor(
     fun is_known_recipient(sender_email: String, recipient_email: String): Boolean =
         recipient_is_known(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
 
+    private suspend fun has_open_account_key(conversation_id: String, recipient_email: String): Boolean =
+        !identity_pins.is_address_rooted(conversation_id) &&
+            identity_pins.hold_unconfirmed_account_key(recipient_email)
+
+    suspend fun refuses_account_key(sender_email: String, recipient_email: String): Boolean {
+        val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
+        if (!recipient_is_known(conversation_id, recipient_email)) return false
+        if (identity_pins.is_address_rooted(conversation_id)) return true
+        val is_open = identity_pins.hold_unconfirmed_account_key(recipient_email)
+        if (!is_open && !identity_pins.has_account_only(recipient_email)) return true
+        val served = PrekeyBindingVerifier.owner_fingerprint(
+            fetch_verifying_key(recipient_email, require_answer = true),
+        ) ?: return true
+        val saved = identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
+        if (!owner_key_trusted(saved, served)) return true
+        return when (identity_pins.account_key_standing(recipient_email, served)) {
+            AccountKeyStanding.PROVEN, AccountKeyStanding.FIRST_CONTACT, AccountKeyStanding.SAVED ->
+                !identity_pins.is_account_only(recipient_email, served)
+            AccountKeyStanding.APPROVED -> {
+                identity_pins.remember_account_only(recipient_email, served)
+                false
+            }
+            AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient_email, served)
+        }
+    }
+
     private fun recipient_is_known(conversation_id: String, recipient_email: String): Boolean {
         val reads = listOf(
             runCatching { identity_pins.is_address_rooted(conversation_id) },
@@ -1066,6 +1169,13 @@ class RatchetEncryptor @Inject constructor(
     ): RecipientEncryption? {
         require_owner(recipient_email)
         val loaded_state = state_store.load(conversation_id)
+        if (required_identity == null) {
+            mark_late_account_key(
+                conversation_id,
+                recipient_email,
+                loaded_state != null || state_store.is_saved(conversation_id),
+            )
+        }
         var state = loaded_state
         if (state != null && state.bootstrap == null) {
             state = null
@@ -1150,6 +1260,11 @@ class RatchetEncryptor @Inject constructor(
         var initiator_fingerprint: String? = null
         var post_quantum_status = session_status
 
+        if (state != null && required_identity == null) {
+            require_compared(recipient_email)
+            record_reused_session(conversation_id, recipient_email)
+        }
+
         if (state == null) {
             require_owner(recipient_email)
             val local_bundle = required_identity?.let { address_directory.local_address_bundle(recipient_email, it) }
@@ -1197,7 +1312,9 @@ class RatchetEncryptor @Inject constructor(
                     if (awaits_key_review) {
                         throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
                     }
-                    if (recipient_is_known(conversation_id, recipient_email)) {
+                    if (recipient_is_known(conversation_id, recipient_email) &&
+                        !has_open_account_key(conversation_id, recipient_email)
+                    ) {
                         throw RecipientEntryWithheldException(recipient_email)
                     }
                     throw RecipientEntryMissingException(recipient_email)
@@ -1208,6 +1325,7 @@ class RatchetEncryptor @Inject constructor(
                     identity_pins.mark_held_changes_match_saved_keys(recipient_email)
                     throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
                 }
+                require_compared(recipient_email)
                 account_binding = account_handshake_binding(sender_email, recipient_email, entry)
             }
 

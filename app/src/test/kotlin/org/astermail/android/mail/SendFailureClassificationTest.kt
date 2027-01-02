@@ -415,4 +415,13 @@ class SendFailureClassificationTest {
 
         assertFalse(is_permanent_send_failure_cause(err))
     }
+
+    @Test
+    fun `a waiting comparison has its own reason`() {
+        val cause = org.astermail.android.mail.ratchet.RecipientComparisonRequiredException("friend@astermail.org")
+        assertEquals(
+            SendFailureReason.COMPARISON_REQUIRED,
+            send_failure_reason_for(IllegalStateException("held", cause)),
+        )
+    }
 }

@@ -182,6 +182,9 @@ internal fun recipient_route_error_text(context: Context, t: Throwable): String?
     causes.filterIsInstance<RecipientRouteUnconfirmedException>().firstOrNull()?.let { refusal ->
         return context.getString(R.string.route_change_notice, refusal.recipients.joinToString(", "))
     }
+    org.astermail.android.mail.comparison_contact_of(t)?.let { contact ->
+        return context.getString(R.string.outbox_failed_reason_compare, contact)
+    }
     val recipient = causes.filterIsInstance<RecipientLookupUnavailableException>().firstOrNull()?.recipient
     if (recipient.isNullOrBlank()) return null
     return context.getString(R.string.recipient_lookup_unavailable, recipient)

@@ -53,6 +53,19 @@ class RecipientRouteErrorTextTest {
     }
 
     @Test
+    fun `a waiting comparison names the contact`() {
+        val context = mockk<Context>()
+        every { context.getString(R.string.outbox_failed_reason_compare, "friend@astermail.org") } returns "compare first"
+        val error = IllegalStateException(
+            "held",
+            org.astermail.android.mail.ratchet.RecipientComparisonRequiredException("friend@astermail.org"),
+        )
+
+        assertEquals("compare first", localized_api_error(context, error, "fallback"))
+        assertEquals("friend@astermail.org", org.astermail.android.mail.comparison_contact_of(error))
+    }
+
+    @Test
     fun other_errors_have_no_recipient_text() {
         assertNull(recipient_route_error_text(context, RecipientLookupUnavailableException(null)))
         assertNull(recipient_route_error_text(context, RecipientLookupUnavailableException(" ")))

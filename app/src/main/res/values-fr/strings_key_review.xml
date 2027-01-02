@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Clé de chiffrement non confirmée</string>
+    <string name="key_review_message">Cet appareil n\'a pas confirmé la clé de chiffrement de %1$s. Avant de continuer, comparez l\'empreinte avec cette personne par un autre moyen.</string>
+    <string name="key_review_detail">Empreinte actuelle de %1$s :</string>
+    <string name="key_review_confirm">Faire confiance à la clé</string>
+    <string name="key_review_first_files_title">Premier envoi de fichiers</string>
+    <string name="key_review_first_files_message">Vous n\'avez pas encore envoyé de fichiers à %1$s depuis cet appareil. Pour vérifier d\'abord la clé de chiffrement, comparez l\'empreinte avec cette personne par un autre moyen. Vous pouvez aussi continuer sans comparer.</string>
+    <string name="key_review_earlier_contact_title">Vérifiez la clé avant d\'envoyer des fichiers</string>
+    <string name="key_review_earlier_contact_message">Pour vérifier la clé de chiffrement de %1$s, comparez l\'empreinte avec cette personne par un autre moyen. Vous pouvez aussi continuer sans comparer. Aster Mail peut poser cette question une fois pour un contact que vous aviez avant cette mise à jour.</string>
+</resources>

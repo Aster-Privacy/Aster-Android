@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">एन्क्रिप्शन कुंजी की पुष्टि नहीं हुई</string>
+    <string name="key_review_message">इस डिवाइस ने %1$s की एन्क्रिप्शन कुंजी की पुष्टि नहीं की है। जारी रखने से पहले, किसी दूसरे तरीके से उनके साथ फिंगरप्रिंट का मिलान करें।</string>
+    <string name="key_review_detail">%1$s का मौजूदा फिंगरप्रिंट:</string>
+    <string name="key_review_confirm">कुंजी पर भरोसा करें</string>
+    <string name="key_review_first_files_title">पहली बार फ़ाइलें भेजना</string>
+    <string name="key_review_first_files_message">आपने इस डिवाइस से %1$s को पहले कोई फ़ाइल नहीं भेजी है। पहले उनकी एन्क्रिप्शन कुंजी जाँचने के लिए, किसी दूसरे तरीके से उनके साथ फिंगरप्रिंट का मिलान करें। आप मिलान किए बिना भी जारी रख सकते हैं।</string>
+    <string name="key_review_earlier_contact_title">फ़ाइलें भेजने से पहले कुंजी जाँचें</string>
+    <string name="key_review_earlier_contact_message">%1$s की एन्क्रिप्शन कुंजी जाँचने के लिए, किसी दूसरे तरीके से उनके साथ फिंगरप्रिंट का मिलान करें। आप मिलान किए बिना भी जारी रख सकते हैं। इस अपडेट से पहले के किसी संपर्क के लिए Aster Mail यह एक बार पूछ सकता है।</string>
+</resources>

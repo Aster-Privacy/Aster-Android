@@ -66,8 +66,17 @@ class SafetyNumberRepository @Inject constructor(
 
     suspend fun check_state(email: String): SafetyNumberState? = withContext(Dispatchers.IO) { engine.check_state(email) }
 
-    suspend fun mark_verified(view: SafetyNumberView): Boolean =
-        withContext(Dispatchers.IO) { engine.mark_verified(view) }.also { if (it) bump() }
+    suspend fun compare(view: SafetyNumberView): SafetyNumberComparison =
+        withContext(Dispatchers.IO) { engine.compare(view) }
+            .also { if (it == SafetyNumberComparison.SAVED) bump() }
+
+    suspend fun is_record_unreadable(email: String): Boolean =
+        withContext(Dispatchers.IO) { engine.is_record_unreadable(email) }
+
+    suspend fun is_held(email: String): Boolean = withContext(Dispatchers.IO) { engine.is_held(email) }
+
+    suspend fun check_hold(email: String): SafetyNumberHold =
+        withContext(Dispatchers.IO) { engine.check_hold(email) }
 
     suspend fun clear(email: String): Boolean =
         withContext(Dispatchers.IO) { engine.clear(email) }.also { if (it) bump() }
@@ -132,6 +141,8 @@ class SafetyNumberRepository @Inject constructor(
 
     override fun has_pending_change(email: String): Boolean = pins.has_pending_change(email)
 
+    override fun requires_comparison(email: String): Boolean = pins.requires_comparison(email)
+
     override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus =
         pins.identity_status(email, owner_fingerprint)
 
@@ -165,7 +176,7 @@ class SafetyNumberRepository @Inject constructor(
         ) {
             pins.move_pin_to_sibling(email, used.identity_key)
         }
-        val inconclusive = used == null || listOfNotNull(address, account)
+        val inconclusive = listOfNotNull(address, account)
             .any { it.result == PrekeyBindingResult.UNVERIFIABLE }
         return when {
             pins.identity_status(email, owner_fingerprint) == IdentityProofStatus.CONFIRMED -> {
@@ -182,6 +193,7 @@ class SafetyNumberRepository @Inject constructor(
                 }
                 IdentityProofStatus.CONFIRMED
             }
+            used == null -> IdentityProofStatus.UNPUBLISHED
             inconclusive -> IdentityProofStatus.UNKNOWN
             else -> IdentityProofStatus.UNSIGNED
         }

@@ -215,6 +215,7 @@ private const val STATUS_UNDONE = "undone"
 private const val SEND_FAILURE_PREFS = "outbox_send_failures"
 private const val SEND_FAILURE_REASON_PREFIX = "reason_"
 private const val SEND_FAILURE_HELD_PREFIX = "held_"
+private const val SEND_FAILURE_KEY_PREFIX = "reviewkey_"
 private const val SEND_FAILURE_ACKNOWLEDGED_KEY = "acknowledged"
 private const val SENDING_CLAIM_STALE_MS = 5 * 60 * 1000L
 private const val MAX_ATTACHMENT_META_BATCH_SIZE = 50
@@ -2298,6 +2299,7 @@ class MailRepository @Inject constructor(
             delete_outbox_attachments(pending_id)
             return pending_id
         }
+        draft_id?.takeIf { it.isNotBlank() }?.let { drop_send_held_for_review(it, pending_id) }
         runCatching { UndoSendWorker.enqueue(context, pending_id, delay_ms, owner_id) }
         return pending_id
     }
@@ -2911,7 +2913,12 @@ class MailRepository @Inject constructor(
                     Result.failure(server_rejection_cause(err) ?: err ?: IllegalStateException("send rejected")),
                 )
                 note_post_quantum_refusal(pending_id, err)
-                mark_send_failed(pending_id, send_failure_reason_for(err), held_recipient_positions(row, err))
+                mark_send_failed(
+                    pending_id,
+                    send_failure_reason_for(err),
+                    held_recipient_positions(row, err),
+                    key_review_of(err)?.fingerprint,
+                )
                 refresh_failed_send_count()
                 preserve_failed_send_draft(pending_id, row, recipients, attachments)
                 _draft_changes.tryEmit(Unit)
@@ -2931,10 +2938,10 @@ class MailRepository @Inject constructor(
         row: PendingSendEntity,
         recipients: Triple<List<String>, List<String>, List<String>>,
         attachments: List<ExternalAttachmentPayload>,
-    ) {
+    ): Boolean {
         val current_draft_id = runCatching { pending_send_dao().get_by_id(pending_id)?.draft_id }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: row.draft_id?.takeIf { it.isNotBlank() }
-        if (attachments.isEmpty() && current_draft_id != null) return
+        if (attachments.isEmpty() && current_draft_id != null) return true
         val saved_id = runCatching {
             save_draft(
                 subject = row.subject,
@@ -2953,7 +2960,25 @@ class MailRepository @Inject constructor(
         if (!saved_id.isNullOrBlank() && saved_id != current_draft_id) {
             runCatching { pending_send_dao().update_draft_id(pending_id, saved_id) }
         }
+        return !saved_id.isNullOrBlank()
     }
+
+    private val postponed_failure_ids: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private suspend fun keeps_copy_of_failed_send(pending_id: String): Boolean = runCatching {
+        val row = pending_send_dao().get_readable(pending_id) ?: return@runCatching false
+        if (!row.thread_token.isNullOrBlank() || !row.reply_to_id.isNullOrBlank()) return@runCatching true
+        preserve_failed_send_draft(
+            pending_id,
+            row,
+            Triple(
+                decode_outbox_recipients(outbox_json, row.to_json, "to"),
+                decode_outbox_recipients(outbox_json, row.cc_json, "cc"),
+                decode_outbox_recipients(outbox_json, row.bcc_json, "bcc"),
+            ),
+            load_outbox_attachments(row.attachments_json),
+        )
+    }.getOrDefault(false)
 
     private suspend fun await_sending_keys() {
         await_keys_settled(
@@ -3143,10 +3168,12 @@ class MailRepository @Inject constructor(
         )
 
     private fun forget_send_failure(pending_id: String) {
+        postponed_failure_ids.remove(pending_id)
         runCatching {
             send_failure_prefs.edit()
                 .remove(SEND_FAILURE_REASON_PREFIX + pending_id)
                 .remove(SEND_FAILURE_HELD_PREFIX + pending_id)
+                .remove(SEND_FAILURE_KEY_PREFIX + pending_id)
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() - pending_id)
                 .apply()
         }
@@ -3164,8 +3191,12 @@ class MailRepository @Inject constructor(
             .firstOrNull()
             ?.recipients
             ?.toSet()
-            ?: causes.filterIsInstance<org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException>()
-                .firstOrNull()
+            ?: causes.filterIsInstance<org.astermail.android.mail.ratchet.RatchetIdentityPinException>()
+                .firstOrNull {
+                    it is org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException ||
+                        it is org.astermail.android.mail.ratchet.AccountKeyReviewException ||
+                        it is org.astermail.android.mail.ratchet.RecipientComparisonRequiredException
+                }
                 ?.recipient
                 ?.let { setOf(HostedRecipientDirectory.normalize(it)) }
             ?: return emptyList()
@@ -3186,11 +3217,14 @@ class MailRepository @Inject constructor(
         pending_id: String,
         reason: SendFailureReason,
         held_positions: List<Int> = emptyList(),
+        review_fingerprint: String? = null,
     ) {
+        postponed_failure_ids.remove(pending_id)
         runCatching {
             send_failure_prefs.edit()
                 .putString(SEND_FAILURE_REASON_PREFIX + pending_id, reason.code)
                 .putString(SEND_FAILURE_HELD_PREFIX + pending_id, held_positions.joinToString(","))
+                .putString(SEND_FAILURE_KEY_PREFIX + pending_id, review_fingerprint)
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() - pending_id)
                 .apply()
         }
@@ -3202,13 +3236,23 @@ class MailRepository @Inject constructor(
         more_count: Int,
     ): FailedSendNotice {
         val recipients = outbox_recipients(row)
+        val held_recipients = stored_held_recipients(row.id, recipients)
+        val review_fingerprint = runCatching {
+            send_failure_prefs.getString(SEND_FAILURE_KEY_PREFIX + row.id, null)
+        }.getOrNull()
         return FailedSendNotice(
             id = row.id,
             subject = row.subject,
             recipients = recipients,
             reason = stored_failure_reason(row.id),
             more_count = more_count,
-            held_recipients = stored_held_recipients(row.id, recipients),
+            held_recipients = held_recipients,
+            review_fingerprint = review_fingerprint,
+            account = row.account_id,
+            review_kind = held_recipients.firstOrNull()
+                ?.takeIf { !review_fingerprint.isNullOrBlank() && row.attachments_json.orEmpty().length > 2 }
+                ?.let { identity_pins_provider?.get()?.file_review_kind(it, review_fingerprint.orEmpty()) }
+                ?: org.astermail.android.mail.ratchet.AccountKeyReviewKind.UNCONFIRMED,
         )
     }
 
@@ -3222,7 +3266,7 @@ class MailRepository @Inject constructor(
     private suspend fun refresh_failed_send_count() {
         val failed = (owned_failed_rows() ?: return).sortedBy { it.created_at_ms }
         _failed_send_count.value = failed.size
-        val acknowledged = acknowledged_failure_ids()
+        val acknowledged = acknowledged_failure_ids() + postponed_failure_ids
         val open = failed.filterNot { it.id in acknowledged }
         _failed_send_notice.value = open.firstOrNull()?.let { failed_send_notice_for(it, open.size - 1) }
     }
@@ -3299,6 +3343,13 @@ class MailRepository @Inject constructor(
         block,
     )
 
+    private suspend fun drop_send_held_for_review(draft_id: String, kept_id: String) {
+        owned_failed_rows().orEmpty()
+            .filter { it.id != kept_id && it.draft_id == draft_id }
+            .filter { stored_failure_reason(it.id) == SendFailureReason.KEY_REVIEW }
+            .forEach { discard_failed_send(it.id) }
+    }
+
     suspend fun discard_failed_send(pending_id: String) {
         val row = runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull()
         if (row != null && row.status == STATUS_FAILED) {
@@ -3312,6 +3363,12 @@ class MailRepository @Inject constructor(
     }
 
     suspend fun dismiss_failed_send(pending_id: String) {
+        if (stored_failure_reason(pending_id) == SendFailureReason.KEY_REVIEW) {
+            postponed_failure_ids.add(pending_id)
+            settle_send_problem()
+            if (!keeps_copy_of_failed_send(pending_id)) return
+            if (pending_id !in postponed_failure_ids) return
+        }
         runCatching {
             send_failure_prefs.edit()
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() + pending_id)
@@ -8909,6 +8966,11 @@ class MailRepository @Inject constructor(
         if (held.isNotEmpty()) throw org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException(held)
     }
 
+    suspend fun approve_account_key(account: String?, recipient: String, fingerprint: String): Boolean {
+        val pins = identity_pins_provider?.get() ?: return false
+        return pins.approve_account_key(account.orEmpty(), recipient, fingerprint)
+    }
+
     suspend fun accept_external_routes(recipients: List<String>): Boolean {
         val store = identity_pins_provider?.get() ?: return false
         val addresses = recipients
@@ -9170,14 +9232,20 @@ class MailRepository @Inject constructor(
     ): Result<SimpleSendResponse> {
         suspend fun attempt(): Result<SimpleSendResponse> {
             val used_acknowledgments = java.util.Collections.synchronizedList(mutableListOf<ExternalKeyAcknowledgmentUse>())
-            return with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-                send_email_inner(
-                    to, cc, bcc, clamp_subject(subject), body_html, sender_email, sender_display_name, thread_token, expires_at,
-                    expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
-                    client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
-                    MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
-                    attach_public_key,
-                )
+            return org.astermail.android.mail.ratchet.settling_account_keys(
+                identity_pins_provider?.get(),
+                session_key_store.get_user_id(),
+                { sent: Result<SimpleSendResponse> -> sent.getOrNull()?.success == true },
+            ) {
+                with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+                    send_email_inner(
+                        to, cc, bcc, clamp_subject(subject), body_html, sender_email, sender_display_name, thread_token,
+                        expires_at, expiry_password, attachments, sender_alias_hash, suppress_branding,
+                        allow_non_post_quantum, client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
+                        MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
+                        attach_public_key,
+                    )
+                }
             }.also { result ->
                 if (result.getOrNull()?.success == true) {
                     consume_unpinned_acknowledgments(ack_scope, used_acknowledgments.toList())
@@ -9642,7 +9710,7 @@ class MailRepository @Inject constructor(
                     },
                     seal_pgp = { seal_internal_body_with_pgp(from_addr, recipients, wrapped) },
                     warn = { message -> android.util.Log.w("AsterRatchet", message) },
-                    is_known_recipient = { recipient -> ratchet_encryptor.is_known_recipient(from_addr, recipient) },
+                    is_known_recipient = { recipient -> ratchet_encryptor.refuses_account_key(from_addr, recipient) },
                     current_identities = {
                         ratchet_encryptor.check_post_quantum_coverage(from_addr, recipients).identities
                     },
@@ -9657,6 +9725,10 @@ class MailRepository @Inject constructor(
             throw E2eEncryptionException(context.getString(R.string.e2e_handshake_floor_refused), t)
         } catch (t: org.astermail.android.mail.ratchet.PostQuantumUnavailableException) {
             throw not_on_aster_failure(t, recipients, from_addr) ?: t
+        } catch (t: org.astermail.android.mail.ratchet.RecipientComparisonRequiredException) {
+            throw comparison_required(t)
+        } catch (t: org.astermail.android.mail.ratchet.AccountKeyReviewException) {
+            throw key_review_required(t)
         } catch (t: org.astermail.android.mail.ratchet.RatchetIdentityPinException) {
             throw IllegalStateException(context.getString(R.string.e2e_identity_changed_blocked), t)
         } catch (t: org.astermail.android.mail.ratchet.RecipientPublicKeyMissingException) {
@@ -9684,6 +9756,21 @@ class MailRepository @Inject constructor(
             own_public_key = own_key,
             fetch_public_key = { recipient -> pgp_fallback_recipient_key(recipient, from_addr, own_key) },
             is_owner_key_trusted = { recipient, key -> ratchet_encryptor.owner_key_matches_pin(recipient, key) },
+            require_compared = { recipient ->
+                if (!is_own_address(recipient, from_addr)) {
+                    ratchet_encryptor.require_compared(recipient, account_key_only = true)
+                }
+            },
+            require_usable_key = { recipient, key ->
+                val pins = identity_pins_provider?.get()
+                if (pins != null && !is_own_address(recipient, from_addr)) {
+                    org.astermail.android.mail.ratchet.require_usable_account_key(
+                        pins,
+                        recipient,
+                        org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(key),
+                    )
+                }
+            },
             can_encrypt_to = { key -> PgpEncryptor.can_encrypt_to(key) },
             encrypt_and_sign = { keys ->
                 val passphrase = session_key_store.get_passphrase()
@@ -9768,6 +9855,14 @@ class MailRepository @Inject constructor(
         return sealed.shared_body to sealed.recipient_bodies
     }
 
+    private suspend fun <T> settling_sent_contacts(send: suspend () -> Result<T>): Result<T> =
+        org.astermail.android.mail.ratchet.settling_account_keys(
+            identity_pins_provider?.get(),
+            session_key_store.get_user_id(),
+            { it.isSuccess },
+            send,
+        )
+
     suspend fun send_reaction(
         target_message_id: String,
         message_group_id: String?,
@@ -9782,10 +9877,12 @@ class MailRepository @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<String?> = org.astermail.android.mail.ratchet.with_queued_send_owner(session_key_store.get_user_id()) {
         with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-            send_reaction_sealed(
-                target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
-                sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
-            )
+            settling_sent_contacts {
+                send_reaction_sealed(
+                    target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
+                    sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
+                )
+            }
         }
     }
 
@@ -9972,10 +10069,44 @@ class MailRepository @Inject constructor(
                 throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), lookup_error)
             }
             require_pinned_recipient_key(recipient, key, recipient in known_recipients)
+            require_usable_file_key(recipient, key)
             keys.add(key)
         }
         return keys
     }
+
+    private suspend fun require_usable_file_key(recipient: String, served_key: String) {
+        val pins = identity_pins_provider?.get() ?: return
+        val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key).orEmpty()
+        when (pins.file_key_standing(recipient, served)) {
+            org.astermail.android.mail.ratchet.AccountKeyStanding.UNPROVEN ->
+                throw key_review_required(
+                    org.astermail.android.mail.ratchet.AccountKeyReviewException(
+                        recipient,
+                        served,
+                        pins.file_review_kind(recipient, served),
+                    ),
+                )
+            org.astermail.android.mail.ratchet.AccountKeyStanding.APPROVED ->
+                org.astermail.android.mail.ratchet.note_account_key_use(recipient, served)
+            org.astermail.android.mail.ratchet.AccountKeyStanding.FIRST_CONTACT ->
+                runCatching { pins.save_first_file_key(recipient, served) }.onFailure {
+                    if (it is CancellationException) throw it
+                    throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), it)
+                }
+            else -> Unit
+        }
+    }
+
+    private fun key_review_required(
+        cause: org.astermail.android.mail.ratchet.AccountKeyReviewException,
+    ) = IllegalStateException(
+        context.getString(
+            org.astermail.android.ui.mail.key_review_message(cause.kind),
+            cause.recipient.orEmpty(),
+        ),
+        cause,
+    )
 
     private suspend fun require_pinned_recipient_key(recipient: String, served_key: String, known_contact: Boolean) {
         val pins = identity_pins_provider?.get() ?: return
@@ -9989,6 +10120,9 @@ class MailRepository @Inject constructor(
         }
         when (verdict) {
             org.astermail.android.mail.ratchet.AttachmentKeyVerdict.ALLOWED -> Unit
+            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.COMPARISON_REQUIRED -> throw comparison_required(
+                org.astermail.android.mail.ratchet.RecipientComparisonRequiredException(recipient),
+            )
             org.astermail.android.mail.ratchet.AttachmentKeyVerdict.UNCONFIRMED ->
                 throw unconfirmed_attachment_key(recipient)
             org.astermail.android.mail.ratchet.AttachmentKeyVerdict.CHANGED -> {
@@ -9999,6 +10133,13 @@ class MailRepository @Inject constructor(
             }
         }
     }
+
+    private fun comparison_required(
+        cause: org.astermail.android.mail.ratchet.RecipientComparisonRequiredException,
+    ) = IllegalStateException(
+        context.getString(R.string.outbox_failed_reason_compare, cause.recipient.orEmpty()),
+        cause,
+    )
 
     private fun untrusted_attachment_key(recipient: String) = IllegalStateException(
         context.getString(R.string.e2e_identity_changed_blocked),
@@ -11063,10 +11204,12 @@ class MailRepository @Inject constructor(
         }
         return org.astermail.android.mail.ratchet.with_queued_send_owner(send_owner?.trim()) {
             with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-                schedule_email_sealed(
-                    subject, body_html, sender_email, sender_display_name, to, cc, bcc, scheduled_at,
-                    sender_alias_hash, allow_non_post_quantum,
-                )
+                settling_sent_contacts {
+                    schedule_email_sealed(
+                        subject, body_html, sender_email, sender_display_name, to, cc, bcc, scheduled_at,
+                        sender_alias_hash, allow_non_post_quantum,
+                    )
+                }
             }
         }
     }
@@ -12145,6 +12288,8 @@ enum class SendFailureReason(val code: String) {
     RECIPIENT_NOT_FOUND("recipient_not_found"),
     ROUTE_CHANGED("route_changed"),
     KEY_UNCONFIRMED("key_unconfirmed"),
+    KEY_REVIEW("key_review"),
+    COMPARISON_REQUIRED("comparison_required"),
     OTHER("other"),
     ;
 
@@ -12160,6 +12305,10 @@ data class FailedSendNotice(
     val reason: SendFailureReason,
     val more_count: Int,
     val held_recipients: List<String> = emptyList(),
+    val review_fingerprint: String? = null,
+    val account: String? = null,
+    val review_kind: org.astermail.android.mail.ratchet.AccountKeyReviewKind =
+        org.astermail.android.mail.ratchet.AccountKeyReviewKind.UNCONFIRMED,
 )
 
 private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean): Boolean {
@@ -12173,12 +12322,27 @@ private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean)
     return false
 }
 
+internal fun comparison_contact_of(err: Throwable?): String? = generateSequence(err) { it.cause }
+    .take(8)
+    .filterIsInstance<org.astermail.android.mail.ratchet.RecipientComparisonRequiredException>()
+    .firstOrNull()
+    ?.recipient
+
+internal fun key_review_of(err: Throwable?): org.astermail.android.mail.ratchet.AccountKeyReviewException? =
+    generateSequence(err) { it.cause }
+        .take(8)
+        .filterIsInstance<org.astermail.android.mail.ratchet.AccountKeyReviewException>()
+        .firstOrNull()
+
 internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when {
+    key_review_of(err) != null -> SendFailureReason.KEY_REVIEW
     has_cause(err) { it is RecipientNotOnAsterException } -> SendFailureReason.RECIPIENT_NOT_FOUND
     has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException } ->
         SendFailureReason.ROUTE_CHANGED
     has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException } ->
         SendFailureReason.KEY_UNCONFIRMED
+    has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientComparisonRequiredException } ->
+        SendFailureReason.COMPARISON_REQUIRED
     has_cause(err) { it is WeakMessagePasswordException } -> SendFailureReason.WEAK_PASSWORD
     has_cause(err) { it is ExternalKeyChangedException } -> SendFailureReason.KEY_CHANGED
     has_cause(err) { it is ExternalKeyPinUnavailableException } -> SendFailureReason.ENCRYPTION

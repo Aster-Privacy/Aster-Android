@@ -59,6 +59,10 @@ class RatchetStateStore @Inject constructor(
         }
     }
 
+    suspend fun is_saved(conversation_id: String): Boolean = mutex.withLock {
+        prefs.contains(key_for(conversation_id))
+    }
+
     suspend fun save(state: RatchetState): Unit = mutex.withLock {
         val encoded = json.encodeToString(state)
         prefs.edit().putString(key_for(state.conversation_id), encoded).commit()

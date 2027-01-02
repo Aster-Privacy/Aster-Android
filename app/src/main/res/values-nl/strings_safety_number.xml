@@ -15,4 +15,7 @@
     <string name="safety_number_save_failed">De verificatie is niet opgeslagen. Probeer het opnieuw.</string>
     <string name="safety_number_compare">Veiligheidsnummers vergelijken</string>
     <string name="safety_number_key_unconfirmed">De verificatie is niet opgeslagen omdat de sleutel van dit contact niet kon worden bevestigd. Probeer het later opnieuw.</string>
+    <string name="safety_number_clear_detail">Als je de verificatie verwijdert, kun je naar %1$s sturen zonder veiligheidsnummers te vergelijken. Dit bevestigt de nieuwe sleutel niet.</string>
+    <string name="safety_number_unbound_remove">Aster kan de huidige versleutelingssleutel van %1$s niet aan het account koppelen, dus je kunt hem niet verifiëren. Verwijder de verificatie om niet meer te worden gevraagd om te vergelijken.</string>
+    <string name="outbox_failed_reason_compare">Het veiligheidsnummer van %1$s moet opnieuw worden vergeleken, dus dit bericht is niet verstuurd.</string>
 </resources>

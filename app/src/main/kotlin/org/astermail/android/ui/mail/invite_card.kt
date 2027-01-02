@@ -342,6 +342,31 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
             }
         }
 
+        state.compare_contact?.let { contact ->
+            org.astermail.android.ui.safety.SafetyNumberDialog(
+                email = contact,
+                name = "",
+                on_dismiss = vm::close_comparison,
+                on_settled = vm::retry_compared_reply,
+            )
+        }
+        state.key_review?.let { review ->
+            org.astermail.android.design.components.AsterDialog(
+                on_dismiss = vm::close_key_review,
+                title = stringResource(key_review_title(review.kind)),
+                message = key_review_text(review.contact, review.fingerprint, review.kind),
+                footer = {
+                    org.astermail.android.design.components.AsterDialogOutlineButton(
+                        label = stringResource(R.string.cancel),
+                        onClick = vm::close_key_review,
+                    )
+                    org.astermail.android.design.components.AsterDialogPrimaryButton(
+                        label = stringResource(R.string.key_review_confirm),
+                        onClick = vm::approve_reviewed_key,
+                    )
+                },
+            )
+        }
         val pending = state.pending_response
         Spacer(Modifier.height(AsterSpacing.sm))
         when {

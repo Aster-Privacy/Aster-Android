@@ -198,7 +198,11 @@ class MailRepositoryTest {
                 ),
             )
         pending_send_dao = FakePendingSendDao()
-        repo = MailRepository(
+        repo = create_repo()
+    }
+
+    private fun create_repo(): MailRepository {
+        val created = MailRepository(
             mail_api = mail_api,
             send_api = send_api,
             snooze_api = snooze_api,
@@ -218,7 +222,8 @@ class MailRepositoryTest {
             encryption_api_provider = dagger.Lazy { encryption_api },
             identity_pins_provider = dagger.Lazy { first_seen_sender_pins() },
         )
-        repo.outbox_file_cipher_override = OutboxFileCipher { outbox_row_key.copyOf() }
+        created.outbox_file_cipher_override = OutboxFileCipher { outbox_row_key.copyOf() }
+        return created
     }
 
     private val thread_dao: org.astermail.android.storage.search.ThreadSnapshotDao = mockk(relaxed = true)
@@ -240,6 +245,10 @@ class MailRepositoryTest {
         every { pins.is_external_route_held(any()) } answers { firstArg<String>() in held_routes }
         coEvery { pins.accept_external_route(any()) } answers { held_routes.remove(firstArg<String>()) }
         every { pins.owner_key_pin(any()) } answers { owner_pins[firstArg<String>()] }
+        every { pins.file_key_standing(any(), any()) } returns
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN
+        every { pins.account_key_standing(any(), any()) } returns
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN
         coEvery { pins.flag_owner_key_change(any(), any(), any()) } answers {
             flagged_owner_keys.add(firstArg<String>() to secondArg<String>())
             mockk(relaxed = true)
@@ -5816,7 +5825,11 @@ class MailRepositoryTest {
     private suspend fun attach_to_friend(): List<String> {
         val recipients = listOf("friend@astermail.org")
         val known = repo.known_contacts_before_send(recipients, "me@astermail.org")
-        pins_override?.mark_sent_to(recipients.first())
+        val served = keys_api.get_recipient_public_key("friend", recipients.first()).public_key
+        pins_override?.takeUnless { it.was_sent_to(recipients.first()) }?.mark_sent_to(
+            recipients.first(),
+            org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served),
+        )
         return repo.fetch_internal_public_keys(recipients, "me@astermail.org", known)
     }
 
@@ -5835,14 +5848,14 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `a contact written to before with no saved key is refused until compared`() = runTest {
+    fun `a contact written to before with no saved key is reviewed first`() = runTest {
         val pins = real_pins()
         serve_new_recipient_key()
         pins.mark_sent_to("friend@astermail.org")
 
         val error = runCatching { attach_to_friend() }.exceptionOrNull()
 
-        assertEquals(SendFailureReason.KEY_UNCONFIRMED, send_failure_reason_for(error))
+        assertEquals(SendFailureReason.KEY_REVIEW, send_failure_reason_for(error))
         assertTrue(is_permanent_send_failure_cause(error))
     }
 
@@ -8757,5 +8770,511 @@ class MailRepositoryTest {
         repo.recipient_lock_statuses(listOf("friend@outside.example"))
 
         coVerify(exactly = 0) { keys_api.discover_external_keys_batch(any()) }
+    }
+
+    private val friend = "friend@astermail.org"
+    private val friend_keys by lazy {
+        org.astermail.android.crypto.PgpKeyGenerator.generate("Friend", friend, "pw".toCharArray())
+    }
+
+    private fun friend_fingerprint() = org.astermail.android.mail.ratchet.PrekeyBindingVerifier
+        .owner_fingerprint(friend_keys.armored_public_key)!!
+
+    private suspend fun known_from_mail(
+        version: Int?,
+        is_held: Boolean = true,
+        is_known: Boolean = true,
+        is_reached: Boolean = false,
+    ): org.astermail.android.mail.ratchet.RatchetIdentityPinStore {
+        val own = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
+        every { session_key_store.get_identity_key() } returns own.armored_private_key
+        every { session_key_store.get_passphrase() } answers { "pw".toByteArray(Charsets.UTF_8) }
+        every { session_key_store.has_ratchet_keys() } returns true
+        every { session_key_store.get_user_id() } returns "user_1"
+        io.mockk.mockkObject(org.astermail.android.storage.SecurePrefs)
+        val prefs = in_memory_prefs()
+        every { org.astermail.android.storage.SecurePrefs.open(any(), any()) } returns prefs
+        val pins = org.astermail.android.mail.ratchet.RatchetIdentityPinStore(mockk(relaxed = true), session_key_store)
+        pins_override = pins
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(username = "friend", public_key = friend_keys.armored_public_key)
+        if (is_known) receive_reply(pins)
+        if (is_held && is_known) pins.hold_unconfirmed_account_key(friend)
+        if (is_reached) pins.mark_sent_to(friend)
+        serve_body_version(version)
+        val failures = java.util.concurrent.ConcurrentHashMap<String, String>()
+        every { send_failure_editor.putString(any(), any()) } answers {
+            secondArg<String?>()?.let { failures[firstArg()] = it }
+            send_failure_editor
+        }
+        every { send_failure_store.getString(any(), any()) } answers { failures[firstArg<String>()] }
+        var dismissed = emptySet<String>()
+        every { send_failure_editor.putStringSet(any(), any()) } answers {
+            dismissed = secondArg<Set<String>?>().orEmpty()
+            send_failure_editor
+        }
+        every { send_failure_store.getStringSet(any(), any()) } answers { dismissed }
+        return pins
+    }
+
+    private suspend fun receive_reply(pins: org.astermail.android.mail.ratchet.RatchetIdentityPinStore) {
+        pins.remember_sender_identity(friend, java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }))
+    }
+
+    private fun serve_body_version(version: Int?) {
+        val field = version?.let { ",\"x3dh_v\":$it" }.orEmpty()
+        val body = """{"type":"double_ratchet_v2","sender_identity_key":"k","recipients":{"$friend":{""" +
+            """"header":{"dh_public":"k","previous_chain_length":0,"message_number":0},""" +
+            """"ciphertext":"c","nonce":"n"$field}}}"""
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns body
+    }
+
+    private suspend fun queue_file(id: String): PendingSendOutcome {
+        pending_send_dao.upsert(
+            pending_row(id).copy(
+                account_id = "user_1",
+                attachments_json = attachments_json(attachment_payload()),
+            ),
+        )
+        return repo.run_pending_send(id)
+    }
+
+    private fun accept_sends(): MutableList<org.astermail.android.api.send.SimpleSendRequest> {
+        val sent = mutableListOf<org.astermail.android.api.send.SimpleSendRequest>()
+        coEvery { send_api.send_simple(capture(sent)) } returns
+            SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_1")
+        return sent
+    }
+
+    private fun open_as_friend(sealed: String?): String? = sealed?.let {
+        val armored = String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8)
+        runCatching {
+            org.astermail.android.crypto.PgpDecryptor.decrypt(armored, friend_keys.armored_private_key, "pw".toCharArray())
+        }.getOrNull()
+    }
+
+    private fun is_full_copy(sealed: String?): Boolean =
+        open_as_friend(sealed)?.let { it.contains("report.pdf") && it.contains("session_key") } == true
+
+    @Test
+    fun `the first file to someone who wrote first waits for one review`() = runTest {
+        for (version in listOf(null, 2, 3, 5)) {
+            for (is_held in listOf(true, false)) {
+                for (is_text_sent in listOf(true, false)) {
+                    val pins = known_from_mail(version, is_held = is_held)
+                    if (is_text_sent) {
+                        pins.mark_late_account_key(friend, was_known = true)
+                        pins.mark_sent_to(friend, friend_fingerprint())
+                    }
+                    val sent = accept_sends()
+                    val id = "p_wrote_first_${version}_${is_held}_$is_text_sent"
+
+                    assertEquals(id, PendingSendOutcome.FAILED, queue_file(id))
+                    assertTrue(sent.isEmpty())
+                    repo.reconcile_pending_sends()
+                    val notice = repo.failed_send_notice.value!!
+                    assertEquals(SendFailureReason.KEY_REVIEW, notice.reason)
+                    assertEquals(id, org.astermail.android.mail.ratchet.AccountKeyReviewKind.FIRST_FILE, notice.review_kind)
+                    assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+                    repo.retry_failed_send(id)
+                    assertEquals(PendingSendOutcome.SENT, repo.run_pending_send(id))
+                    for (attempt in 1..2) {
+                        assertEquals(PendingSendOutcome.SENT, queue_file("${id}_$attempt"))
+                    }
+                    assertEquals(3, sent.size)
+                    for (request in sent) {
+                        assertTrue(is_full_copy(request.attachments.single().recipient_encrypted_meta))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a key first saved by text to a contact written to before is reviewed at the first file`() = runTest {
+        val pins = known_from_mail(3, is_held = false, is_known = false, is_reached = true)
+        val sent = accept_sends()
+        pins.mark_late_account_key(friend, was_known = false)
+        pins.pin_owner_key_if_absent(friend, friend_fingerprint())
+
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_after_text"))
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_after_text_again"))
+        assertTrue(sent.isEmpty())
+
+        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_reviewed"))
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_reviewed_next"))
+        assertTrue(is_full_copy(sent.first().attachments.single().recipient_encrypted_meta))
+    }
+
+    @Test
+    fun `a file is held when a message named another key`() = runTest {
+        for (is_saved in listOf(true, false)) {
+            val pins = known_from_mail(3, is_held = is_saved)
+            if (is_saved) pins.mark_sent_to(friend, friend_fingerprint())
+            pins.record_owner_evidence(
+                friend,
+                java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }),
+                "ABCD".repeat(10),
+            )
+            val sent = accept_sends()
+
+            assertEquals(PendingSendOutcome.FAILED, queue_file("p_named_$is_saved"))
+            assertTrue(sent.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a file to a contact written to before goes out after one approval and the message is kept`() = runTest {
+        val pins = known_from_mail(2, is_reached = true)
+        val sent = accept_sends()
+
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_old_session"))
+        assertTrue(sent.isEmpty())
+        repo.reconcile_pending_sends()
+        val notice = repo.failed_send_notice.value!!
+        assertEquals(SendFailureReason.KEY_REVIEW, notice.reason)
+        assertEquals(listOf(friend), notice.held_recipients)
+        assertEquals(friend_fingerprint(), notice.review_fingerprint)
+        assertNotNull(pending_send_dao.get_by_id("p_old_session")?.attachments_json)
+
+        assertFalse(repo.approve_account_key("user_2", friend, notice.review_fingerprint!!))
+        assertTrue(repo.approve_account_key(notice.account, friend, notice.review_fingerprint!!))
+        coEvery { send_api.send_simple(any()) } throws java.io.IOException("offline")
+        repo.retry_failed_send("p_old_session")
+        repo.run_pending_send("p_old_session")
+        assertEquals(
+            org.astermail.android.mail.ratchet.AccountKeyStanding.APPROVED,
+            pins.account_key_standing(friend, friend_fingerprint()),
+        )
+
+        val accepted = accept_sends()
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_old_session"))
+        assertTrue(is_full_copy(accepted.single().attachments.single().recipient_encrypted_meta))
+        assertEquals(
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN,
+            pins.account_key_standing(friend, friend_fingerprint()),
+        )
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_next"))
+    }
+
+    @Test
+    fun `a confirmed contact gets the full second copy on every session version`() = runTest {
+        val pins = known_from_mail(null)
+        pins.record_owner_evidence(
+            friend,
+            java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }),
+            friend_fingerprint().lowercase(),
+        )
+        for (version in listOf(null, 2, 3, 5)) {
+            serve_body_version(version)
+            val sent = accept_sends()
+            assertEquals(PendingSendOutcome.SENT, queue_file("p_proven_$version"))
+            val file = sent.single().attachments.single()
+            assertTrue(is_full_copy(file.recipient_encrypted_meta))
+            assertNull(file.recipient_metas)
+        }
+    }
+
+    private suspend fun put_off_review(id: String): PendingSendEntity {
+        assertEquals(PendingSendOutcome.FAILED, queue_file(id))
+        repo.reconcile_pending_sends()
+        assertEquals(SendFailureReason.KEY_REVIEW, repo.failed_send_notice.value?.reason)
+        repo.dismiss_failed_send(id)
+        assertNull(repo.failed_send_notice.value)
+        assertFalse(repo.send_problem.value)
+        val kept = pending_send_dao.get_by_id(id)!!
+        assertEquals("<p>body</p>", kept.body_html)
+        assertNotNull(kept.attachments_json)
+        return kept
+    }
+
+    @Test
+    fun `putting off a key review keeps the message and its file, and retrying asks again`() = runTest {
+        val pins = known_from_mail(2, is_reached = true)
+        val sent = accept_sends()
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "draft_kept", success = true)
+        val kept = put_off_review("p_later")
+        assertEquals("draft_kept", kept.draft_id)
+
+        pins_override = pins
+        val restarted = create_repo()
+        restarted.reconcile_pending_sends()
+        assertNull(restarted.failed_send_notice.value)
+        assertEquals(1, restarted.failed_send_count.value)
+
+        restarted.retry_failed_send("p_later")
+        assertEquals(PendingSendOutcome.FAILED, restarted.run_pending_send("p_later"))
+        restarted.reconcile_pending_sends()
+        assertEquals(SendFailureReason.KEY_REVIEW, restarted.failed_send_notice.value?.reason)
+        assertEquals(friend_fingerprint(), restarted.failed_send_notice.value?.review_fingerprint)
+        assertEquals(kept.attachments_json, pending_send_dao.get_by_id("p_later")?.attachments_json)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun `sending the saved draft replaces the message that was put off`() = runTest {
+        known_from_mail(2, is_reached = true)
+        accept_sends()
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "draft_kept", success = true)
+        put_off_review("p_put_off")
+
+        val queued = repo.schedule_send_with_undo(
+            to = listOf(friend),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "s",
+            body_html = "<p>body</p>",
+            sender_email = "me@astermail.org",
+            sender_display_name = null,
+            undo_seconds = 10,
+            draft_id = "draft_kept",
+        ).getOrThrow()
+
+        assertNull(pending_send_dao.get_by_id("p_put_off"))
+        assertNotNull(pending_send_dao.get_by_id(queued))
+    }
+
+    @Test
+    fun `a put off review with no saved draft is shown again after a restart`() = runTest {
+        val pins = known_from_mail(2, is_reached = true)
+        accept_sends()
+        coEvery { mail_api.create_draft(any()) } throws java.io.IOException("offline")
+        put_off_review("p_no_draft")
+
+        pins_override = pins
+        val restarted = create_repo()
+        restarted.reconcile_pending_sends()
+        assertEquals("p_no_draft", restarted.failed_send_notice.value?.id)
+    }
+
+    @Test
+    fun `text sealed to the account key itself waits for one approval`() = runTest {
+        val pins = known_from_mail(null)
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } throws
+            org.astermail.android.mail.ratchet.RecipientEntryMissingException(friend)
+        coEvery { ratchet_encryptor.refuses_account_key(any(), any()) } returns false
+        coEvery { ratchet_encryptor.refuses_classical_fallback(any(), any()) } returns false
+        coEvery { ratchet_encryptor.check_post_quantum_coverage(any(), any()) } returns
+            org.astermail.android.mail.ratchet.PostQuantumCoverage(identities = mapOf(friend to "identity_seen"))
+        every { ratchet_encryptor.owner_key_matches_pin(any(), any()) } returns true
+        val sent = accept_sends()
+        pending_send_dao.upsert(
+            pending_row("p_classic").copy(
+                account_id = "user_1",
+                allow_non_post_quantum = true,
+                non_post_quantum_consent_json = org.astermail.android.mail.ratchet.encode_post_quantum_consent(
+                    mapOf(friend to "identity_seen"),
+                ),
+            ),
+        )
+
+        assertEquals(PendingSendOutcome.FAILED, repo.run_pending_send("p_classic"))
+        assertTrue(sent.isEmpty())
+        repo.reconcile_pending_sends()
+        assertEquals(SendFailureReason.KEY_REVIEW, repo.failed_send_notice.value?.reason)
+
+        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+        repo.retry_failed_send("p_classic", allow_non_post_quantum = true)
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_classic"))
+        assertEquals(1, sent.size)
+        assertEquals(
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN,
+            pins.account_key_standing(friend, friend_fingerprint()),
+        )
+    }
+
+    private fun serve_other_friend_key(): String {
+        val other = org.astermail.android.crypto.PgpKeyGenerator.generate("Friend", friend, "pw".toCharArray())
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(username = "friend", public_key = other.armored_public_key)
+        return org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(other.armored_public_key)!!
+    }
+
+    @Test
+    fun `a key saved by an earlier version sends files with no prompt`() = runTest {
+        val pins = known_from_mail(3, is_held = false)
+        pins.mark_sent_to(friend, friend_fingerprint().lowercase())
+        val sent = accept_sends()
+
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_saved"))
+        assertTrue(is_full_copy(sent.single().attachments.single().recipient_encrypted_meta))
+
+        serve_body_version(2)
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_saved_old"))
+        assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
+
+        pins.record_owner_evidence(
+            friend,
+            java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }),
+            friend_fingerprint(),
+        )
+        serve_body_version(3)
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_saved_proven"))
+        assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
+    }
+
+    @Test
+    fun `reactions and scheduled mail mark the contact once they are accepted`() = runTest {
+        val sends = listOf<suspend () -> Result<*>>(
+            { repo.send_reaction("msg_1", "group_1", null, friend, "x", allow_non_post_quantum = true) },
+            {
+                repo.schedule_email(
+                    subject = "Later",
+                    body_html = "<p>later</p>",
+                    sender_email = "me@astermail.org",
+                    to = listOf(friend),
+                    scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString(),
+                    allow_non_post_quantum = true,
+                )
+            },
+        )
+        for (is_accepted in listOf(false, true)) {
+            for (send in sends) {
+                val pins = known_from_mail(3, is_held = false, is_known = false)
+                coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } coAnswers {
+                    org.astermail.android.mail.ratchet.note_sent_contact(friend, friend_fingerprint())
+                    "sealed"
+                }
+                coEvery { send_api.react(any()) } answers {
+                    if (!is_accepted) throw java.io.IOException("offline")
+                    org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
+                }
+                coEvery { scheduled_api.create_scheduled(any()) } answers {
+                    if (!is_accepted) throw java.io.IOException("offline")
+                    org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_1", success = true)
+                }
+
+                assertEquals(is_accepted, send().isSuccess)
+                assertEquals(is_accepted, pins.was_sent_to(friend))
+            }
+        }
+    }
+
+    @Test
+    fun `a key accepted in an earlier version is reviewed once with a file`() = runTest {
+        val pins = known_from_mail(3, is_held = false)
+        pins.mark_sent_to(friend, "ABCD".repeat(10))
+        assertTrue(pins.pin_owner_key_if_absent(friend, friend_fingerprint()))
+        val sent = accept_sends()
+
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_accepted_before"))
+        assertTrue(sent.isEmpty())
+        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+        for (attempt in 1..3) {
+            assertEquals(PendingSendOutcome.SENT, queue_file("p_reviewed_$attempt"))
+            assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
+        }
+        assertEquals(3, sent.size)
+    }
+
+    @Test
+    fun `a file sent after the contact replied needs no review`() = runTest {
+        val pins = known_from_mail(3, is_held = false, is_known = false)
+        pins.mark_sent_to(friend, friend_fingerprint())
+        val sent = accept_sends()
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_before_reply"))
+        assertTrue(is_full_copy(sent.single().attachments.single().recipient_encrypted_meta))
+
+        receive_reply(pins)
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_after_reply"))
+        assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
+    }
+
+    @Test
+    fun `a first file keeps the key it was sealed to when no keys are published`() = runTest {
+        val pins = known_from_mail(null, is_held = false, is_known = false)
+        val sent = accept_sends()
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_first_file"))
+        assertTrue(is_full_copy(sent.single().attachments.single().recipient_encrypted_meta))
+        assertEquals(friend_fingerprint(), pins.attachment_key_pin(friend))
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_second_file"))
+
+        val other = serve_other_friend_key()
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_other_key"))
+        repo.reconcile_pending_sends()
+        assertEquals(other, repo.failed_send_notice.value?.review_fingerprint)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `a different key served after an approval is not used for text or files`() = runTest {
+        known_from_mail(2, is_reached = true)
+        val sent = accept_sends()
+        queue_file("p_first")
+        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+        repo.retry_failed_send("p_first")
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_first"))
+
+        val other = serve_other_friend_key()
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_other_file"))
+        repo.reconcile_pending_sends()
+        assertEquals(other, repo.failed_send_notice.value?.review_fingerprint)
+        assertEquals(1, sent.size)
+    }
+
+    private fun serve_no_bundle() {
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } throws
+            org.astermail.android.mail.ratchet.RecipientEntryMissingException(friend)
+        coEvery { ratchet_encryptor.refuses_account_key(any(), any()) } returns false
+        coEvery { ratchet_encryptor.refuses_classical_fallback(any(), any()) } returns false
+        coEvery { ratchet_encryptor.check_post_quantum_coverage(any(), any()) } returns
+            org.astermail.android.mail.ratchet.PostQuantumCoverage(identities = mapOf(friend to "identity_seen"))
+        every { ratchet_encryptor.owner_key_matches_pin(any(), any()) } returns true
+    }
+
+    @Test
+    fun `text is sealed only to the key that was approved`() = runTest {
+        known_from_mail(null)
+        serve_no_bundle()
+        val sent = accept_sends()
+        suspend fun queue_text(id: String): PendingSendOutcome {
+            pending_send_dao.upsert(
+                pending_row(id).copy(
+                    account_id = "user_1",
+                    allow_non_post_quantum = true,
+                    non_post_quantum_consent_json = org.astermail.android.mail.ratchet.encode_post_quantum_consent(
+                        mapOf(friend to "identity_seen"),
+                    ),
+                ),
+            )
+            return repo.run_pending_send(id)
+        }
+        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+        assertEquals(PendingSendOutcome.SENT, queue_text("p_text_first"))
+        assertEquals(PendingSendOutcome.SENT, queue_text("p_text_second"))
+
+        serve_other_friend_key()
+        assertEquals(PendingSendOutcome.FAILED, queue_text("p_text_other"))
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `text to an unconfirmed contact needs no approval`() = runTest {
+        known_from_mail(2)
+        val sent = accept_sends()
+        pending_send_dao.upsert(pending_row("p_text").copy(account_id = "user_1"))
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_text"))
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `a scheduled message reports the key to approve`() = runTest {
+        known_from_mail(null)
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } throws
+            org.astermail.android.mail.ratchet.AccountKeyReviewException(friend, friend_fingerprint())
+
+        val refused = repo.schedule_email(
+            subject = "Later",
+            body_html = "<p>later</p>",
+            to = listOf(friend),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(1)).toString(),
+        ).exceptionOrNull()
+
+        assertEquals(friend_fingerprint(), key_review_of(refused)?.fingerprint)
+        coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
     }
 }

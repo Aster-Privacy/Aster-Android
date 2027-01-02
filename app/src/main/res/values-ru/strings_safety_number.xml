@@ -15,4 +15,7 @@
     <string name="safety_number_save_failed">Подтверждение не сохранено. Повторите попытку.</string>
     <string name="safety_number_compare">Сравнить коды безопасности</string>
     <string name="safety_number_key_unconfirmed">Проверка не сохранена, так как не удалось подтвердить ключ этого контакта. Повторите попытку позже.</string>
+    <string name="safety_number_clear_detail">Если снять подтверждение, вы сможете писать на %1$s без сравнения кодов безопасности. Новый ключ при этом не подтверждается.</string>
+    <string name="safety_number_unbound_remove">Aster не может сопоставить текущий ключ шифрования %1$s с аккаунтом, поэтому подтвердить его нельзя. Чтобы больше не получать запрос на сравнение, удалите подтверждение.</string>
+    <string name="outbox_failed_reason_compare">Код безопасности %1$s нужно сравнить ещё раз, поэтому это сообщение не отправлено.</string>
 </resources>

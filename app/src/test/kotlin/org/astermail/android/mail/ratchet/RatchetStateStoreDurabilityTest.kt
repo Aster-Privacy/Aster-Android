@@ -31,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -124,6 +125,15 @@ class RatchetStateStoreDurabilityTest {
 
         verify(exactly = 1) { editor.commit() }
         verify(exactly = 0) { editor.apply() }
+    }
+
+    @Test
+    fun `a saved state that cannot be read still counts as saved`() = runTest {
+        every { prefs.contains(any()) } returns true
+        every { prefs.getString(any(), any()) } returns "unreadable"
+
+        assertEquals(null, store.load("conv_1"))
+        assertEquals(true, store.is_saved("conv_1"))
     }
 
     @Test

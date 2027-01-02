@@ -479,6 +479,8 @@ class RatchetEncryptorStrictBundleTest {
                     own_public_key = sender_key.armored_public_key,
                     fetch_public_key = { recipient_key.armored_public_key },
                     is_owner_key_trusted = encryptor::owner_key_matches_pin,
+                    require_usable_key = { _, _ -> },
+                    require_compared = { },
                     can_encrypt_to = PgpEncryptor::can_encrypt_to,
                     encrypt_and_sign = { keys ->
                         PgpEncryptor.encrypt_and_sign(
@@ -520,6 +522,8 @@ class RatchetEncryptorStrictBundleTest {
                         own_public_key = sender_key.armored_public_key,
                         fetch_public_key = { null },
                         is_owner_key_trusted = encryptor::owner_key_matches_pin,
+                        require_usable_key = { _, _ -> },
+                        require_compared = { },
                         can_encrypt_to = PgpEncryptor::can_encrypt_to,
                         encrypt_and_sign = { "unused" },
                     )
@@ -920,5 +924,426 @@ class RatchetEncryptorStrictBundleTest {
         }.exceptionOrNull()
 
         assertTrue(thrown is RecipientLookupUnavailableException)
+    }
+
+    private suspend fun seal_to_open_key(standing: AccountKeyStanding, on_pgp: () -> Unit): Result<String?> {
+        val served = public_armor(generate_pgp_key())
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns PublicKeyResponse("kchaos", served)
+        every { identity_pins.is_peer_pinned(recipient_email) } returns true
+        coEvery { identity_pins.hold_unconfirmed_account_key(recipient_email) } returns true
+        every { identity_pins.account_key_standing(recipient_email, any()) } returns standing
+        val encryptor = new_encryptor()
+        return runCatching {
+            seal_internal_body_granted(
+                recipients = listOf(recipient_email),
+                allow_non_post_quantum = true,
+                seal_ratchet = {
+                    encryptor.encrypt_confirmed(
+                        sender_email,
+                        listOf(recipient_email),
+                        "wrapped body",
+                        allow_non_post_quantum = true,
+                        granted_identities = mapOf(recipient_email to recipient_identity_b64),
+                    )
+                },
+                seal_pgp = {
+                    on_pgp()
+                    "pgp"
+                },
+                is_known_recipient = { encryptor.refuses_account_key(sender_email, it) },
+            )
+        }
+    }
+
+    @Test
+    fun `a contact with no published keys is reviewed before the account key is used`() = runTest {
+        withhold_entry()
+        var sealed_with_pgp = false
+
+        val refused = seal_to_open_key(AccountKeyStanding.UNPROVEN) { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(refused is AccountKeyReviewException)
+        assertTrue((refused as AccountKeyReviewException).fingerprint.isNotBlank())
+        assertFalse(sealed_with_pgp)
+        assertEquals("pgp", seal_to_open_key(AccountKeyStanding.APPROVED) { sealed_with_pgp = true }.getOrThrow())
+        assertTrue(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an approved account key keeps working until the contact publishes keys again`() = runTest {
+        withhold_entry()
+        val served = public_armor(generate_pgp_key())
+        val fingerprint = PrekeyBindingVerifier.owner_fingerprint(served)!!
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns PublicKeyResponse("kchaos", served)
+        val values = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        io.mockk.mockkObject(org.astermail.android.storage.SecurePrefs)
+        every { org.astermail.android.storage.SecurePrefs.open(any(), any()) } returns map_prefs(values)
+        every { session_key_store.get_user_id() } returns "user_1"
+        every { session_key_store.get_user_email() } returns sender_email
+        identity_pins = RatchetIdentityPinStore(mockk(relaxed = true), session_key_store)
+        identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+        identity_pins.record(conversation_id, recipient_email, recipient_identity_b64, 1L)
+        suspend fun refused() = new_encryptor().refuses_account_key(sender_email, recipient_email)
+
+        assertTrue(runCatching { refused() }.exceptionOrNull() is AccountKeyReviewException)
+        assertTrue(identity_pins.approve_account_key("user_1", recipient_email, fingerprint))
+        assertFalse(refused())
+        identity_pins.settle_account_key("user_1", recipient_email, fingerprint)
+        assertFalse(refused())
+        identity_pins.remember_account_only(recipient_email, null)
+        assertTrue(refused())
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    private fun map_prefs(values: MutableMap<String, Any>): android.content.SharedPreferences {
+        val editor = mockk<android.content.SharedPreferences.Editor>()
+        every { editor.putString(any(), any()) } answers { values[firstArg()] = secondArg<String>(); editor }
+        every { editor.putBoolean(any(), any()) } answers { values[firstArg()] = secondArg<Boolean>(); editor }
+        every { editor.remove(any()) } answers { values.remove(firstArg<String>()); editor }
+        every { editor.commit() } returns true
+        every { editor.apply() } returns Unit
+        val prefs = mockk<android.content.SharedPreferences>()
+        every { prefs.edit() } returns editor
+        every { prefs.getString(any(), any()) } answers { values[firstArg<String>()] as? String ?: secondArg<String?>() }
+        every { prefs.getBoolean(any(), any()) } answers { values[firstArg<String>()] as? Boolean ?: secondArg<Boolean>() }
+        every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
+        every { prefs.all } answers { values.toMap() }
+        return prefs
+    }
+
+    @Test
+    fun `a failed lookup asks for no review`() = runTest {
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+        var sealed_with_pgp = false
+
+        val refused = seal_to_open_key(AccountKeyStanding.UNPROVEN) { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertFalse(refused is AccountKeyReviewException)
+        assertFalse(is_permanent_send_failure_cause(refused))
+        assertFalse(sealed_with_pgp)
+    }
+
+    private fun open_real_pins(values: MutableMap<String, Any>) {
+        io.mockk.mockkObject(org.astermail.android.storage.SecurePrefs)
+        every { org.astermail.android.storage.SecurePrefs.open(any(), any()) } returns map_prefs(values)
+        every { session_key_store.get_user_id() } returns "user_1"
+        every { session_key_store.get_user_email() } returns sender_email
+        identity_pins = RatchetIdentityPinStore(mockk(relaxed = true), session_key_store)
+    }
+
+    private fun serve_account_key(key: PGPSecretKey): String {
+        val served = public_armor(key)
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns PublicKeyResponse("kchaos", served)
+        return PrekeyBindingVerifier.owner_fingerprint(served)!!
+    }
+
+    private fun keep_sessions(): MutableList<RatchetState> {
+        val saved = mutableListOf<RatchetState>()
+        coEvery { state_store.save(capture(saved)) } returns Unit
+        coEvery { state_store.load(any()) } answers { saved.lastOrNull() }
+        return saved
+    }
+
+    private suspend fun send_with_signed_bundle(key: PGPSecretKey) {
+        bundle = bundle.copy(
+            signed_prekey_signature = sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey),
+        )
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bundle
+        assertTrue(is_ratchet_envelope(send().getOrThrow()))
+    }
+
+    private suspend fun assert_reused_without_vouching(sessions: List<RatchetState>, served: String) {
+        val ephemeral = sessions.last().bootstrap!!.ephemeral_key
+        assertTrue(is_ratchet_envelope(send().getOrThrow()))
+        assertEquals(ephemeral, sessions.last().bootstrap!!.ephemeral_key)
+        attachment_key_verdict(identity_pins, recipient_email, served, known_contact = false)
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        assertEquals(served, identity_pins.attachment_key_pin(recipient_email))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text saves its key at once and marks the contact once it is accepted`() = runTest {
+        for (is_accepted in listOf(false, true)) {
+            coEvery { state_store.load(any()) } returns null
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val key = generate_pgp_key()
+            val served = serve_account_key(key)
+            settling_account_keys(identity_pins, "user_1", { sent: Boolean -> sent }) {
+                send_with_signed_bundle(key)
+                assertFalse(identity_pins.was_sent_to(recipient_email))
+                assertEquals(AccountKeyStanding.SAVED, identity_pins.file_key_standing(recipient_email, served))
+                is_accepted
+            }
+            assertEquals(is_accepted, identity_pins.was_sent_to(recipient_email))
+            assertEquals(AccountKeyStanding.SAVED, identity_pins.file_key_standing(recipient_email, served))
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text on a saved session marks the contact as written to`() = runTest {
+        for (is_answered in listOf(true, false)) {
+            val sessions = keep_sessions()
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val key = generate_pgp_key()
+            serve_account_key(key)
+            send_with_signed_bundle(key)
+            val ephemeral = sessions.last().bootstrap!!.ephemeral_key
+
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            if (!is_answered) {
+                coEvery { keys_api.get_recipient_public_key(any(), any()) } throws java.io.IOException("offline")
+            }
+            assertTrue(is_ratchet_envelope(send(strict = is_answered).getOrThrow()))
+            assertEquals(ephemeral, sessions.last().bootstrap!!.ephemeral_key)
+            assertTrue(identity_pins.was_sent_to(recipient_email))
+
+            val served = serve_account_key(key)
+            assertEquals(
+                if (is_answered) AccountKeyStanding.SAVED else AccountKeyStanding.UNPROVEN,
+                identity_pins.file_key_standing(recipient_email, served),
+            )
+            assertEquals(
+                AccountKeyStanding.UNPROVEN,
+                identity_pins.file_key_standing(recipient_email, "ABCD".repeat(10)),
+            )
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text in a session goes out when a message named another account key`() = runTest {
+        coEvery { state_store.load(any()) } returns null
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        val key = generate_pgp_key()
+        val served = serve_account_key(key)
+        val sessions = keep_sessions()
+        send_with_signed_bundle(key)
+        identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+        identity_pins.record_owner_evidence(recipient_email, recipient_identity_b64, "ab".repeat(20))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.file_key_standing(recipient_email, served))
+
+        val ephemeral = sessions.last().bootstrap!!.ephemeral_key
+        for (has_session in listOf(true, false)) {
+            if (!has_session) coEvery { state_store.load(any()) } returns null
+            var sealed_with_pgp = false
+            val sealed = seal_with_fallback { sealed_with_pgp = true }.getOrThrow()
+            assertTrue(is_ratchet_envelope(sealed))
+            assertFalse(sealed_with_pgp)
+            assertEquals(has_session, sessions.last().bootstrap!!.ephemeral_key == ephemeral)
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `signing in again with synced sessions leaves a served account key unproven`() = runTest {
+        val key = generate_pgp_key()
+        val sessions = keep_sessions()
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        serve_account_key(key)
+        send_with_signed_bundle(key)
+
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        val served = serve_account_key(generate_pgp_key())
+        assert_reused_without_vouching(sessions, served)
+    }
+
+    @Test
+    fun `a saved session that cannot be opened leaves a served account key unproven`() = runTest {
+        val key = generate_pgp_key()
+        coEvery { state_store.load(any()) } returns null
+        coEvery { state_store.is_saved(any()) } returns true
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        val served = serve_account_key(key)
+        send_with_signed_bundle(key)
+
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text that was sealed but not sent leaves the file review to whoever wrote first`() = runTest {
+        val key = generate_pgp_key()
+        for (wrote_first in listOf(true, false)) {
+            coEvery { state_store.load(any()) } returns null
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val served = serve_account_key(key)
+            if (wrote_first) identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+            repeat(2) {
+                settling_account_keys(identity_pins, "user_1", { _: Unit -> false }) { send_with_signed_bundle(key) }
+            }
+
+            assertFalse(identity_pins.was_sent_to(recipient_email))
+            assertEquals(
+                if (wrote_first) AccountKeyStanding.UNPROVEN else AccountKeyStanding.SAVED,
+                identity_pins.file_key_standing(recipient_email, served),
+            )
+            if (wrote_first) {
+                assertEquals(AccountKeyReviewKind.FIRST_FILE, identity_pins.file_review_kind(recipient_email, served))
+            }
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text after a first text never uses an unreviewed account key when published keys go missing`() = runTest {
+        for (wrote_first in listOf(true, false)) {
+            coEvery { state_store.load(any()) } returns null
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val key = generate_pgp_key()
+            serve_account_key(key)
+            if (wrote_first) identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+            settling_account_keys(identity_pins, "user_1", { _: Unit -> true }) { send_with_signed_bundle(key) }
+
+            coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+            var sealed_with_pgp = false
+            assertTrue(seal_with_fallback { sealed_with_pgp = true }.isFailure)
+            val refusal = runCatching { new_encryptor().refuses_account_key(sender_email, recipient_email) }
+            if (wrote_first) {
+                assertTrue(refusal.exceptionOrNull() is AccountKeyReviewException)
+            } else {
+                assertEquals(true, refusal.getOrThrow())
+            }
+            assertFalse(sealed_with_pgp)
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `a key first saved for a saved session does not vouch for other addresses`() = runTest {
+        val key = generate_pgp_key()
+        suspend fun vouches(has_session: Boolean): Boolean {
+            coEvery { state_store.load(any()) } returns null
+            coEvery { state_store.is_saved(any()) } returns has_session
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val served = serve_account_key(key)
+            send_with_signed_bundle(key)
+            assertEquals(served, identity_pins.owner_key_pin(recipient_email))
+            return identity_pins.owner_key_authorizes_siblings(recipient_email, served)
+        }
+
+        assertTrue(vouches(has_session = false))
+        assertFalse(vouches(has_session = true))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `a saved session counts when an earlier recipient has no published keys`() = runTest {
+        withhold_entry()
+        val newcomer = "newcomer@astermail.org"
+        coEvery { state_store.load(any()) } returns null
+        coEvery { state_store.is_saved(any()) } answers {
+            firstArg<String>() == X3dh.derive_conversation_id(sender_email, recipient_email)
+        }
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        val served = serve_account_key(generate_pgp_key())
+
+        val refused = runCatching {
+            new_encryptor().encrypt_confirmed(
+                sender_email,
+                listOf(newcomer, recipient_email),
+                "wrapped body",
+                allow_non_post_quantum = true,
+                granted_identities = emptyMap(),
+            )
+        }.exceptionOrNull()
+
+        assertTrue(refused.toString(), refused is RecipientEntryMissingException)
+        assertEquals(AccountKeyStanding.FIRST_CONTACT, identity_pins.account_key_standing(newcomer, served))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `a session read that fails stops the send and saves no key`() = runTest {
+        val key = generate_pgp_key()
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        serve_account_key(key)
+        bundle = bundle.copy(
+            signed_prekey_signature = sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey),
+        )
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bundle
+        coEvery { state_store.load(any()) } throws IllegalStateException("unreadable")
+
+        val sent = send()
+
+        assertTrue(sent.isFailure || sent.getOrNull() == null)
+        assertEquals(null, identity_pins.owner_key_pin(recipient_email))
+        assertEquals(null, identity_pins.attachment_key_pin(recipient_email))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `signing in again with synced sessions and earlier mail leaves a served account key unproven`() = runTest {
+        val key = generate_pgp_key()
+        val sessions = keep_sessions()
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        serve_account_key(key)
+        send_with_signed_bundle(key)
+
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+        val served = serve_account_key(key)
+        assertEquals(
+            AttachmentKeyVerdict.ALLOWED,
+            attachment_key_verdict(identity_pins, recipient_email, served, known_contact = true),
+        )
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        assert_reused_without_vouching(sessions, served)
+    }
+
+    @Test
+    fun `a session kept from an earlier version leaves a served account key unproven`() = runTest {
+        val key = generate_pgp_key()
+        val sessions = keep_sessions()
+        val values = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        open_real_pins(values)
+        serve_account_key(key)
+        send_with_signed_bundle(key)
+        values.keys.filter { it.contains("owner") || it.contains("attachkey_") || it.contains("sentto_") }
+            .forEach { values.remove(it) }
+
+        val served = serve_account_key(generate_pgp_key())
+        assert_reused_without_vouching(sessions, served)
+    }
+
+    @Test
+    fun `a first text sent without an account key leaves the next served key unproven`() = runTest {
+        val sessions = keep_sessions()
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } throws java.io.IOException("offline")
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+
+        val served = serve_account_key(generate_pgp_key())
+        val ephemeral = sessions.last().bootstrap!!.ephemeral_key
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+        assertEquals(ephemeral, sessions.last().bootstrap!!.ephemeral_key)
+        attachment_key_verdict(identity_pins, recipient_email, served, known_contact = false)
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.file_key_standing(recipient_email, served))
+        assertEquals(null, identity_pins.attachment_key_pin(recipient_email))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `a different key served after an approval is reviewed again`() = runTest {
+        withhold_entry()
+        val approved = serve_account_key(generate_pgp_key())
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+        identity_pins.record(conversation_id, recipient_email, recipient_identity_b64, 1L)
+        runCatching { new_encryptor().refuses_account_key(sender_email, recipient_email) }
+        identity_pins.approve_account_key("user_1", recipient_email, approved)
+        assertFalse(new_encryptor().refuses_account_key(sender_email, recipient_email))
+        identity_pins.settle_account_key("user_1", recipient_email, approved)
+
+        val served = serve_account_key(generate_pgp_key())
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        val refused = runCatching { new_encryptor().refuses_account_key(sender_email, recipient_email) }
+            .exceptionOrNull() as? AccountKeyReviewException
+        assertEquals(served, refused?.fingerprint)
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
     }
 }
