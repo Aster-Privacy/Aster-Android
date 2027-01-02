@@ -56,6 +56,10 @@ class RecipientKeyUnconfirmedException(
     recipient: String,
 ) : RecipientKeyUntrustedException(recipient, "recipient key is not confirmed")
 
+class RecipientComparisonRequiredException(
+    recipient: String,
+) : RatchetIdentityPinException(recipient, "recipient safety number awaits a comparison")
+
 class PostQuantumUnavailableException(
     val recipients: List<String>,
     val identities: Map<String, String> = emptyMap(),
@@ -738,6 +742,17 @@ class RatchetEncryptor @Inject constructor(
         return !served_owner.equals(pinned_owner, ignoreCase = true)
     }
 
+    fun require_compared(recipient_email: String, account_key_only: Boolean = false) {
+        val awaits_comparison = try {
+            identity_pins.requires_comparison(recipient_email, account_key_only)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            throw RecipientLookupUnavailableException(recipient_email, t)
+        }
+        if (awaits_comparison) throw RecipientComparisonRequiredException(recipient_email)
+    }
+
     private suspend fun require_pinned_owner(recipient_email: String) {
         if (!differs_from_pinned_owner(recipient_email)) return
         val served_owner = PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email))
@@ -1150,6 +1165,8 @@ class RatchetEncryptor @Inject constructor(
         var initiator_fingerprint: String? = null
         var post_quantum_status = session_status
 
+        if (state != null && required_identity == null) require_compared(recipient_email)
+
         if (state == null) {
             require_owner(recipient_email)
             val local_bundle = required_identity?.let { address_directory.local_address_bundle(recipient_email, it) }
@@ -1208,6 +1225,7 @@ class RatchetEncryptor @Inject constructor(
                     identity_pins.mark_held_changes_match_saved_keys(recipient_email)
                     throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
                 }
+                require_compared(recipient_email)
                 account_binding = account_handshake_binding(sender_email, recipient_email, entry)
             }
 

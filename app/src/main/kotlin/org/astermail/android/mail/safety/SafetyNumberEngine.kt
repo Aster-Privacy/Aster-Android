@@ -32,6 +32,12 @@ enum class SafetyNumberState {
     CHANGED,
 }
 
+enum class SafetyNumberComparison {
+    SAVED,
+    UNCONFIRMABLE,
+    FAILED,
+}
+
 data class SafetyNumberRecord(
     val own_fingerprint: String,
     val contact_fingerprint: String,
@@ -164,7 +170,28 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         }
     }
 
-    suspend fun mark_verified(view: SafetyNumberView): Boolean = guarded {
+    suspend fun mark_verified(view: SafetyNumberView): Boolean = compare(view) == SafetyNumberComparison.SAVED
+
+    suspend fun compare(view: SafetyNumberView): SafetyNumberComparison {
+        var proof: IdentityProofStatus? = null
+        val saved = save_comparison(view) { proof = it }
+        return when {
+            saved -> SafetyNumberComparison.SAVED
+            proof == IdentityProofStatus.UNSIGNED || proof == IdentityProofStatus.UNPUBLISHED ->
+                SafetyNumberComparison.UNCONFIRMABLE
+            else -> SafetyNumberComparison.FAILED
+        }
+    }
+
+    fun is_record_unreadable(raw_email: String): Boolean {
+        val email = normalize_email(raw_email) ?: return false
+        return runCatching { source.read_record(email) }.getOrNull() == SafetyNumberRecordRead.Unreadable
+    }
+
+    private suspend fun save_comparison(
+        view: SafetyNumberView,
+        on_proof: (IdentityProofStatus) -> Unit,
+    ): Boolean = guarded {
         if (view.unpinned_key != null) {
             val served = source.fingerprint_of(view.unpinned_key)?.let { normalize_fingerprint(it) }
             if (served != view.contact_fingerprint) return@guarded false
@@ -176,13 +203,13 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         }
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
         if (source.has_pending_change(view.email)) {
-            source.confirm_identity(view.email, pinned, user_confirmed = true)
+            on_proof(source.confirm_identity(view.email, pinned, user_confirmed = true))
             if (source.has_pending_change(view.email)) return@guarded false
         }
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
         if (own == null || own != view.own_fingerprint) return@guarded false
         if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED &&
-            source.confirm_identity(view.email, pinned) != IdentityProofStatus.CONFIRMED
+            source.confirm_identity(view.email, pinned).also(on_proof) != IdentityProofStatus.CONFIRMED
         ) {
             return@guarded false
         }

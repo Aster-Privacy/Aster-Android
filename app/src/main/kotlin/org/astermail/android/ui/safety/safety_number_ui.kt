@@ -97,6 +97,7 @@ import org.astermail.android.mail.MailRepository
 import org.astermail.android.mail.is_aster_domain_recipient
 import org.astermail.android.mail.is_internal_recipient
 import org.astermail.android.mail.ratchet.trim_lookup_address
+import org.astermail.android.mail.safety.SafetyNumberComparison
 import org.astermail.android.mail.safety.SafetyNumberRepository
 import org.astermail.android.mail.safety.SafetyNumberState
 import org.astermail.android.mail.safety.SafetyNumberView
@@ -183,7 +184,7 @@ private sealed interface SafetyNumberLoad {
 }
 
 @Composable
-fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
+fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit, on_settled: () -> Unit = {}) {
     val colors = AsterMaterial.colors
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -191,6 +192,7 @@ fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var loaded by remember(email) { mutableStateOf<SafetyNumberLoad>(SafetyNumberLoad.Loading) }
     var is_saving by remember { mutableStateOf(false) }
+    var can_remove by remember(email) { mutableStateOf(false) }
     val label = name.trim().ifEmpty { email }
     val copied_message = stringResource(R.string.copied)
     val save_failed_message = stringResource(R.string.safety_number_save_failed)
@@ -199,6 +201,7 @@ fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
 
     LaunchedEffect(email) {
         loaded = SafetyNumberLoad.Loading
+        can_remove = repository.is_record_unreadable(email)
         loaded = repository.load(email)?.let { SafetyNumberLoad.Ready(it) } ?: SafetyNumberLoad.Unavailable
     }
 
@@ -301,6 +304,38 @@ fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
                         }
                     }
                 }
+                if (can_remove) {
+                    Spacer(Modifier.height(AsterSpacing.sm))
+                    Text(
+                        text = stringResource(R.string.safety_number_clear_detail, label),
+                        color = colors.text_secondary,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                    )
+                    TextButton(
+                        enabled = !is_saving,
+                        onClick = {
+                            is_saving = true
+                            scope.launch {
+                                val removed = repository.clear(email)
+                                is_saving = false
+                                if (removed) {
+                                    on_dismiss()
+                                    on_settled()
+                                } else {
+                                    Toast.makeText(context, save_failed_message, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("safety_number_remove"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.safety_number_clear),
+                            color = colors.danger,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
             }
         },
         footer = {
@@ -325,11 +360,17 @@ fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
                             val done = if (view.state == SafetyNumberState.VERIFIED) {
                                 repository.clear(view.email)
                             } else {
-                                repository.mark_verified(view)
+                                val comparison = repository.compare(view)
+                                can_remove = can_remove || (
+                                    view.state == SafetyNumberState.CHANGED &&
+                                        comparison == SafetyNumberComparison.UNCONFIRMABLE
+                                    )
+                                comparison == SafetyNumberComparison.SAVED
                             }
                             is_saving = false
                             if (done) {
                                 on_dismiss()
+                                on_settled()
                             } else {
                                 loaded = SafetyNumberLoad.Loading
                                 val reloaded = repository.load(email)

@@ -3164,8 +3164,11 @@ class MailRepository @Inject constructor(
             .firstOrNull()
             ?.recipients
             ?.toSet()
-            ?: causes.filterIsInstance<org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException>()
-                .firstOrNull()
+            ?: causes.filterIsInstance<org.astermail.android.mail.ratchet.RatchetIdentityPinException>()
+                .firstOrNull {
+                    it is org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException ||
+                        it is org.astermail.android.mail.ratchet.RecipientComparisonRequiredException
+                }
                 ?.recipient
                 ?.let { setOf(HostedRecipientDirectory.normalize(it)) }
             ?: return emptyList()
@@ -9654,6 +9657,8 @@ class MailRepository @Inject constructor(
             throw E2eEncryptionException(context.getString(R.string.e2e_handshake_floor_refused), t)
         } catch (t: org.astermail.android.mail.ratchet.PostQuantumUnavailableException) {
             throw not_on_aster_failure(t, recipients, from_addr) ?: t
+        } catch (t: org.astermail.android.mail.ratchet.RecipientComparisonRequiredException) {
+            throw comparison_required(t)
         } catch (t: org.astermail.android.mail.ratchet.RatchetIdentityPinException) {
             throw IllegalStateException(context.getString(R.string.e2e_identity_changed_blocked), t)
         } catch (t: org.astermail.android.mail.ratchet.RecipientPublicKeyMissingException) {
@@ -9679,7 +9684,12 @@ class MailRepository @Inject constructor(
         return org.astermail.android.mail.ratchet.seal_pgp_for_recipients(
             recipients = recipients,
             own_public_key = own_key,
-            fetch_public_key = { recipient -> pgp_fallback_recipient_key(recipient, from_addr, own_key) },
+            fetch_public_key = { recipient ->
+                if (!is_own_address(recipient, from_addr)) {
+                    ratchet_encryptor.require_compared(recipient, account_key_only = true)
+                }
+                pgp_fallback_recipient_key(recipient, from_addr, own_key)
+            },
             is_owner_key_trusted = { recipient, key -> ratchet_encryptor.owner_key_matches_pin(recipient, key) },
             can_encrypt_to = { key -> PgpEncryptor.can_encrypt_to(key) },
             encrypt_and_sign = { keys ->
@@ -9985,7 +9995,7 @@ class MailRepository @Inject constructor(
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), t)
         }
         when (verdict) {
-            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.ALLOWED -> Unit
+            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.ALLOWED -> require_compared_account_key(recipient)
             org.astermail.android.mail.ratchet.AttachmentKeyVerdict.UNCONFIRMED ->
                 throw unconfirmed_attachment_key(recipient)
             org.astermail.android.mail.ratchet.AttachmentKeyVerdict.CHANGED -> {
@@ -9996,6 +10006,21 @@ class MailRepository @Inject constructor(
             }
         }
     }
+
+    private fun require_compared_account_key(recipient: String) {
+        try {
+            ratchet_encryptor.require_compared(recipient, account_key_only = true)
+        } catch (t: org.astermail.android.mail.ratchet.RecipientComparisonRequiredException) {
+            throw comparison_required(t)
+        }
+    }
+
+    private fun comparison_required(
+        cause: org.astermail.android.mail.ratchet.RecipientComparisonRequiredException,
+    ) = IllegalStateException(
+        context.getString(R.string.outbox_failed_reason_compare, cause.recipient.orEmpty()),
+        cause,
+    )
 
     private fun untrusted_attachment_key(recipient: String) = IllegalStateException(
         context.getString(R.string.e2e_identity_changed_blocked),
@@ -12142,6 +12167,7 @@ enum class SendFailureReason(val code: String) {
     RECIPIENT_NOT_FOUND("recipient_not_found"),
     ROUTE_CHANGED("route_changed"),
     KEY_UNCONFIRMED("key_unconfirmed"),
+    COMPARISON_REQUIRED("comparison_required"),
     OTHER("other"),
     ;
 
@@ -12176,6 +12202,8 @@ internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when 
         SendFailureReason.ROUTE_CHANGED
     has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientKeyUnconfirmedException } ->
         SendFailureReason.KEY_UNCONFIRMED
+    has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientComparisonRequiredException } ->
+        SendFailureReason.COMPARISON_REQUIRED
     has_cause(err) { it is WeakMessagePasswordException } -> SendFailureReason.WEAK_PASSWORD
     has_cause(err) { it is ExternalKeyChangedException } -> SendFailureReason.KEY_CHANGED
     has_cause(err) { it is ExternalKeyPinUnavailableException } -> SendFailureReason.ENCRYPTION

@@ -15,4 +15,6 @@
     <string name="safety_number_save_failed">A verificação não foi guardada. Tente novamente.</string>
     <string name="safety_number_compare">Comparar números de segurança</string>
     <string name="safety_number_key_unconfirmed">A verificação não foi guardada porque não foi possível confirmar a chave deste contacto. Tente novamente mais tarde.</string>
+    <string name="safety_number_clear_detail">Se remover a verificação, pode enviar para %1$s sem comparar os números de segurança. A remoção não confirma a nova chave.</string>
+    <string name="outbox_failed_reason_compare">O número de segurança de %1$s tem de ser comparado novamente, por isso esta mensagem não foi enviada.</string>
 </resources>

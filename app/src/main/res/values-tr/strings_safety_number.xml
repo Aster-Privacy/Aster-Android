@@ -15,4 +15,6 @@
     <string name="safety_number_save_failed">Doğrulama kaydedilmedi. Yeniden deneyin.</string>
     <string name="safety_number_compare">Güvenlik numaralarını karşılaştır</string>
     <string name="safety_number_key_unconfirmed">Bu kişinin anahtarı onaylanamadığı için doğrulama kaydedilmedi. Daha sonra tekrar deneyin.</string>
+    <string name="safety_number_clear_detail">Doğrulamayı kaldırırsanız güvenlik numaralarını karşılaştırmadan %1$s adresine gönderebilirsiniz. Kaldırmak yeni anahtarı onaylamaz.</string>
+    <string name="outbox_failed_reason_compare">%1$s için güvenlik numarasının tekrar karşılaştırılması gerektiğinden bu ileti gönderilmedi.</string>
 </resources>

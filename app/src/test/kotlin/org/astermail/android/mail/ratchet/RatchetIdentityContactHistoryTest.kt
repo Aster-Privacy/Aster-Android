@@ -550,6 +550,78 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
+    fun `accepting an unsigned key for a verified contact waits for a comparison`() = runTest {
+        verified_contact()
+        assertFalse(store.requires_comparison(peer_alias))
+
+        accept_on_send(address_entry(new_source(), peer_alias))
+
+        assertTrue(store.requires_comparison(peer_alias))
+        assertFalse(store.requires_comparison(peer_alias, account_key_only = true))
+        assertTrue(
+            runCatching { send_encryptor().require_compared(peer_alias) }.exceptionOrNull()
+                is RecipientComparisonRequiredException,
+        )
+    }
+
+    @Test
+    fun `accepting another account key for a verified contact waits for a comparison`() = runTest {
+        verified_contact()
+        store.check_sender_key(peer_alias, "B".repeat(40), 3L)
+        assertTrue(store.acknowledge_sender(peer_alias).isNotEmpty())
+
+        assertTrue(store.requires_comparison(peer_alias))
+        assertTrue(store.requires_comparison(peer_alias, account_key_only = true))
+
+        assertTrue(store.save_safety_number_record(peer_alias, SafetyNumberRecord("OWN", "B".repeat(40), 4L)))
+        assertFalse(store.requires_comparison(peer_alias))
+    }
+
+    @Test
+    fun `removing the comparison lets sends continue`() = runTest {
+        verified_contact()
+        accept_on_send(address_entry(new_source(), peer_alias))
+        assertTrue(store.requires_comparison(peer_alias))
+
+        assertTrue(store.delete_safety_number_record(peer_alias))
+        assertFalse(store.requires_comparison(peer_alias))
+    }
+
+    @Test
+    fun `a signed key for a verified contact needs no comparison`() = runTest {
+        verified_contact()
+        val signed = sibling_entry(new_source(), peer_alias)
+        accept_on_send(signed)
+        store.record_identity_proof(peer_alias, signed.kem_identity_key, owner_fingerprint())
+
+        assertFalse(store.requires_comparison(peer_alias))
+    }
+
+    @Test
+    fun `a contact who was never compared sees no wait`() = runTest {
+        store.pin_if_absent(own_conversation, peer_alias, alias_key(new_source()))
+        accept_on_send(address_entry(new_source(), peer_alias))
+        store.check_sender_key(peer_alias, "B".repeat(40), 3L)
+        store.acknowledge_sender(peer_alias)
+
+        assertFalse(store.requires_comparison(peer_alias))
+    }
+
+    @Test
+    fun `a key accepted before the update sees no wait`() = runTest {
+        accept_on_send_before_comparison()
+        assertTrue(store.save_safety_number_record(peer_alias, SafetyNumberRecord("OWN", owner_fingerprint(), 1L)))
+
+        assertFalse(store.requires_comparison(peer_alias))
+    }
+
+    private suspend fun accept_on_send_before_comparison() {
+        store.pin_if_absent(own_conversation, peer_alias, alias_key(new_source()))
+        trust_owner()
+        accept_on_send(address_entry(new_source(), peer_alias))
+    }
+
+    @Test
     fun `a replacement key signed by the verified owner returns to verified`() = runTest {
         val numbers = verified_contact()
         val signed = sibling_entry(new_source(), peer_alias)

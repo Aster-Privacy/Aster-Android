@@ -274,6 +274,34 @@ class SafetyNumberEngineTest {
     }
 
     @Test
+    fun comparison_reports_why_it_was_not_saved() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        val view = engine.load(contact)!!
+
+        source.status = IdentityProofStatus.UNSIGNED
+        assertEquals(SafetyNumberComparison.UNCONFIRMABLE, engine.compare(view))
+        source.status = IdentityProofStatus.UNPUBLISHED
+        assertEquals(SafetyNumberComparison.UNCONFIRMABLE, engine.compare(view))
+        source.status = IdentityProofStatus.UNKNOWN
+        assertEquals(SafetyNumberComparison.FAILED, engine.compare(view))
+        assertTrue(source.records.isEmpty())
+
+        source.status = IdentityProofStatus.CONFIRMED
+        assertEquals(SafetyNumberComparison.SAVED, engine.compare(view))
+    }
+
+    @Test
+    fun unreadable_record_is_reported() {
+        val source = ready_source()
+        val engine = SafetyNumberEngine(source)
+        assertFalse(engine.is_record_unreadable(contact))
+        source.record_read_fails = true
+        assertTrue(engine.is_record_unreadable(contact))
+    }
+
+    @Test
     fun clear_removes_verification_and_keeps_pin() = runBlocking {
         val source = ready_source()
         source.pin = SafetyNumberContactPin.Found(bob_fp)

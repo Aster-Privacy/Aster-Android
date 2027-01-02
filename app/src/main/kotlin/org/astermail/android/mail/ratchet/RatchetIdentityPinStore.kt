@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.mail.safety.SafetyNumberEngine
 import org.astermail.android.mail.safety.SafetyNumberRecord
 import org.astermail.android.mail.safety.SafetyNumberRecordRead
 import org.astermail.android.storage.SecurePrefs
@@ -60,7 +61,7 @@ data class OwnAddressPins(
     val identity_keys: List<String>,
 )
 
-enum class IdentityProofStatus { CONFIRMED, UNSIGNED, UNKNOWN }
+enum class IdentityProofStatus { CONFIRMED, UNSIGNED, UNPUBLISHED, UNKNOWN }
 
 @Singleton
 class RatchetIdentityPinStore @Inject constructor(
@@ -1935,6 +1936,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     ?.first()
                     ?.takeIf { same_fingerprint(it, record.contact_fingerprint) }
                 if (owner != null) write_contact_value(editor, scope, owner_authorized_prefix, contact, owner)
+                write_contact_value(editor, scope, compare_prefix, contact, null)
                 val saved = editor.commit()
                 indexed_names = null
                 saved
@@ -1951,6 +1953,7 @@ class RatchetIdentityPinStore @Inject constructor(
                 editor.remove(scoped(scope, safety_number_key(it)))
                 editor.remove(safety_number_key(it))
             }
+            write_contact_value(editor, scope, compare_prefix, contact, null)
             editor.commit()
         }.getOrDefault(false)
     }
@@ -2058,6 +2061,44 @@ class RatchetIdentityPinStore @Inject constructor(
             synchronized(contact_guard) { adopt_locked(scope, accepted, remaining) }
         }.getOrDefault(false)
 
+    private fun request_comparison(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        change: IdentityChange,
+        is_owner_change: Boolean,
+    ) {
+        val record = when (val read = safety_number_record(change.sender_email)) {
+            SafetyNumberRecordRead.Absent -> return
+            SafetyNumberRecordRead.Unreadable -> null
+            is SafetyNumberRecordRead.Found -> read.record
+        }
+        val compared = if (is_owner_change) {
+            record != null && same_fingerprint(record.contact_fingerprint, change.current_fingerprint)
+        } else {
+            !change.unsigned && !lacks_known_account_signature(scope, change.sender_email, change.current_fingerprint)
+        }
+        if (compared) return
+        val contact = contact_of(change.sender_email) ?: return
+        write_contact_value(editor, scope, compare_prefix, contact, marker_value)
+    }
+
+    fun requires_comparison(recipient_email: String, account_key_only: Boolean = false): Boolean {
+        val contact = contact_of(recipient_email) ?: return false
+        val scope = refresh_scope()
+        contact_marker(scope, compare_prefix, contact) ?: return false
+        val record = when (val read = safety_number_record(recipient_email)) {
+            SafetyNumberRecordRead.Absent -> return false
+            SafetyNumberRecordRead.Unreadable -> return true
+            is SafetyNumberRecordRead.Found -> read.record
+        }
+        val owner = read_owner_entry(scope, contact).takeIf { it.state == SavedKeyState.FOUND }?.values?.first()
+            ?: return true
+        if (!same_fingerprint(owner, record.contact_fingerprint)) return true
+        if (account_key_only) return false
+        val compared = SafetyNumberEngine.normalize_fingerprint(record.contact_fingerprint) ?: return true
+        return identity_status(recipient_email, compared) != IdentityProofStatus.CONFIRMED
+    }
+
     private fun adopt_locked(scope: String, accepted: List<IdentityChange>, remaining: List<IdentityChange>): Boolean {
         val editor = prefs.edit()
         val contact_updates = LinkedHashMap<String, Pair<PinContact, List<String>>>()
@@ -2128,6 +2169,7 @@ class RatchetIdentityPinStore @Inject constructor(
                         listOf(pin_key(change.conversation_id))
                     }
                     pinned_keys.forEach { editor.putString(scoped(scope, it), change.current_fingerprint) }
+                    request_comparison(editor, scope, change, is_owner_change = owner_id != null)
                 }
             }
         }
@@ -2349,6 +2391,7 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val max_identity_proofs = 32
         private const val binding_prefix = "binding_"
         private const val safety_number_prefix = "safetynum_"
+        private const val compare_prefix = "safetycmp_"
         private const val contact_advertised_prefix = "x3dhadvc_"
         private const val contact_pq_signed_prefix = "pqsigc_"
         private const val lane_sender_prefix = "lanepin_"
@@ -2394,6 +2437,7 @@ class RatchetIdentityPinStore @Inject constructor(
             history_prefix,
             binding_prefix,
             safety_number_prefix,
+            compare_prefix,
             contact_advertised_prefix,
             contact_pq_signed_prefix,
             lane_sender_prefix,

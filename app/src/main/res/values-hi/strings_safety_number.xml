@@ -15,4 +15,6 @@
     <string name="safety_number_save_failed">सत्यापन सहेजा नहीं गया। फिर से कोशिश करें।</string>
     <string name="safety_number_compare">सुरक्षा नंबरों की तुलना करें</string>
     <string name="safety_number_key_unconfirmed">सत्यापन सहेजा नहीं गया क्योंकि इस संपर्क की कुंजी की पुष्टि नहीं हो सकी। बाद में फिर से कोशिश करें।</string>
+    <string name="safety_number_clear_detail">सत्यापन हटाने पर आप सुरक्षा नंबरों की तुलना किए बिना %1$s को भेज सकते हैं। इसे हटाने से नई कुंजी की पुष्टि नहीं होती।</string>
+    <string name="outbox_failed_reason_compare">%1$s के सुरक्षा नंबर की फिर से तुलना करनी होगी, इसलिए यह संदेश नहीं भेजा गया।</string>
 </resources>

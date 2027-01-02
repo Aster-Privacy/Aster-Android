@@ -15,4 +15,6 @@
     <string name="safety_number_save_failed">確認を保存できませんでした。もう一度お試しください。</string>
     <string name="safety_number_compare">安全番号を比べる</string>
     <string name="safety_number_key_unconfirmed">この連絡先の鍵を確認できなかったため、検証は保存されませんでした。後でもう一度お試しください。</string>
+    <string name="safety_number_clear_detail">確認を解除すると、安全番号を比べずに %1$s に送信できます。解除しても新しい鍵は確認されません。</string>
+    <string name="outbox_failed_reason_compare">%1$s の安全番号をもう一度比べる必要があるため、このメッセージは送信されませんでした。</string>
 </resources>

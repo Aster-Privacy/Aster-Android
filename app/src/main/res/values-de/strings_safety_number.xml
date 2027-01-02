@@ -15,4 +15,6 @@
     <string name="safety_number_save_failed">Die Verifizierung wurde nicht gespeichert. Versuchen Sie es erneut.</string>
     <string name="safety_number_compare">Sicherheitsnummern vergleichen</string>
     <string name="safety_number_key_unconfirmed">Die Bestätigung wurde nicht gespeichert, weil der Schlüssel dieses Kontakts nicht bestätigt werden konnte. Versuche es später erneut.</string>
+    <string name="safety_number_clear_detail">Wenn Sie die Verifizierung entfernen, können Sie an %1$s senden, ohne die Sicherheitsnummern zu vergleichen. Der neue Schlüssel wird dadurch nicht bestätigt.</string>
+    <string name="outbox_failed_reason_compare">Die Sicherheitsnummer von %1$s muss erneut verglichen werden, daher wurde diese Nachricht nicht gesendet.</string>
 </resources>

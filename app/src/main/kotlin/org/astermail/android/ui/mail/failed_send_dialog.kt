@@ -18,6 +18,9 @@ package org.astermail.android.ui.mail
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -78,6 +81,10 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                 R.string.outbox_failed_reason_key_unconfirmed,
                 open_failed_send.held_recipients.ifEmpty { open_failed_send.recipients }.joinToString(", "),
             )
+            org.astermail.android.mail.SendFailureReason.COMPARISON_REQUIRED -> stringResource(
+                R.string.outbox_failed_reason_compare,
+                open_failed_send.held_recipients.ifEmpty { open_failed_send.recipients }.joinToString(", "),
+            )
             org.astermail.android.mail.SendFailureReason.OTHER -> stringResource(R.string.send_problem_failed_message)
         }
         val unsigned_text = if (identity_change_pending) {
@@ -98,6 +105,18 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             ""
         }
         val failed_id = open_failed_send.id
+        val compared_contact = open_failed_send.held_recipients.firstOrNull()
+            ?.takeIf { open_failed_send.reason == org.astermail.android.mail.SendFailureReason.COMPARISON_REQUIRED }
+        var compare_open by remember(failed_id) { mutableStateOf(false) }
+        if (compare_open && compared_contact != null) {
+            org.astermail.android.ui.safety.SafetyNumberDialog(
+                email = compared_contact,
+                name = "",
+                on_dismiss = { compare_open = false },
+                on_settled = { mail_vm.retry_failed_send(failed_id) },
+            )
+            return
+        }
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { mail_vm.dismiss_failed_send(failed_id) },
             title = stringResource(R.string.outbox_failed_title),
@@ -119,6 +138,11 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                     org.astermail.android.design.components.AsterDialogPrimaryButton(
                         label = stringResource(R.string.identity_trust_new_key),
                         onClick = { mail_vm.trust_new_keys_and_retry(failed_id, failed_recipients) },
+                    )
+                } else if (compared_contact != null) {
+                    org.astermail.android.design.components.AsterDialogPrimaryButton(
+                        label = stringResource(R.string.safety_number_compare),
+                        onClick = { compare_open = true },
                     )
                 } else if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.ROUTE_CHANGED) {
                     org.astermail.android.design.components.AsterDialogPrimaryButton(
