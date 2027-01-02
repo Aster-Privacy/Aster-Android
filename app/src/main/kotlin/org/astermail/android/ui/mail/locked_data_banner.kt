@@ -140,6 +140,7 @@ fun locked_data_banner(
 fun vault_open_failed_banner(
     on_dismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    older_copy: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val dismiss_label = stringResource(R.string.close)
@@ -169,7 +170,7 @@ fun vault_open_failed_banner(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = stringResource(R.string.vault_open_failed_body),
+                text = stringResource(if (older_copy) R.string.vault_older_copy_body else R.string.vault_open_failed_body),
                 color = colors.text_secondary,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,

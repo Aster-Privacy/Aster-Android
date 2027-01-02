@@ -31,6 +31,8 @@ import org.astermail.android.crypto.UnboundVaultBelowBindingFloorException
 fun is_definite_vault_open_failure(failed: Throwable): Boolean =
     failed is AEADBadTagException && failed !is UnboundVaultBelowBindingFloorException
 
+class OlderVaultCopyException : IllegalStateException("older vault copy")
+
 class VaultOpenNotice(
     load: () -> Set<String> = { emptySet() },
     private val save: (Set<String>) -> Unit = {},

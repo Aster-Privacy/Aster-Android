@@ -33,9 +33,10 @@ class VaultNoticeViewModel @Inject constructor(
     private val auth_repository: AuthRepository,
 ) : ViewModel() {
     val failed_accounts: StateFlow<Set<String>> get() = auth_repository.vault_open_failed
+    val older_copy_accounts: StateFlow<Set<String>> get() = auth_repository.vault_older_copy
 
     init {
-        if (auth_repository.vault_open_failed.value.isNotEmpty()) {
+        if (auth_repository.vault_open_failed.value.isNotEmpty() || auth_repository.vault_older_copy.value.isNotEmpty()) {
             viewModelScope.launch { auth_repository.try_refresh_vault_keys() }
         }
     }
