@@ -10039,8 +10039,8 @@ class MailRepository @Inject constructor(
 
     private suspend fun is_listed_only(recipient: String, served_key: String, body_versions: Map<String, Int>): Boolean {
         val pins = identity_pins_provider?.get() ?: return false
-        val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key)
-        return when (served?.let { pins.account_key_standing(recipient, it) }) {
+        val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key).orEmpty()
+        return when (pins.account_key_standing(recipient, served)) {
             org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN -> false
             org.astermail.android.mail.ratchet.AccountKeyStanding.APPROVED -> {
                 org.astermail.android.mail.ratchet.note_account_key_use(recipient, served)
@@ -10049,7 +10049,7 @@ class MailRepository @Inject constructor(
             else -> {
                 if (!org.astermail.android.mail.ratchet.body_lists_files(body_versions, recipient)) {
                     throw key_review_required(
-                        org.astermail.android.mail.ratchet.AccountKeyReviewException(recipient, served.orEmpty()),
+                        org.astermail.android.mail.ratchet.AccountKeyReviewException(recipient, served),
                     )
                 }
                 true

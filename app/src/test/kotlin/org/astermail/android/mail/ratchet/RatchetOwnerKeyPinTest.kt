@@ -523,6 +523,18 @@ class RatchetOwnerKeyPinTest {
     }
 
     @Test
+    fun `a confirmed key stays confirmed once the address list is loaded`() = runTest {
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        store.check_sender_key(contact, "AAAA", 1L)
+        store.record_owner_evidence(contact, first_identity, "aaaa")
+        store.remember_own_addresses("ALIAS", listOf("other@astermail.org"))
+        store.remember_own_addresses("DOMAIN_ADDRESS", emptyList())
+        store.remember_own_addresses("GHOST", emptyList())
+        assertEquals(AccountKeyStanding.PROVEN, standing())
+    }
+
+    @Test
     fun `a contact never heard from keeps first use`() = runTest {
         sign_in()
         store.check_sender_key(contact, "AAAA", 1L)

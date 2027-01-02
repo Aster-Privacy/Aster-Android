@@ -970,6 +970,48 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `an approved account key keeps working until the contact publishes keys again`() = runTest {
+        withhold_entry()
+        val served = public_armor(generate_pgp_key())
+        val fingerprint = PrekeyBindingVerifier.owner_fingerprint(served)!!
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns PublicKeyResponse("kchaos", served)
+        val values = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        io.mockk.mockkObject(org.astermail.android.storage.SecurePrefs)
+        every { org.astermail.android.storage.SecurePrefs.open(any(), any()) } returns map_prefs(values)
+        every { session_key_store.get_user_id() } returns "user_1"
+        every { session_key_store.get_user_email() } returns sender_email
+        identity_pins = RatchetIdentityPinStore(mockk(relaxed = true), session_key_store)
+        identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+        identity_pins.record(conversation_id, recipient_email, recipient_identity_b64, 1L)
+        suspend fun refused() = new_encryptor().refuses_account_key(sender_email, recipient_email)
+
+        assertTrue(runCatching { refused() }.exceptionOrNull() is AccountKeyReviewException)
+        assertTrue(identity_pins.approve_account_key("user_1", recipient_email, fingerprint))
+        assertFalse(refused())
+        identity_pins.settle_account_key("user_1", recipient_email, fingerprint)
+        assertFalse(refused())
+        identity_pins.remember_account_only(recipient_email, null)
+        assertTrue(refused())
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    private fun map_prefs(values: MutableMap<String, Any>): android.content.SharedPreferences {
+        val editor = mockk<android.content.SharedPreferences.Editor>()
+        every { editor.putString(any(), any()) } answers { values[firstArg()] = secondArg<String>(); editor }
+        every { editor.putBoolean(any(), any()) } answers { values[firstArg()] = secondArg<Boolean>(); editor }
+        every { editor.remove(any()) } answers { values.remove(firstArg<String>()); editor }
+        every { editor.commit() } returns true
+        every { editor.apply() } returns Unit
+        val prefs = mockk<android.content.SharedPreferences>()
+        every { prefs.edit() } returns editor
+        every { prefs.getString(any(), any()) } answers { values[firstArg<String>()] as? String ?: secondArg<String?>() }
+        every { prefs.getBoolean(any(), any()) } answers { values[firstArg<String>()] as? Boolean ?: secondArg<Boolean>() }
+        every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
+        every { prefs.all } answers { values.toMap() }
+        return prefs
+    }
+
+    @Test
     fun `a failed lookup asks for no review`() = runTest {
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
         var sealed_with_pgp = false

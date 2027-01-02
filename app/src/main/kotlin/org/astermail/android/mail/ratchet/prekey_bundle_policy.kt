@@ -268,7 +268,7 @@ fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
 enum class AccountKeyStanding { PROVEN, APPROVED, UNPROVEN }
 
 fun require_usable_account_key(pins: RatchetIdentityPinStore, recipient: String, served: String?) {
-    if (served == null || pins.account_key_standing(recipient, served) == AccountKeyStanding.UNPROVEN) {
+    if (pins.account_key_standing(recipient, served.orEmpty()) == AccountKeyStanding.UNPROVEN) {
         throw AccountKeyReviewException(recipient, served.orEmpty())
     }
 }

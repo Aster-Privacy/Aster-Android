@@ -791,7 +791,11 @@ class RatchetIdentityPinStore @Inject constructor(
     }
 
     private fun is_owner_confirmed(scope: String, contact: PinContact, owner_fingerprint: String): Boolean {
-        val current = current_identities_locked(scope, contact, contact.id)
+        val current = if (own_addresses(scope) != null) {
+            current_identities_locked(scope, contact, contact.id)
+        } else {
+            read_history(scope, contact)?.takeLast(1) ?: throw IllegalStateException("saved contact history unavailable")
+        }
         val confirmed = owner_evidence(scope, contact).lastOrNull { it.first in current } ?: return false
         return confirmed.second.equals(owner_fingerprint.trim(), ignoreCase = true)
     }
@@ -852,6 +856,27 @@ class RatchetIdentityPinStore @Inject constructor(
                 saved
             }.getOrDefault(false)
         }
+
+    suspend fun remember_account_only(email: String, owner_fingerprint: String?): Unit = mutex.withLock {
+        val contact = contact_of(email) ?: return@withLock
+        val scope = refresh_scope()
+        val saved = contact_marker(scope, owner_only_prefix, contact)
+        if (saved.equals(owner_fingerprint, ignoreCase = true)) return@withLock
+        val editor = prefs.edit()
+        write_contact_value(editor, scope, owner_only_prefix, contact, owner_fingerprint)
+        editor.commit()
+        indexed_names = null
+    }
+
+    fun has_account_only(email: String): Boolean {
+        val contact = contact_of(email) ?: return false
+        return contact_marker(refresh_scope(), owner_only_prefix, contact) != null
+    }
+
+    fun is_account_only(email: String, owner_fingerprint: String): Boolean {
+        val contact = contact_of(email) ?: return false
+        return contact_marker(refresh_scope(), owner_only_prefix, contact).equals(owner_fingerprint, ignoreCase = true)
+    }
 
     suspend fun settle_account_key(account: String, email: String, owner_fingerprint: String): Unit =
         mutex.withLock {
@@ -2540,6 +2565,7 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val owner_held_prefix = "ownerheld_"
         private const val owner_approved_prefix = "ownerapproved_"
         private const val owner_evidence_prefix = "ownerseen_"
+        private const val owner_only_prefix = "owneronly_"
         private const val max_sibling_identities = 32
         private const val hosted_contact_prefix = "hostedkey_"
         private const val route_accepted_prefix = "routeaccept_"
@@ -2572,6 +2598,7 @@ class RatchetIdentityPinStore @Inject constructor(
             owner_held_prefix,
             owner_approved_prefix,
             owner_evidence_prefix,
+            owner_only_prefix,
             owner_prefix,
             history_prefix,
             binding_prefix,

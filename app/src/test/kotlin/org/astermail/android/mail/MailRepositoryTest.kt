@@ -8753,6 +8753,12 @@ class MailRepositoryTest {
         pins.remember_sender_identity(friend, java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }))
         pins.hold_unconfirmed_account_key(friend)
         serve_body_version(version)
+        val failures = java.util.concurrent.ConcurrentHashMap<String, String>()
+        every { send_failure_editor.putString(any(), any()) } answers {
+            secondArg<String?>()?.let { failures[firstArg()] = it }
+            send_failure_editor
+        }
+        every { send_failure_store.getString(any(), any()) } answers { failures[firstArg<String>()] }
         return pins
     }
 

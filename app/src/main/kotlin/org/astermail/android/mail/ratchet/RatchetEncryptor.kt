@@ -700,6 +700,7 @@ class RatchetEncryptor @Inject constructor(
             }
         }
         if (was_known) identity_pins.hold_unconfirmed_account_key(recipient_email)
+        identity_pins.remember_account_only(recipient_email, null)
         record_sent_contact(recipient_email)
     }
 
@@ -953,15 +954,20 @@ class RatchetEncryptor @Inject constructor(
     suspend fun refuses_account_key(sender_email: String, recipient_email: String): Boolean {
         val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
         if (!recipient_is_known(conversation_id, recipient_email)) return false
-        if (!has_open_account_key(conversation_id, recipient_email)) return true
+        if (identity_pins.is_address_rooted(conversation_id)) return true
+        val is_open = identity_pins.hold_unconfirmed_account_key(recipient_email)
+        if (!is_open && !identity_pins.has_account_only(recipient_email)) return true
         val served = PrekeyBindingVerifier.owner_fingerprint(
             fetch_verifying_key(recipient_email, require_answer = true),
         ) ?: return true
         val saved = identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
         if (!owner_key_trusted(saved, served)) return true
         return when (identity_pins.account_key_standing(recipient_email, served)) {
-            AccountKeyStanding.PROVEN -> true
-            AccountKeyStanding.APPROVED -> false
+            AccountKeyStanding.PROVEN -> !identity_pins.is_account_only(recipient_email, served)
+            AccountKeyStanding.APPROVED -> {
+                identity_pins.remember_account_only(recipient_email, served)
+                false
+            }
             AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient_email, served)
         }
     }
