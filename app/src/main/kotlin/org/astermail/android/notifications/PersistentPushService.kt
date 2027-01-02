@@ -23,22 +23,26 @@ package org.astermail.android.notifications
 
 import org.astermail.android.api.CLIENT_LEVEL
 import org.astermail.android.api.CLIENT_LEVEL_HEADER
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -111,9 +115,6 @@ class PersistentPushService : Service() {
             socket_live = value
         }
 
-    @Volatile
-    private var had_connected = false
-
     private var connect_job: Job? = null
 
     private var reconnect_job: Job? = null
@@ -129,6 +130,23 @@ class PersistentPushService : Service() {
     private var network_callback: ConnectivityManager.NetworkCallback? = null
 
     private val fetch_requests = Channel<Unit>(Channel.CONFLATED)
+
+    private val catch_up_requests = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile
+    private var opened_on: Long? = null
+
+    @Volatile
+    private var last_inbound_ms = 0L
+
+    private val link_check_receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            schedule_link_check()
+            check_link()
+        }
+    }
+
+    private var link_check_registered = false
 
     private val ws_client: OkHttpClient by lazy {
         val specs = if (BuildConfig.API_BASE_URL.startsWith("http://")) {
@@ -154,7 +172,9 @@ class PersistentPushService : Service() {
         create_channel(this)
         runCatching { enter_foreground() }
         register_network_callback()
+        register_link_check()
         scope.launch { fetch_requests.consumeEach { fetch_and_notify() } }
+        scope.launch { catch_up_requests.consumeEach { catch_up() } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -186,11 +206,13 @@ class PersistentPushService : Service() {
 
     override fun onDestroy() {
         unregister_network_callback()
+        unregister_link_check()
         close_socket()
         heartbeat_job?.cancel()
         reconnect_job?.cancel()
         connect_job?.cancel()
         fetch_requests.close()
+        catch_up_requests.close()
         scope.cancel()
         super.onDestroy()
     }
@@ -247,17 +269,20 @@ class PersistentPushService : Service() {
 
     private fun register_network_callback() {
         val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (!is_allowed(this@PersistentPushService)) return
                 reconnect_attempt = 0
-                if (!authenticated) connect()
+                if (!link_usable(authenticated, opened_on, network.networkHandle, silent_for_ms())) connect()
+            }
+
+            override fun onLost(network: Network) {
+                if (!lost_open_link(opened_on, network.networkHandle)) return
+                generation.incrementAndGet()
+                close_socket()
             }
         }
-        val registered = runCatching { manager.registerNetworkCallback(request, callback) }.isSuccess
+        val registered = runCatching { manager.registerDefaultNetworkCallback(callback) }.isSuccess
         if (registered) network_callback = callback
     }
 
@@ -266,6 +291,61 @@ class PersistentPushService : Service() {
         val callback = network_callback ?: return
         runCatching { manager.unregisterNetworkCallback(callback) }
         network_callback = null
+    }
+
+    private fun silent_for_ms(): Long = SystemClock.elapsedRealtime() - last_inbound_ms
+
+    private fun default_network(): Long? =
+        (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.activeNetwork?.networkHandle
+
+    private fun link_check_intent(): PendingIntent = PendingIntent.getBroadcast(
+        this,
+        LINK_CHECK_REQUEST_CODE,
+        Intent(ACTION_LINK_CHECK).setPackage(packageName),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun register_link_check() {
+        link_check_registered = runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                link_check_receiver,
+                IntentFilter(ACTION_LINK_CHECK),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.isSuccess
+        if (link_check_registered) schedule_link_check()
+    }
+
+    private fun unregister_link_check() {
+        if (!link_check_registered) return
+        link_check_registered = false
+        runCatching { unregisterReceiver(link_check_receiver) }
+        runCatching { (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.cancel(link_check_intent()) }
+    }
+
+    private fun schedule_link_check() {
+        runCatching {
+            (getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.setAndAllowWhileIdle(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + LINK_CHECK_INTERVAL_MS,
+                link_check_intent(),
+            )
+        }
+    }
+
+    private fun check_link() {
+        if (!is_allowed(this)) return
+        val lock = acquire_wake_lock(WAKE_LOCK_TIMEOUT_MS)
+        scope.launch {
+            delay(LINK_CHECK_SETTLE_MS)
+            if (link_usable(authenticated, opened_on, default_network(), silent_for_ms())) {
+                release_wake_lock(lock)
+                return@launch
+            }
+            reconnect_attempt = 0
+            connect()
+        }
     }
 
     private fun has_network(): Boolean {
@@ -303,6 +383,7 @@ class PersistentPushService : Service() {
     private fun open_socket(token: String) {
         val marker = generation.incrementAndGet()
         close_socket()
+        opened_on = default_network()
         val request = Request.Builder()
             .header(CLIENT_LEVEL_HEADER, CLIENT_LEVEL)
             .url(websocket_url()).build()
@@ -348,6 +429,7 @@ class PersistentPushService : Service() {
         reconnect_attempt = (reconnect_attempt + 1).coerceAtMost(MAX_BACKOFF_STEPS)
         val ceiling = (MIN_RECONNECT_DELAY_MS shl attempt).coerceAtMost(MAX_RECONNECT_DELAY_MS)
         val wait = Random.nextLong(MIN_RECONNECT_DELAY_MS, ceiling + 1L)
+        reconnect_awake_ms(wait)?.let { acquire_wake_lock(it) }
         reconnect_job = scope.launch {
             delay(wait)
             if (isActive) connect()
@@ -388,6 +470,18 @@ class PersistentPushService : Service() {
                 runCatching { MailPollingWorker.notify_now(applicationContext, trigger_ms = trigger_ms) }.isSuccess
             } == true
             if (!completed) runCatching { MailPollingWorker.enqueue_forced_notify(this, trigger_ms) }
+        } finally {
+            release_wake_lock(lock)
+        }
+    }
+
+    private suspend fun catch_up() {
+        val lock = acquire_wake_lock(FETCH_WAKE_LOCK_TIMEOUT_MS)
+        try {
+            val completed = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+                runCatching { MailPollingWorker.check_missed(applicationContext) }.getOrDefault(false)
+            } == true
+            if (!completed) runCatching { MailPollingWorker.enqueue(this) }
         } finally {
             release_wake_lock(lock)
         }
@@ -454,6 +548,7 @@ class PersistentPushService : Service() {
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             if (stale()) return
+            last_inbound_ms = SystemClock.elapsedRealtime()
             if (text.length > MAX_INBOUND_MESSAGE_CHARS) return
             val type = runCatching { JSONObject(text).optString("type") }.getOrNull() ?: return
             when (type) {
@@ -461,10 +556,7 @@ class PersistentPushService : Service() {
                     authenticated = true
                     reconnect_attempt = 0
                     start_heartbeat(marker)
-                    if (had_connected) {
-                        runCatching { MailPollingWorker.enqueue(this@PersistentPushService) }
-                    }
-                    had_connected = true
+                    catch_up_requests.trySend(Unit)
                 }
                 "auth_error" -> {
                     authenticated = false
@@ -576,6 +668,9 @@ class PersistentPushService : Service() {
         private const val HEARTBEAT_INTERVAL_MS = 240_000L
         private const val REFRESH_COOLDOWN_MS = 60_000L
         private const val SOCKET_PING_SECONDS = 45L
+        private const val LINK_CHECK_SETTLE_MS = 3_000L
+        private const val LINK_CHECK_REQUEST_CODE = FOREGROUND_NOTIFICATION_ID + 2
+        private const val ACTION_LINK_CHECK = "org.astermail.android.action.CHECK_PUSH_LINK"
         private const val MAX_INBOUND_MESSAGE_CHARS = 65_536
         private const val MAX_MUTATION_ITEM_IDS = 500
         private const val WAKE_PAYLOAD = "{\"type\":\"wake\"}"
