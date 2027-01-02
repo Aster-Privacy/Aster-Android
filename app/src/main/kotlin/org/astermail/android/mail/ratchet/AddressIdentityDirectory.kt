@@ -150,9 +150,10 @@ open class AddressIdentityDirectory @Inject constructor(
 
     private fun is_refused(form: String): Boolean = now_ms() < refused_until(form)
 
-    private fun record_refusal(form: String) {
+    private fun record_refusal(form: String) = record_hold(form, now_ms() + REJECTED_HOLD_MS)
+
+    private fun record_hold(form: String, until: Long) {
         val key = refusal_key(form)
-        val until = now_ms() + REJECTED_HOLD_MS
         synchronized(refused_forms) { refused_forms[key] = until }
         refusals?.refuse(key, until, now_ms())
     }
@@ -283,11 +284,57 @@ open class AddressIdentityDirectory @Inject constructor(
         return result
     }
 
+    private suspend fun signature_wait(form: String, identity_key: String): Long? {
+        val username = recipient_lookup_username(form).ifEmpty { return null }
+        val published = try {
+            ratchet_api.fetch_address_prekey_bundle(username, form)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        if (published.address_scoped != true || published.owner_signature.isNullOrBlank()) return null
+        if (published.kem_identity_key != identity_key) return null
+        if (local_key_sets(form).any { matches_entry(it, published) }) return ACTIVE_REFRESH_MS
+        val held = previous_sources().any { source ->
+            runCatching { AddressIdentity.derive_key_set(source, form) }.getOrNull()
+                ?.let { matches_entry(it, published) } == true
+        }
+        return if (held) next_signature_wait(form) else null
+    }
+
+    private fun next_signature_wait(form: String): Long? {
+        val now = now_ms()
+        fun step_form(step: Int) = "$form|signature|$step|${key_fingerprint()}"
+        fun elapsed(step: Int): Long? {
+            val left = refused_until(step_form(step)) - now
+            return (SIGNATURE_WAIT_KEPT_MS - left).takeIf { left in 1..SIGNATURE_WAIT_KEPT_MS }
+        }
+        val last = SIGNATURE_RETRY_MS.indices.lastOrNull { elapsed(it) != null }
+        val left = last?.let { SIGNATURE_RETRY_MS[it] - (elapsed(it) ?: 0L) } ?: 0L
+        if (left > 0L) return left
+        val next = (last ?: -1) + 1
+        val wait = SIGNATURE_RETRY_MS.getOrNull(next) ?: return null
+        record_hold(step_form(next), now + SIGNATURE_WAIT_KEPT_MS)
+        return wait
+    }
+
     private suspend fun upload_entry(form: String, may_publish_unsaved: Boolean): UploadOutcome {
         val source = current_source()
         if (source != null && !may_publish_unsaved && !is_key_set_saved(source)) return UploadOutcome(AddressEntryState.FAILED, 0L)
         val entry = AddressIdentity.sign_entry(source, previous_identity_jwks(), form)
             ?: return UploadOutcome(AddressEntryState.FAILED, 0L)
+        val owner_signature = owner_keys?.sign(
+            AddressIdentity.owner_binding_text(
+                entry.address,
+                entry.kem_identity_key,
+                entry.signed_prekey,
+                entry.pq_kem_public_key,
+            ),
+        )
+        if (owner_keys != null && owner_signature == null) {
+            signature_wait(form, entry.kem_identity_key)?.let { return UploadOutcome(AddressEntryState.ACTIVE, it) }
+        }
         val result = publish_api.upload_address_bundle(
             UploadAddressBundleRequest(
                 address = entry.address,
@@ -295,14 +342,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 signed_prekey = entry.signed_prekey,
                 signed_prekey_signature = entry.signed_prekey_signature,
                 pq_kem_public_key = entry.pq_kem_public_key,
-                owner_signature = owner_keys?.sign(
-                    AddressIdentity.owner_binding_text(
-                        entry.address,
-                        entry.kem_identity_key,
-                        entry.signed_prekey,
-                        entry.pq_kem_public_key,
-                    ),
-                ),
+                owner_signature = owner_signature,
             ),
         )
         if (result is AddressBundleUpload.Accepted) SenderKeyInvalidation.invalidate_all()
@@ -904,6 +944,8 @@ open class AddressIdentityDirectory @Inject constructor(
         const val ACTIVE_REFRESH_MS: Long = 6L * 60 * 60 * 1000
         const val REJECTED_HOLD_MS: Long = 6L * 60 * 60 * 1000
         const val HELD_BUNDLE_MS: Long = 10L * 60 * 1000
+        const val SIGNATURE_WAIT_KEPT_MS: Long = 7L * 24 * 60 * 60 * 1000
+        private val SIGNATURE_RETRY_MS = listOf(1L, 5L, 30L, 120L).map { it * 60 * 1000 }
     }
 }
 
