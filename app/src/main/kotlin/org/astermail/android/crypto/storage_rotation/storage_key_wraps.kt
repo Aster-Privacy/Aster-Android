@@ -130,11 +130,14 @@ fun open_side_copy(
     val (current_id, _) = vault_key_ids(vault)
     val own_keys = vault_identity_key_materials(vault)
     if (own_keys.isEmpty()) return null
+    val server_known = (server_known_kek_ids(vault) + pending_kek_ids(vault)).toSet()
     for (wrap in wraps) {
         if (wrap.key_id == current_id) return null
         val bytes = decode_b64(wrap.wrap) ?: continue
         val opened = runCatching { crypto.open(bytes, own_keys) }.getOrNull() ?: continue
-        if (opened.size != RESEAL_KEY_LENGTH || wrap_key_id(opened) != wrap.key_id) {
+        if (opened.size != RESEAL_KEY_LENGTH || wrap_key_id(opened) != wrap.key_id ||
+            server_known_kek_id(opened) in server_known
+        ) {
             opened.fill(0)
             continue
         }

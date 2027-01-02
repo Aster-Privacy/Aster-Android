@@ -313,6 +313,22 @@ class StorageKeyWrapsTest {
     }
 
     @Test
+    fun a_copy_of_a_retired_known_key_is_skipped() {
+        val crypto = FakeCrypto()
+        val wraps = listOf(newest_kek, later_kek).map { kek ->
+            StorageKeyWrap(wrap_key_id(kek), encode_b64(crypto.seal(kek, "id-current")), "", now)
+        }
+        val vault = random_vault(stale_kek)
+        assertArrayEquals(newest_kek, open_side_copy(wraps, vault, crypto))
+
+        for (field in listOf(SERVER_KNOWN_KEK_IDS_FIELD, PENDING_KEK_IDS_FIELD)) {
+            val listed = random_vault(stale_kek).put(field, JSONArray().put(server_known_kek_id(newest_kek)))
+            assertArrayEquals(later_kek, open_side_copy(wraps, listed, crypto))
+            assertNull(open_side_copy(wraps.take(1), listed, crypto))
+        }
+    }
+
+    @Test
     fun an_unsigned_wrap_made_by_the_web_client_decrypts_but_is_never_trusted() {
         val opened = PgpDecryptor.decrypt_bytes_with_own_keys(
             Base64.getDecoder().decode(WEB_WRAP),
