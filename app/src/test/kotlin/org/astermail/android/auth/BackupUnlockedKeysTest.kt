@@ -210,12 +210,27 @@ class BackupUnlockedKeysTest {
         relock_vault_keys(source, unlocked, passphrase) { open, _ -> "relocked-$open" }
 
         assertEquals(
-            previous.map { "relocked-open-$it" },
+            (previous + legacy).map { "relocked-open-$it" },
             json_strings(source.getJSONArray("previous_keys")),
         )
+    }
+
+    @Test
+    fun relock_vault_keys_keeps_the_text_of_every_key_it_replaces() {
+        val source = vault(previous = listOf("locked-old", "locked-foreign"))
+            .put("legacy_identity_keys", JSONArray(listOf("legacy-a", "legacy-b")))
+        val unlocked = listOf("locked-current", "locked-old", "legacy-a").associateWith { "open-$it" }
+
+        relock_vault_keys(source, unlocked, passphrase) { open, _ -> "relocked-$open" }
+
         assertEquals(
-            legacy.map { "relocked-open-$it" },
-            json_strings(source.getJSONArray("legacy_identity_keys")),
+            listOf("legacy-a", "legacy-b", "locked-current", "locked-old"),
+            json_strings(source.getJSONArray("legacy_identity_keys")).take(4),
+        )
+        val kept = source.getJSONArray("legacy_keks")
+        assertEquals(
+            identity_derived_keks("locked-current"),
+            (0 until kept.length()).map { kept.getJSONObject(it).getString("k") },
         )
     }
 

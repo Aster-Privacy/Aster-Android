@@ -4303,7 +4303,7 @@ class AuthRepository @Inject constructor(
                 password = password_chars,
                 encrypted_blob_b64 = encrypted_blob_b64,
                 nonce_b64 = nonce_b64,
-                pbkdf2_iterations = pgp_private_key_pbkdf2_iterations,
+                pbkdf2_iterations = PGP_PRIVATE_KEY_PBKDF2_ITERATIONS,
             )
         } finally {
             password_chars.fill(' ')
@@ -4530,17 +4530,7 @@ class AuthRepository @Inject constructor(
     private fun encrypt_pgp_private_key_for_server(
         armored_private_key: String,
         password: CharArray,
-    ): Pair<String, String> {
-        val rng = SecureRandom()
-        val salt = ByteArray(16).also { rng.nextBytes(it) }
-        val nonce = ByteArray(12).also { rng.nextBytes(it) }
-
-        val derived = PasswordKdf.derive_aes_key(password, salt, pgp_private_key_pbkdf2_iterations)
-        val ciphertext = AesGcm.encrypt(derived, nonce, armored_private_key.toByteArray(Charsets.UTF_8))
-        derived.fill(0)
-
-        return base64_encode(salt + ciphertext) to base64_encode(nonce)
-    }
+    ): Pair<String, String> = seal_pgp_private_key_for_server(armored_private_key, password)
 
     private fun reported_vault_kdf(value: Int?): Int =
         SessionKeyStore.sanitize_vault_kdf_iterations(value ?: SessionKeyStore.default_vault_kdf_iterations)
@@ -4912,7 +4902,6 @@ class AuthRepository @Inject constructor(
     companion object {
         private const val pbkdf2_iterations = 310000
         private const val vault_pbkdf2_iterations = 310000
-        private const val pgp_private_key_pbkdf2_iterations = 310000
         private val recovery_share_parallelism =
             (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
         private val recovery_share_dispatcher =

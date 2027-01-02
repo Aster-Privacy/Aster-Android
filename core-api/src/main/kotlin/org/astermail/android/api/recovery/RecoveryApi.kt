@@ -122,6 +122,10 @@ data class CompleteRecoveryRequest(
     val vault_kdf_iterations: Int? = null,
     val vault_generation: Long? = null,
     val backup_key_fingerprints: List<String>? = null,
+    val new_identity_key: String? = null,
+    val new_signed_prekey: String? = null,
+    val new_signed_prekey_signature: String? = null,
+    val new_pgp_key: org.astermail.android.api.auth.ClientPgpKeyData? = null,
 )
 
 @Serializable

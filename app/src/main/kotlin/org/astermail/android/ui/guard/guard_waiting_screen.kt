@@ -23,23 +23,18 @@ package org.astermail.android.ui.guard
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,10 +61,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import compose.icons.TablerIcons
-import compose.icons.tablericons.Clock
 import org.astermail.android.R
-import org.astermail.android.design.SquircleShape
 import org.astermail.android.auth.GuardSignInChallenge
 import org.astermail.android.guard.guard_prompt_text
 import org.astermail.android.guard.resolve
@@ -81,7 +73,6 @@ import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.aster_fade_through
 import org.astermail.android.design.aster_reduce_motion
-import org.astermail.android.design.field_surface_color
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterGhostButton
 import org.astermail.android.design.components.AsterTextField
@@ -218,22 +209,15 @@ fun guard_waiting_screen(
                 ) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (state.can_approve) {
-                            guard_number_tiles(state.number, stringResource(R.string.guard_number_description, state.number))
+                            guard_number_text(state.number, stringResource(R.string.guard_number_description, state.number))
                             state.device_fingerprint?.let { guard_device_fingerprint(it) }
                             Spacer(Modifier.height(AsterSpacing.lg))
                         }
-                        guard_chip(
-                            text = if (state.expires_at_ms > 0L) {
-                                stringResource(
-                                    R.string.guard_wait_expires_at,
-                                    guard_format_duration(state.seconds_left),
-                                    guard_format_clock(state.expires_at_ms),
-                                )
-                            } else {
-                                stringResource(R.string.guard_wait_expires_in, guard_format_duration(state.seconds_left))
-                            },
-                            icon = TablerIcons.Clock,
-                            color = guard_expiry_tone(colors, state.seconds_left),
+                        Text(
+                            text = stringResource(R.string.guard_wait_expires_in, guard_format_duration(state.seconds_left)),
+                            color = colors.text_secondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
                         )
                     }
                     AsterExpandVisibility(visible = show_code || !state.can_approve) {
@@ -395,31 +379,14 @@ private fun wait_progress(title: String, body: String) {
 }
 
 @Composable
-internal fun guard_number_tiles(number: Int, description: String) {
-    val colors = AsterMaterial.colors
-    val shape = SquircleShape(18.dp)
-    Row(
+internal fun guard_number_text(number: Int, description: String) {
+    Text(
+        text = "%02d".format(number.coerceIn(0, 99)),
+        color = AsterMaterial.colors.text_primary,
+        fontSize = 40.sp,
+        fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        horizontalArrangement = Arrangement.spacedBy(AsterSpacing.md),
-    ) {
-        "%02d".format(number.coerceIn(0, 99)).forEach { digit ->
-            Box(
-                modifier = Modifier
-                    .size(width = 72.dp, height = 84.dp)
-                    .background(field_surface_color(colors), shape)
-                    .border(2.dp, colors.accent_blue, shape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = digit.toString(),
-                    color = colors.text_primary,
-                    fontSize = 40.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
+    )
 }
 
 private const val MAX_CODE_INPUT = 16

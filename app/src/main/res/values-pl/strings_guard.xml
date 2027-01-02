@@ -87,7 +87,7 @@
     <string name="guard_veto_error">Nie udało się zatrzymać odzyskiwania. Spróbuj ponownie lub zaloguj się na zatwierdzonym urządzeniu, aby je zatrzymać.</string>
     <string name="guard_rescue_banner">Ktoś rozpoczął odzyskiwanie, które wyłączy Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Zatrzymaj odzyskiwanie</string>
-    <string name="guard_wait_body">Otwórz Aster na urządzeniu z włączonym Aster Guard, na przykład w przeglądarce lub aplikacji na komputer, w której go włączono. Otwórz tam prośbę i wpisz tę liczbę, aby ją zatwierdzić.</string>
+    <string name="guard_wait_body">Otwórz Aster Mail na telefonie lub innym zatwierdzonym urządzeniu i wpisz tę liczbę.</string>
     <string name="guard_wait_no_approver_title">Zweryfikuj to logowanie</string>
     <string name="guard_wait_no_approver_body">Żadne z Twoich urządzeń nie może zatwierdzić tego logowania. Wpisz kod z Aster Guard na jednym ze swoich urządzeń lub użyj kodu ratunkowego.</string>
     <string name="guard_wait_expired">Ta prośba wygasła. Aby kontynuować, zaloguj się ponownie.</string>
@@ -410,7 +410,6 @@
     <string name="guard_setup_phase_keys">Tworzenie kluczy</string>
     <string name="guard_setup_phase_confirm">Potwierdzenie tożsamości</string>
     <string name="guard_setup_phase_register">Rejestracja tego telefonu</string>
-    <string name="guard_wait_expires_at">Wygasa za %1$s, o %2$s</string>
     <string name="guard_wait_paused_title">Prośby o logowanie są wstrzymane</string>
     <string name="guard_wait_paused">Aby chronić Twoje konto, Aster Guard wstrzymał nowe prośby o logowanie. Spróbuj ponownie po %1$s.</string>
     <string name="guard_wait_sign_in_again">Zaloguj się ponownie</string>

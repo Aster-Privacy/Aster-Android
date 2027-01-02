@@ -87,7 +87,7 @@
     <string name="guard_veto_error">Het herstel kon niet worden gestopt. Probeer het opnieuw of meld je aan op een goedgekeurd apparaat om het te stoppen.</string>
     <string name="guard_rescue_banner">Iemand heeft een herstel gestart dat Aster Guard uitschakelt.</string>
     <string name="guard_rescue_banner_stop">Herstel stoppen</string>
-    <string name="guard_wait_body">Open Aster op een apparaat waarop Aster Guard aanstaat, zoals de browser of desktop-app waarmee je het hebt aangezet. Open daar het verzoek en voer dit getal in om het goed te keuren.</string>
+    <string name="guard_wait_body">Open Aster Mail op je telefoon of een ander goedgekeurd apparaat en voer dit nummer in.</string>
     <string name="guard_wait_no_approver_title">Verifieer deze aanmelding</string>
     <string name="guard_wait_no_approver_body">Geen van je apparaten kan deze aanmelding goedkeuren. Voer een code uit Aster Guard op een van je apparaten in of gebruik je herstelcode.</string>
     <string name="guard_wait_expired">Dit verzoek is verlopen. Meld je opnieuw aan om door te gaan.</string>
@@ -392,7 +392,6 @@
     <string name="guard_setup_phase_keys">Sleutels maken</string>
     <string name="guard_setup_phase_confirm">Bevestigen dat jij het bent</string>
     <string name="guard_setup_phase_register">Deze telefoon registreren</string>
-    <string name="guard_wait_expires_at">Verloopt over %1$s, om %2$s</string>
     <string name="guard_wait_paused_title">Aanmeldverzoeken zijn gepauzeerd</string>
     <string name="guard_wait_paused">Om je account te beschermen, heeft Aster Guard nieuwe aanmeldverzoeken gepauzeerd. Probeer het opnieuw na %1$s.</string>
     <string name="guard_wait_sign_in_again">Opnieuw aanmelden</string>

@@ -469,6 +469,7 @@ class RecoveryViewModel @Inject constructor(
                             vault_write_count,
                             backup_binding,
                             format_v2,
+                            user_email,
                         )
                     }
                 } finally {

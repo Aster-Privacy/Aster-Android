@@ -87,7 +87,7 @@
     <string name="guard_veto_error">Kurtarma durdurulamadı. Tekrar deneyin veya durdurmak için onaylı bir cihazda oturum açın.</string>
     <string name="guard_rescue_banner">Biri Aster Guard\'ı kapatan bir kurtarma başlattı.</string>
     <string name="guard_rescue_banner_stop">Kurtarmayı durdur</string>
-    <string name="guard_wait_body">Aster\'ı, Aster Guard\'ın açık olduğu bir cihazda açın; örneğin onu açmak için kullandığınız tarayıcıda veya masaüstü uygulamasında. İsteği orada açın ve onaylamak için bu sayıyı girin.</string>
+    <string name="guard_wait_body">Telefonunuzda veya onaylı başka bir cihazda Aster Mail\'i açın, ardından bu numarayı girin.</string>
     <string name="guard_wait_no_approver_title">Bu oturum açmayı doğrulayın</string>
     <string name="guard_wait_no_approver_body">Cihazlarınızın hiçbiri bu oturum açmayı onaylayamıyor. Cihazlarınızdan birindeki Aster Guard kodunu girin veya kurtarma kodunuzu kullanın.</string>
     <string name="guard_wait_expired">Bu isteğin süresi doldu. Devam etmek için tekrar oturum açın.</string>
@@ -392,7 +392,6 @@
     <string name="guard_setup_phase_keys">Anahtarları oluştur</string>
     <string name="guard_setup_phase_confirm">Siz olduğunuzu doğrulayın</string>
     <string name="guard_setup_phase_register">Bu telefonu kaydet</string>
-    <string name="guard_wait_expires_at">%1$s içinde, %2$s saatinde sona erer</string>
     <string name="guard_wait_paused_title">Oturum açma istekleri duraklatıldı</string>
     <string name="guard_wait_paused">Hesabınızı korumak için Aster Guard yeni oturum açma isteklerini duraklattı. %1$s sonrasında tekrar deneyin.</string>
     <string name="guard_wait_sign_in_again">Tekrar oturum aç</string>

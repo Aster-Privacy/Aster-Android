@@ -3819,7 +3819,7 @@
     <string name="recovery_previous_password_incorrect">Dat wachtwoord ontgrendelt je versleutelingssleutels niet. Controleer het en probeer het opnieuw.</string>
     <string name="recovery_previous_password_forgot">Ik weet het niet meer</string>
     <string name="recovery_previous_password_use">Mijn vorige wachtwoord invoeren</string>
-    <string name="recovery_previous_password_skipped_warning">Je wachtwoord wordt gereset en je versleutelingssleutels blijven behouden, maar ze blijven vergrendeld met je vorige wachtwoord. Je e-mail is pas leesbaar nadat je dat wachtwoord invoert via de banner Gegevens herstellen.</string>
+    <string name="recovery_previous_password_skipped_warning">Je krijgt een nieuwe versleutelingssleutel, zodat je de e-mail kunt lezen die je vanaf nu ontvangt. Je eerdere e-mail blijft vergrendeld tot je Gegevens herstellen selecteert en je vorige wachtwoord invoert.</string>
     <string name="custom_color">Aangepaste kleur</string>
     <string name="color_brightness">Helderheid</string>
     <string name="hex_color">Hexkleur</string>
@@ -4011,7 +4011,7 @@
     <string name="error_recovery_backup_unusable">Je kunt je account niet herstellen met deze back-up. Probeer een andere herstelmethode of neem contact op met de klantenservice.</string>
     <string name="error_recovery_backup_other_account">Deze herstelback-up hoort bij een ander account. Controleer het e-mailadres en voer daarna een herstelcode voor dat account in.</string>
     <string name="recovery_codes_only_way">Aster kan je wachtwoord niet zien en je e-mail niet lezen. Als je je wachtwoord vergeet, heb je deze codes nodig om je account te herstellen.</string>
-    <string name="review_keys_left_locked">Je versleutelingssleutels blijven behouden, maar zijn nog vergrendeld met je vorige wachtwoord. Selecteer Gegevens herstellen in de banner en voer dat wachtwoord in om je e-mail te lezen.</string>
+    <string name="review_keys_left_locked">Je account heeft een nieuwe versleutelingssleutel. Als je je eerdere e-mail wilt lezen, selecteer je Gegevens herstellen in de banner en voer je je vorige wachtwoord in.</string>
     <string name="date_headers">Datumkoppen</string>
     <string name="date_headers_description">Groepeert e-mails onder kopjes zoals Vandaag, Gisteren en Vorige week. Elke groep kan via het kopje worden ingeklapt.</string>
     <string name="show_label_unread_count">Aantal ongelezen bij labels tonen</string>
