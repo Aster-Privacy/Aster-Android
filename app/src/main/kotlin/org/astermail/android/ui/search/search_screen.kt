@@ -1275,7 +1275,7 @@ fun SearchScreen(
                                 selected_ids.clear()
                                 selected_ids.add(id)
                             },
-                            on_toggle_star = { mail_vm.toggle_star(it) },
+                            on_toggle_star = { mail_vm.toggle_conversation_star(it) },
                             on_set_selection = { ids ->
                                 dismiss_keyboard()
                                 select_mode = true

@@ -743,6 +743,13 @@ fun MailDetailScreen(
     settings_vm: SettingsViewModel = shared_settings_view_model(),
     subscriptions_vm: MailingListsViewModel = hiltViewModel(),
 ) {
+    val leaving_state = remember(email_id) { mutableStateOf(false) }
+    @Suppress("NAME_SHADOWING")
+    val on_back = remember(on_back, leaving_state) { leaving_action(leaving_state, on_back) }
+    @Suppress("NAME_SHADOWING")
+    val on_archive = remember(on_archive, leaving_state) { leaving_action(leaving_state, on_archive) }
+    @Suppress("NAME_SHADOWING")
+    val on_delete = remember(on_delete, leaving_state) { leaving_action(leaving_state, on_delete) }
     val colors = AsterMaterial.colors
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -895,7 +902,7 @@ fun MailDetailScreen(
 
     val thread_attachments = thread_state.attachments
     val api_messages = mapped_thread_messages_state(thread_state.messages, thread_attachments)
-    val api_item = thread_state.item?.takeIf { thread_matches_email }
+    val api_item = hold_while_leaving(leaving_state.value, email_id, thread_state.item?.takeIf { thread_matches_email })
     val all_thread_attachments = remember(api_messages) {
         api_messages.flatMap { it.attachments }
     }
@@ -972,16 +979,14 @@ fun MailDetailScreen(
             inbox_item_to_email(item.copy(subject = opened_subject ?: item.subject), context = context)
         }
     }
-    var star_override by remember(email_id) { mutableStateOf<Boolean?>(null) }
-    val is_starred = star_override ?: (api_item?.is_starred == true)
-    val is_spam_override_state = remember(email_id) { mutableStateOf<Boolean?>(null) }
-    val is_spam_override by is_spam_override_state
     val trust_reported_ids by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
     val trust_links_enabled_ids by mail_vm.trust_links_enabled_ids.collectAsStateWithLifecycle()
     val trust_dismissed_ids by mail_vm.trust_dismissed_ids.collectAsStateWithLifecycle()
     val inbox_state_for_folder by mail_vm.inbox_state.collectAsStateWithLifecycle()
-    val is_in_spam_folder = inbox_state_for_folder.current_folder == "spam"
-    val is_spam = is_spam_override ?: ((api_item?.is_spam == true) || is_in_spam_folder)
+    val is_starred = remember(email_id, api_item, inbox_state_for_folder.items) { mail_vm.conversation_starred(email_id) } ||
+        api_item?.is_starred == true
+    val is_in_spam_folder = remember(email_id) { opened_from_spam_list(mail_vm.inbox_state.value, email_id) }
+    val is_spam = (api_item?.is_spam == true) || is_in_spam_folder
     val trusted_image_domains = remember(settings_state.preferences, lockdown, traffic_blocks_external, is_spam) {
         usable_trusted_image_domains(settings_state.preferences, lockdown, traffic_blocks_external, is_spam)
     }
@@ -1713,7 +1718,6 @@ fun MailDetailScreen(
         details_target_id = details_target_id_state,
         action_menu_anchor = action_menu_anchor_state,
         left_after_unread = left_after_unread_state,
-        is_spam_override = is_spam_override_state,
         reaction_picker_open = reaction_picker_open_state,
         bottom_bar_height = bottom_bar_height_state,
         pending_link = pending_link_state,
@@ -1933,7 +1937,7 @@ fun MailDetailScreen(
                             modifier = Modifier.testTag("detail_star"),
                             onClick = {
                                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                mail_vm.toggle_star(email_id)
+                                mail_vm.toggle_conversation_star(email_id)
                                 show_toast(
                                     if (!is_starred) {
                                         context.getString(R.string.starred)
@@ -2114,7 +2118,6 @@ fun MailDetailScreen(
                                     )
                                     mail_vm.send_phishing_verdict("phishing", msg.sender_email, msg.body_html, msg.is_external)
                                     if (!is_spam) {
-                                        is_spam_override_state.value = true
                                         on_back()
                                     }
                                 },
@@ -2509,7 +2512,6 @@ internal class detail_screen_flags(
     val details_target_id: MutableState<String?>,
     val action_menu_anchor: MutableState<IntRect?>,
     val left_after_unread: MutableState<Boolean>,
-    val is_spam_override: MutableState<Boolean?>,
     val reaction_picker_open: MutableState<Boolean>,
     val bottom_bar_height: MutableState<Dp>,
     val pending_link: MutableState<String?>,
@@ -2565,7 +2567,6 @@ internal fun detail_top_bar(
     var show_message_details by flags.show_message_details
     var show_raw_source_dialog by flags.show_raw_source_dialog
     var details_target_id by flags.details_target_id
-    var is_spam_override by flags.is_spam_override
     var pending_block_sender by flags.pending_block_sender
     var pending_delete_permanent by flags.pending_delete_permanent
     Box(
@@ -2663,14 +2664,12 @@ internal fun detail_top_bar(
         val toggle_thread_spam: () -> Unit = {
             val spam_sender_hint = listOfNotNull(report_target?.sender_email)
             if (is_spam) {
-                is_spam_override = false
                 if (mail_vm.begin_detail_action()) {
                     mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
                     on_back()
                 }
             } else {
                 request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
-                    is_spam_override = true
                     mail_vm.mark_spam(
                         listOf(report_target?.item_id ?: email_id),
                         sender_emails_hint = spam_sender_hint,
@@ -2839,7 +2838,6 @@ internal fun detail_top_bar(
                         in_spam = is_spam,
                     )
                     if (!is_spam) {
-                        is_spam_override = true
                         on_back()
                     }
                 }
@@ -2921,7 +2919,6 @@ private fun detail_bottom_bar(
     var show_folder_sheet by flags.show_folder_sheet
     var show_label_sheet by flags.show_label_sheet
     var show_snooze_sheet by flags.show_snooze_sheet
-    var is_spam_override by flags.is_spam_override
     var action_target_id by flags.action_target_id
     var action_menu_anchor by flags.action_menu_anchor
     var show_action_sheet by flags.show_action_sheet
@@ -3095,7 +3092,7 @@ private fun detail_bottom_bar(
                             test_tag = "toolbar_star",
                         ) {
                             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                            mail_vm.toggle_star(email_id)
+                            mail_vm.toggle_conversation_star(email_id)
                             show_toast(if (!is_starred) context.getString(R.string.starred) else context.getString(R.string.unstarred))
                         }
                         "snooze" -> bottom_bar_action(TablerIcons.Clock, stringResource(R.string.snooze)) {
@@ -3108,14 +3105,12 @@ private fun detail_bottom_bar(
                         ) {
                             val spam_sender_hint = listOfNotNull(report_target.sender_email)
                             if (is_spam) {
-                                is_spam_override = false
                                 if (mail_vm.begin_detail_action()) {
                                     mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
                                     on_back()
                                 }
                             } else {
                                 request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
-                                    is_spam_override = true
                                     mail_vm.mark_spam(
                                         listOf(report_target.item_id ?: email_id),
                                         sender_emails_hint = spam_sender_hint,
@@ -3192,7 +3187,6 @@ private fun detail_overlays(
     val action_menu_anchor by flags.action_menu_anchor
     var left_after_unread by flags.left_after_unread
     var pending_delete_permanent by flags.pending_delete_permanent
-    var is_spam_override by flags.is_spam_override
     var show_snooze_sheet by flags.show_snooze_sheet
     var show_label_sheet by flags.show_label_sheet
     var show_folder_sheet by flags.show_folder_sheet
@@ -3216,6 +3210,8 @@ private fun detail_overlays(
         val target = action_target_id ?: messages.lastOrNull()?.id.orEmpty()
         val item_target = action_target_id ?: email_id
         val message_scope = action_target_id != null
+        val message_starred = if (message_scope) mail_vm.item_starred(item_target) else null
+        val target_starred = message_starred ?: is_starred
         val target_trashed = message_is_trashed(item_target)
         val reported_phishing by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
         val sheet_report_target = if (message_scope) {
@@ -3248,10 +3244,10 @@ private fun detail_overlays(
             on_star = {
                 show_action_sheet = false
                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                mail_vm.toggle_star(item_target)
-                show_toast(if (!is_starred) context.getString(R.string.starred) else context.getString(R.string.unstarred))
+                if (message_starred == null) mail_vm.toggle_conversation_star(email_id) else mail_vm.toggle_star(item_target)
+                show_toast(context.getString(if (target_starred) R.string.unstarred else R.string.starred))
             },
-            is_starred = is_starred,
+            is_starred = target_starred,
             on_mark_unread = {
                 show_action_sheet = false
                 if (!left_after_unread) {
@@ -3307,7 +3303,6 @@ private fun detail_overlays(
                 )
                 if (is_spam) {
                     if (mail_vm.begin_detail_action()) {
-                        if (!others_remain) is_spam_override = false
                         mail_vm.unmark_spam(
                             listOf(item_target),
                             sender_emails_hint = spam_sender_hint,
@@ -3317,7 +3312,6 @@ private fun detail_overlays(
                     }
                 } else {
                     request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
-                        if (!others_remain) is_spam_override = true
                         mail_vm.mark_spam(
                             listOf(sheet_report_target?.item_id ?: item_target),
                             sender_emails_hint = spam_sender_hint,
@@ -3337,7 +3331,6 @@ private fun detail_overlays(
                         in_spam = is_spam,
                     )
                     if (!is_spam) {
-                        is_spam_override = true
                         on_back()
                     }
                 }
