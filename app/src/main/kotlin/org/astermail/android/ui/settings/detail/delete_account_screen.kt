@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import org.astermail.android.R
+import org.astermail.android.auth.request_passkey_json
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
@@ -56,6 +58,7 @@ import org.astermail.android.design.components.AsterCard
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.settings.DeleteAccountUiState
 import org.astermail.android.settings.DeleteAccountViewModel
+import org.astermail.android.settings.host_activity
 import org.astermail.android.settings.is_valid_totp_or_backup_code
 import org.astermail.android.settings.matches_delete_confirm_word
 
@@ -66,6 +69,7 @@ fun DeleteAccountScreen(
     view_model: DeleteAccountViewModel = hiltViewModel(),
 ) {
     val state by view_model.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     LaunchedEffect(state.success) {
         if (state.success) on_deleted()
@@ -79,7 +83,10 @@ fun DeleteAccountScreen(
         on_totp_change = view_model::set_totp_code,
         on_retry_totp_status = view_model::load_totp_status,
         on_confirm_phrase_change = view_model::set_confirm_phrase,
-        on_submit = view_model::submit,
+        on_submit = {
+            val host = context.host_activity() ?: context
+            view_model.submit(get_credential = { json -> request_passkey_json(host, json) })
+        },
     )
 }
 

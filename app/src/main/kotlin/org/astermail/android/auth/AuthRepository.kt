@@ -25,6 +25,7 @@ import org.astermail.android.BuildConfig
 import org.astermail.android.guard.guard_step_up_rejection
 import org.astermail.android.settings.account_proof_prompts
 import org.astermail.android.settings.reauth_demand_of
+import org.astermail.android.settings.run_with_reauth
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.astermail.android.R
@@ -82,6 +83,7 @@ import org.astermail.android.api.recovery.RecoveryApi
 import org.astermail.android.api.recovery.RecoveryShareData
 import org.astermail.android.api.recovery.SaveRecoveryBackupRequest
 import org.astermail.android.api.recovery.UnlockInactiveWithCodeRequest
+import org.astermail.android.api.security.StepUpKeyAssertion
 import org.astermail.android.api.settings.ChangePasswordRequest
 import org.astermail.android.api.settings.SettingsApi
 import org.astermail.android.crypto.CryptoNative
@@ -3640,17 +3642,32 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    private fun check_same_account(owner: String?) {
+        if (session_key_store.get_user_id() != owner) {
+            throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
+        }
+    }
+
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
-    suspend fun delete_account(password: String, totp_code: String? = null): Result<Unit> = runCatching {
+    suspend fun delete_account(
+        password: String,
+        totp_code: String? = null,
+        key_assertion: suspend () -> StepUpKeyAssertion,
+    ): Result<Unit> = runCatching {
         require(password.isNotBlank()) { "password required" }
+        val owner = session_key_store.get_user_id()
         val password_hash = derive_password_hash_b64(password)
             ?: throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
-        auth_api.delete_account(
-            DeleteAccountRequest(
-                password_hash = password_hash,
-                totp_code = totp_code?.takeIf { it.isNotBlank() },
-            ),
-        )
+        run_with_reauth(password_hash, totp_code, key_assertion) { proof ->
+            check_same_account(owner)
+            auth_api.delete_account(
+                DeleteAccountRequest(
+                    password_hash = proof.password_hash,
+                    totp_code = proof.totp_code,
+                    hardware_key_assertion = proof.hardware_key_assertion,
+                ),
+            )
+        }
         withContext(NonCancellable) {
             withContext(Dispatchers.IO) {
                 val current_id = session_key_store.get_user_id()

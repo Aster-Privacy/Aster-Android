@@ -39,6 +39,8 @@ import org.astermail.android.api.ApiError
 import org.astermail.android.api.totp.TotpApi
 import org.astermail.android.api.totp.TotpStatusResponse
 import org.astermail.android.auth.AuthRepository
+import org.astermail.android.auth.PasskeyCancelledException
+import org.astermail.android.auth.PasskeyFailedException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,7 +69,7 @@ class DeleteAccountViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun build() = DeleteAccountViewModel(auth_repository, totp_api, mockk<Context>(relaxed = true))
+    private fun build() = DeleteAccountViewModel(auth_repository, totp_api, mockk(relaxed = true), mockk<Context>(relaxed = true))
 
     @Test
     fun `two factor status survives a transient error on open`() = runTest {
@@ -108,37 +110,67 @@ class DeleteAccountViewModelTest {
 
     private fun submit_with(typed: String) = runTest {
         coEvery { totp_api.status() } returns TotpStatusResponse(enabled = false)
-        coEvery { auth_repository.delete_account(any(), any()) } returns Result.success(Unit)
-        val vm = DeleteAccountViewModel(auth_repository, totp_api, german_context())
+        coEvery { auth_repository.delete_account(any(), any(), any()) } returns Result.success(Unit)
+        val vm = DeleteAccountViewModel(auth_repository, totp_api, mockk(relaxed = true), german_context())
         advanceUntilIdle()
         vm.set_password("correct horse")
         vm.set_confirm_phrase(typed)
-        vm.submit()
+        vm.submit { "" }
         advanceUntilIdle()
     }
 
     @Test
     fun `submit accepts the localized word in lower case`() {
         submit_with(" löschen ")
-        coVerify(exactly = 1) { auth_repository.delete_account("correct horse", null) }
+        coVerify(exactly = 1) { auth_repository.delete_account("correct horse", null, any()) }
     }
 
     @Test
     fun `submit accepts the english word in every locale`() {
         submit_with("delete")
-        coVerify(exactly = 1) { auth_repository.delete_account("correct horse", null) }
+        coVerify(exactly = 1) { auth_repository.delete_account("correct horse", null, any()) }
+    }
+
+    private fun failed_with(error: Throwable): String? {
+        var shown: String? = null
+        runTest {
+            coEvery { totp_api.status() } returns TotpStatusResponse(enabled = false)
+            coEvery { auth_repository.delete_account(any(), any(), any()) } returns Result.failure(error)
+            val context = german_context()
+            every { context.getString(R.string.reauth_key_check_failed) } returns "key failed"
+            val vm = DeleteAccountViewModel(auth_repository, totp_api, mockk(relaxed = true), context)
+            advanceUntilIdle()
+            vm.set_password("correct horse")
+            vm.set_confirm_phrase("delete")
+            vm.submit { "" }
+            advanceUntilIdle()
+            assertFalse(vm.state.value.success)
+            assertFalse(vm.state.value.is_submitting)
+            shown = vm.state.value.error
+        }
+        return shown
+    }
+
+    @Test
+    fun `a failed key check shows its reason`() {
+        assertEquals("key failed", failed_with(PasskeyFailedException()))
+    }
+
+    @Test
+    fun `a cancelled key check shows no error`() {
+        assertEquals(null, failed_with(PasskeyCancelledException()))
     }
 
     @Test
     fun `submit rejects other text`() = runTest {
         coEvery { totp_api.status() } returns TotpStatusResponse(enabled = false)
-        val vm = DeleteAccountViewModel(auth_repository, totp_api, german_context())
+        val vm = DeleteAccountViewModel(auth_repository, totp_api, mockk(relaxed = true), german_context())
         advanceUntilIdle()
         vm.set_password("correct horse")
         vm.set_confirm_phrase("LÖSCHE")
-        vm.submit()
+        vm.submit { "" }
         advanceUntilIdle()
         assertEquals("mismatch", vm.state.value.error)
-        coVerify(exactly = 0) { auth_repository.delete_account(any(), any()) }
+        coVerify(exactly = 0) { auth_repository.delete_account(any(), any(), any()) }
     }
 }
