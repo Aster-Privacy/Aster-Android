@@ -186,8 +186,8 @@ class SignOutSequenceTest {
         val body = body_of("suspend fun delete_account(")
         val wipe_start = body.indexOf("withContext(NonCancellable)")
         assertTrue(wipe_start >= 0)
-        assertTrue(body.indexOf("session_key_store.clear()") > wipe_start)
-        assertTrue(body.indexOf("auth_api.delete_account(") < wipe_start)
+        assertTrue(body.indexOf("auth_api.delete_account(") > wipe_start)
+        assertTrue(body.indexOf("session_key_store.clear()") > body.indexOf("auth_api.delete_account("))
     }
 
     @Test

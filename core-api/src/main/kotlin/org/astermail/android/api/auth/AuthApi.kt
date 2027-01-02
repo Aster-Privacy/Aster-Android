@@ -351,6 +351,7 @@ data class UserInfo(
 data class DeleteAccountRequest(
     val password_hash: String,
     val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable

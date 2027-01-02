@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.astermail.android.R
+import org.astermail.android.api.security.SecurityApi
 import org.astermail.android.api.totp.TotpApi
 import org.astermail.android.auth.AuthRepository
 
@@ -58,6 +59,7 @@ fun is_valid_totp_or_backup_code(code: String): Boolean {
 class DeleteAccountViewModel @Inject constructor(
     private val auth_repository: AuthRepository,
     private val totp_api: TotpApi,
+    private val security_api: SecurityApi,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -115,7 +117,7 @@ class DeleteAccountViewModel @Inject constructor(
         _state.value = _state.value.copy(show_password = !_state.value.show_password)
     }
 
-    fun submit() {
+    fun submit(get_credential: suspend (String) -> String) {
         val s = _state.value
         if (s.is_submitting) return
 
@@ -141,13 +143,24 @@ class DeleteAccountViewModel @Inject constructor(
 
         _state.value = s.copy(is_submitting = true, error = null)
         viewModelScope.launch {
-            val result = auth_repository.delete_account(s.password, code.takeIf { it.isNotBlank() })
+            val result = auth_repository.delete_account(s.password, code.takeIf { it.isNotBlank() }) {
+                collect_step_up_assertion({ security_api.step_up_assertion_options() }, get_credential)
+            }
             result.onSuccess {
                 _state.value = DeleteAccountUiState(success = true)
             }.onFailure { t ->
                 _state.value = _state.value.copy(
                     is_submitting = false,
-                    error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.failed_delete_account)),
+                    error = if (is_key_check_cancelled(t)) {
+                        null
+                    } else {
+                        key_check_error_text(context, t)
+                            ?: org.astermail.android.localized_api_error(
+                                context,
+                                t,
+                                context.getString(R.string.failed_delete_account),
+                            )
+                    },
                 )
             }
         }

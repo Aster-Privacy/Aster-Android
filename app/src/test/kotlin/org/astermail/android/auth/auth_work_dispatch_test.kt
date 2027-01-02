@@ -607,7 +607,7 @@ class auth_work_dispatch_test {
         val auth = repository(AccountStore(), SessionSnapshotStore(context))
         auth.schedule_sign_out_retry = {}
 
-        assertTrue(auth.delete_account("current-password").isSuccess)
+        assertTrue(auth.delete_account("current-password") { error("no key was asked for") }.isSuccess)
 
         assertTrue(PendingSignOutStore(context).all().isEmpty())
     }
@@ -740,9 +740,228 @@ class auth_work_dispatch_test {
     fun deleting_the_account_wipes_off_the_calling_thread() = runBlocking {
         every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
         every { session_key_store.clear() } answers { note_worker() }
-        val result = repository().delete_account("current-password")
+        val result = repository().delete_account("current-password") { error("no key was asked for") }
         assertTrue("${result.exceptionOrNull()}", result.isSuccess)
         assert_left(Thread.currentThread())
+    }
+
+    @Test
+    fun deleting_the_account_answers_a_key_request() = runBlocking {
+        val assertion = org.astermail.android.api.security.StepUpKeyAssertion(
+            raw_id = "credential",
+            response = org.astermail.android.api.auth.WebAuthnAssertionData("auth-data", "client-data", "signature"),
+            challenge_token = "token",
+        )
+        val sent = mutableListOf<org.astermail.android.api.auth.DeleteAccountRequest>()
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(capture(sent)) } answers {
+            if (sent.last().hardware_key_assertion == null) {
+                throw org.astermail.android.api.ApiError.ValidationError(listOf("key"), code = "SECURITY_KEY_REQUIRED")
+            }
+        }
+
+        val result = repository().delete_account("current-password") { assertion }
+
+        assertTrue("${result.exceptionOrNull()}", result.isSuccess)
+        assertEquals(listOf(null, assertion), sent.map { it.hardware_key_assertion })
+        assertEquals(1, sent.map { it.password_hash }.toSet().size)
+    }
+
+    @Test
+    fun switching_accounts_during_the_key_check_sends_nothing_more() = runBlocking {
+        var current = account_id
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        every { session_key_store.get_user_id() } answers { current }
+        coEvery { auth_api.delete_account(any()) } throws
+            org.astermail.android.api.ApiError.ValidationError(listOf("key"), code = "SECURITY_KEY_REQUIRED")
+
+        val result = repository().delete_account("current-password") {
+            current = "another-account"
+            org.astermail.android.api.security.StepUpKeyAssertion(
+                raw_id = "credential",
+                response = org.astermail.android.api.auth.WebAuthnAssertionData("auth-data", "client-data", "signature"),
+                challenge_token = "token",
+            )
+        }
+
+        assertTrue(result.isFailure)
+        coVerify(exactly = 1) { auth_api.delete_account(any()) }
+        verify(exactly = 0) { session_key_store.clear() }
+    }
+
+    @Test
+    fun switching_accounts_during_the_delete_request_keeps_the_new_account() = runBlocking {
+        val next_account = "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809"
+        var current = account_id
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        every { session_key_store.get_user_id() } answers { current }
+        coEvery { auth_api.delete_account(any()) } coAnswers { current = next_account }
+
+        val result = repository().delete_account("current-password") { error("no key was asked for") }
+
+        assertTrue("${result.exceptionOrNull()}", result.isSuccess)
+        verify(exactly = 0) { session_key_store.clear() }
+        coVerify(exactly = 0) { token_store.clear() }
+        verify(exactly = 0) { account_store.remove(next_account) }
+        verify(exactly = 0) { session_snapshot_store.remove(next_account) }
+        verify(exactly = 1) { account_store.remove(account_id) }
+        verify(exactly = 1) { session_snapshot_store.remove(account_id) }
+    }
+
+    @Test
+    fun leaving_the_screen_during_the_delete_request_still_removes_the_account() = runBlocking {
+        val sent = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(any()) } coAnswers {
+            sent.complete(Unit)
+            answer.await()
+        }
+        val auth = repository()
+
+        val caller = launch { auth.delete_account("current-password") { error("no key was asked for") } }
+        sent.await()
+        caller.cancel()
+        answer.complete(Unit)
+        caller.join()
+
+        verify(exactly = 1) { session_key_store.clear() }
+        verify(exactly = 1) { account_store.remove(account_id) }
+    }
+
+    private suspend fun delete_while_leaving(auth: AuthRepository, leave: Boolean) = kotlinx.coroutines.coroutineScope {
+        val sent = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(any()) } coAnswers {
+            sent.complete(Unit)
+            answer.await()
+        }
+        val caller = launch { auth.delete_account("current-password") { error("no key was asked for") } }
+        sent.await()
+        if (leave) caller.cancel()
+        answer.complete(Unit)
+        caller.join()
+    }
+
+    private fun save_another_account(): String {
+        val next_account = "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809"
+        val saved = org.astermail.android.storage.StoredAccount(id = next_account, email = "next@example.com", added_at = 1)
+        every { account_store.get_all() } returns listOf(saved)
+        every { account_store.account_exists(next_account) } returns true
+        every { session_snapshot_store.has(next_account) } returns true
+        every { session_snapshot_store.load(next_account) } returns
+            org.astermail.android.storage.SessionSnapshot(
+                token_access = "access",
+                token_refresh = "refresh",
+                csrf_token = null,
+                session_key = null,
+                passphrase = null,
+                identity_key = null,
+                encrypted_vault = null,
+                vault_nonce = null,
+                password_salt = null,
+                user_id = next_account,
+                user_email = null,
+                recovery_codes = null,
+                previous_keys = null,
+                legacy_keks = null,
+            )
+        return next_account
+    }
+
+    @Test
+    fun leaving_during_the_delete_request_opens_the_next_account() = runBlocking {
+        val next_account = save_another_account()
+        val auth = repository()
+        val switches = mutableListOf<String>()
+        val watcher = launch(Dispatchers.Unconfined) { auth.forced_account_switch.collect { switches += it } }
+
+        delete_while_leaving(auth, leave = true)
+        watcher.cancel()
+
+        assertEquals(next_account, auth.active_account_id.value)
+        assertEquals(listOf(next_account), switches)
+        assertFalse(auth.session_expired.value)
+    }
+
+    @Test
+    fun leaving_during_the_delete_request_returns_to_sign_in_without_another_account() = runBlocking {
+        val auth = repository()
+
+        delete_while_leaving(auth, leave = true)
+
+        assertFalse(auth.is_signed_in.value)
+        assertTrue(auth.session_expired.value)
+    }
+
+    @Test
+    fun staying_on_the_screen_lets_it_finish_the_deletion() = runBlocking {
+        save_another_account()
+        val auth = repository()
+        val switches = mutableListOf<String>()
+        val watcher = launch(Dispatchers.Unconfined) { auth.forced_account_switch.collect { switches += it } }
+
+        delete_while_leaving(auth, leave = false)
+        watcher.cancel()
+
+        assertEquals(emptyList<String>(), switches)
+        assertFalse(auth.session_expired.value)
+    }
+
+    @Test
+    fun leaving_the_screen_during_the_key_check_sends_nothing_more() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(any()) } throws
+            org.astermail.android.api.ApiError.ValidationError(listOf("key"), code = "SECURITY_KEY_REQUIRED")
+        val auth = repository()
+
+        val caller = launch {
+            auth.delete_account("current-password") {
+                asked.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        asked.await()
+        caller.cancel()
+        caller.join()
+
+        coVerify(exactly = 1) { auth_api.delete_account(any()) }
+        verify(exactly = 0) { session_key_store.clear() }
+    }
+
+    @Test
+    fun a_rejected_key_reads_as_a_failed_key_check() = runBlocking {
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(any()) } answers {
+            val sent = firstArg<org.astermail.android.api.auth.DeleteAccountRequest>()
+            val code = if (sent.hardware_key_assertion == null) "SECURITY_KEY_REQUIRED" else "INVALID_TWO_FACTOR_CODE"
+            throw org.astermail.android.api.ApiError.ValidationError(listOf("key"), code = code)
+        }
+
+        val result = repository().delete_account("current-password") {
+            org.astermail.android.api.security.StepUpKeyAssertion(
+                raw_id = "credential",
+                response = org.astermail.android.api.auth.WebAuthnAssertionData("auth-data", "client-data", "signature"),
+                challenge_token = "token",
+            )
+        }
+
+        assertTrue("${result.exceptionOrNull()}", result.exceptionOrNull() is PasskeyFailedException)
+        verify(exactly = 0) { session_key_store.clear() }
+    }
+
+    @Test
+    fun a_failed_key_check_keeps_the_account() = runBlocking {
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        coEvery { auth_api.delete_account(any()) } throws
+            org.astermail.android.api.ApiError.ValidationError(listOf("key"), code = "SECURITY_KEY_REQUIRED")
+
+        val result = repository().delete_account("current-password") { throw PasskeyCancelledException() }
+
+        assertTrue(result.exceptionOrNull() is PasskeyCancelledException)
+        verify(exactly = 0) { session_key_store.clear() }
     }
 
     @Test
