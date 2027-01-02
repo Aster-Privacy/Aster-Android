@@ -28,6 +28,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -278,11 +279,18 @@ class RatchetBootstrapService @Inject constructor(
     }
 
     suspend fun save_current_key_set(): KeySetSave {
-        withTimeoutOrNull(KEY_SET_SAVE_WAIT_MS) { run_lock.lock() } ?: return KeySetSave.UNREACHABLE
+        var is_locked = false
         return try {
-            with_publish_owner(owner_source) { save_key_set_locked() }
+            withTimeoutOrNull(KEY_SET_SAVE_WAIT_MS) {
+                run_lock.lock()
+                is_locked = true
+            }
+            if (!is_locked) return KeySetSave.UNREACHABLE
+            withContext(Dispatchers.Default) {
+                with_publish_owner(owner_source) { save_key_set_locked() }
+            }
         } finally {
-            run_lock.unlock()
+            if (is_locked) run_lock.unlock()
         }
     }
 

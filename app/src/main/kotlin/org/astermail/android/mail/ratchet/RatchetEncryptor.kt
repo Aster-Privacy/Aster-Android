@@ -253,7 +253,7 @@ class RatchetEncryptor @Inject constructor(
                 val bootstrap = stored_state?.bootstrap
                 if (bootstrap != null) {
                     val session_identity = bootstrap.recipient_identity_key ?: stored_state?.remote_identity_key
-                    val sender_identity_public = runCatching { address_directory.resolve_sender_identity(sender_email) }
+                    val sender_identity_public = runCatching { address_directory.check_sender_identity(sender_email) }
                         .getOrNull()
                         ?.identity_public
                         ?: session_key_store.get_ratchet_identity_public_b64()

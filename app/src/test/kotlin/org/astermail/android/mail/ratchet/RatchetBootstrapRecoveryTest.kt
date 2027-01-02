@@ -28,12 +28,16 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.keys.CurrentVaultResult
 import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.api.ratchet.AddressBundleUpload
 import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.CryptoNative
+import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.storage_rotation.StoredVaultServer
 import org.astermail.android.crypto.storage_rotation.VaultDraft
@@ -294,5 +298,56 @@ class RatchetBootstrapRecoveryTest {
         val store = store_with_unsaved_set(JSONObject())
         coEvery { keys_api.fetch_current_vault() } returns CurrentVaultResult.Unavailable
         assertEquals(KeySetSave.UNREACHABLE, service(store).save_current_key_set())
+    }
+
+    @Test
+    fun the_run_lock_is_free_after_a_save_is_cancelled() = runTest {
+        val store = store_with_unsaved_set(JSONObject())
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { keys_api.fetch_current_vault() } coAnswers {
+            started.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+        }
+        val running = service(store)
+        val first = launch { running.save_current_key_set() }
+        started.await()
+
+        assertEquals(KeySetSave.UNREACHABLE, running.save_current_key_set())
+        assertEquals(RatchetBootstrapOutcome.InFlight, running.bootstrap_if_needed())
+        first.cancelAndJoin()
+
+        coEvery { keys_api.fetch_current_vault() } returns CurrentVaultResult.Unavailable
+        assertTrue(running.bootstrap_if_needed() is RatchetBootstrapOutcome.Deferred)
+    }
+
+    @Test
+    fun an_address_entry_is_published_after_the_vault_is_written() = kotlinx.coroutines.runBlocking {
+        val alias = "second@aster.cx"
+        val store = store_with_unsaved_set(JSONObject())
+        store.put_user_email("person@astermail.org")
+        val server = StoredVaultServer(JSONObject())
+        val saver = service(store, updates_to(server))
+        val writes_before_upload = mutableListOf<Int>()
+        coEvery { ratchet_api.upload_address_bundle(any()) } answers {
+            writes_before_upload.add(server.puts)
+            AddressBundleUpload.Accepted(active = true)
+        }
+        val directory = AddressIdentityDirectory(
+            store,
+            ratchet_api,
+            mockk(relaxed = true),
+            token_store = token_store,
+            saved_keys = SavedKeySetCheck(store),
+            key_saver = javax.inject.Provider { saver },
+        )
+
+        val sender = directory.resolve_sender_identity(alias)
+
+        assertEquals(listOf(1), writes_before_upload)
+        assertEquals(store.get_ratchet_identity_jwk(), server.vault.getString("ratchet_identity_key"))
+        assertEquals(
+            AddressIdentity.derive_sender_identity(store.get_ratchet_identity_jwk(), alias)?.identity_public,
+            sender?.identity_public,
+        )
     }
 }

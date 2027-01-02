@@ -998,6 +998,45 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
+    fun `the check before sending lists recipients without waiting for a save`() = kotlinx.coroutines.runBlocking {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        coEvery { saver.save_current_key_set() } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        val directory = io.mockk.spyk(directory_with_saved(peer_source, saver))
+        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any(), any(), any()) } returns null
+        val state_store = mockk<RatchetStateStore>(relaxed = true)
+        coEvery { state_store.load(any()) } returns RatchetState(
+            conversation_id = conversation_id,
+            dh_keypair = RatchetDhKeyPair("dh-public", "dh-secret"),
+            root_key = "root",
+            bootstrap = BootstrapData(
+                ephemeral_key = "ephemeral",
+                sender_identity_key = "earlier-identity",
+                recipient_identity_key = "peer-identity",
+            ),
+        )
+        val encryptor = RatchetEncryptor(
+            state_store,
+            session_key_store,
+            ratchet_api,
+            mockk<RatchetStateSyncer>(relaxed = true),
+            ConversationLocks(),
+            mockk<org.astermail.android.api.keys.KeysApi>(relaxed = true),
+            identity_pins,
+            directory,
+            mockk<RatchetSenderKeyHeal>(relaxed = true),
+        )
+
+        val coverage = kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+            encryptor.check_post_quantum_coverage(alias, listOf(peer_alias))
+        }
+
+        assertEquals(listOf(peer_alias), coverage?.missing)
+        coVerify(exactly = 0) { saver.save_current_key_set() }
+        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
     fun `mail from an address is retried after an offline attempt`() = runTest {
         publish_other_identity()
         val saver = mockk<RatchetBootstrapService>()

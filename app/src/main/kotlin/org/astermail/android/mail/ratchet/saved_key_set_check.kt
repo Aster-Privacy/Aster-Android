@@ -24,6 +24,8 @@ package org.astermail.android.mail.ratchet
 import android.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.astermail.android.crypto.CryptoNative
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.storage_rotation.vault_generation
@@ -43,7 +45,10 @@ open class SavedKeySetCheck @Inject constructor(
     @Volatile
     private var last_checked: Checked? = null
 
-    open fun is_saved(source: AddressKeySource): Boolean {
+    open suspend fun is_saved(source: AddressKeySource): Boolean =
+        withContext(Dispatchers.Default) { check_saved(source) }
+
+    private fun check_saved(source: AddressKeySource): Boolean {
         val (encrypted_vault, nonce) = session_key_store.get_encrypted_vault() ?: return false
         val key_set = listOf(source.identity_public, source.signed_prekey_public, source.pq_identity_public)
         last_checked

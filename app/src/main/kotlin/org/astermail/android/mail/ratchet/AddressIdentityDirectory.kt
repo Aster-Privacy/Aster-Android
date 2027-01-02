@@ -248,7 +248,7 @@ open class AddressIdentityDirectory @Inject constructor(
             AddressIdentity.same_canonical_address(address, primary)
     }
 
-    private fun is_key_set_saved(source: AddressKeySource): Boolean = saved_keys?.is_saved(source) != false
+    private suspend fun is_key_set_saved(source: AddressKeySource): Boolean = saved_keys?.is_saved(source) != false
 
     private suspend fun save_keys_for_send() {
         val source = current_source() ?: return
@@ -543,9 +543,18 @@ open class AddressIdentityDirectory @Inject constructor(
         return DerivedAddressKey(jwk, public)
     }
 
-    suspend fun resolve_sender_identity(sender_email: String): DerivedAddressKey? {
+    suspend fun resolve_sender_identity(sender_email: String): DerivedAddressKey? =
+        sender_identity_for(sender_email) { sender_entry_state(it) }
+
+    suspend fun check_sender_identity(sender_email: String): DerivedAddressKey? =
+        sender_identity_for(sender_email) { address_entry_state(it) }
+
+    private suspend fun sender_identity_for(
+        sender_email: String,
+        entry_state: suspend (String) -> AddressEntryState,
+    ): DerivedAddressKey? {
         if (is_primary_address(sender_email)) return account_sender_identity()
-        return when (sender_entry_state(sender_email)) {
+        return when (entry_state(sender_email)) {
             AddressEntryState.FAILED -> confirm_sender_identity(sender_email)
             AddressEntryState.INACTIVE -> account_sender_identity()
             AddressEntryState.ACTIVE ->
@@ -587,7 +596,10 @@ open class AddressIdentityDirectory @Inject constructor(
         return DerivedAddressKey(own.identity_jwk, own.identity_public)
     }
 
-    private fun unsaved_sender_set(local_sets: List<AddressKeySet>, published: PrekeyBundleResponse): AddressKeySet? {
+    private suspend fun unsaved_sender_set(
+        local_sets: List<AddressKeySet>,
+        published: PrekeyBundleResponse,
+    ): AddressKeySet? {
         val source = current_source() ?: return null
         if (is_key_set_saved(source)) return null
         return local_sets.firstOrNull { it.identity_public == published.kem_identity_key }
