@@ -347,7 +347,7 @@ class RecoveryLaneKeyStoreSealedRowsTest {
         }
     }
 
-    private fun TestScope.reporting_service(store: RecoveryLaneKeyStore, sent: MutableList<Int>): RatchetBootstrapService {
+    private fun TestScope.reporting_service(store: RecoveryLaneKeyStore, sent: MutableList<Int?>): RatchetBootstrapService {
         every { session.get_user_id() } returns "user-a"
         coEvery { api.report_envelope_capability(any()) } answers {
             sent.add(firstArg<ReportEnvelopeCapabilityRequest>().recovery_lane_version)
@@ -377,7 +377,7 @@ class RecoveryLaneKeyStoreSealedRowsTest {
         every { session.get_ratchet_pq_identity_public() } returns pq_public
         hold(account.vault())
         val store = serve(identity_sealed_row(account))
-        val sent = mutableListOf<Int>()
+        val sent = mutableListOf<Int?>()
         val service = reporting_service(store, sent)
         withContext(PublishOwner("user-a") { "user-a" }) {
             call_private_suspend(service, "report_capability", "user-a", account.public, pq_public, false, false)
