@@ -147,6 +147,20 @@ class toast_window_action_test {
     }
 
     @Test
+    fun a_visible_toast_follows_the_keyboard() {
+        val resting = toast_window_spec_for(ToastEdge.bottom, status_top_px = 80, bottom_inset_px = 48, clearance_px = 200, band_px = 300)
+        val typing = toast_window_spec_for(ToastEdge.bottom, status_top_px = 80, bottom_inset_px = 900, clearance_px = 60, band_px = 300)
+        var ledger = toast_window_step(toast_window_ledger(), wants_window = true, generation = 1, idle = true, spec = resting)
+        ledger = toast_window_step(ledger, wants_window = true, generation = 1, idle = false, spec = typing)
+        assertEquals(typing, ledger.spec)
+        ledger = toast_window_step(ledger, wants_window = true, generation = 2, idle = false, spec = resting)
+        assertEquals(resting, ledger.spec)
+        assertEquals(1, ledger.adds)
+        assertEquals(0, ledger.removes)
+        assertEquals(2, ledger.relayouts)
+    }
+
+    @Test
     fun an_edge_change_mid_toast_never_moves_the_visible_window() {
         val bottom_spec = toast_window_spec(ToastEdge.bottom, height_px = 520, offset_px = 48, secure = false)
         var ledger = toast_window_step(toast_window_ledger(), wants_window = true, generation = 1, idle = true, spec = top_spec)
