@@ -229,7 +229,7 @@ class AuthRepositoryKeyRepairTest {
             vault_kdf_iterations = VaultKdf.DEFAULT_ITERATIONS,
         )
         val restored = build_repository(recovery_api).restore_inactive_key_sets(old_passphrase)
-        restored to recovery_api
+        restored.restored to recovery_api
     }
 
     @Test
