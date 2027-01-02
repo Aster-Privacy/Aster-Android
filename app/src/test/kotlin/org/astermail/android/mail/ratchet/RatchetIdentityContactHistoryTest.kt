@@ -341,21 +341,9 @@ class RatchetIdentityContactHistoryTest {
     }
 
     private suspend fun accept_on_send(entry: PrekeyBundleResponse) {
-        val method = RatchetEncryptor::class.java.getDeclaredMethod(
-            "verify_identity_pin",
-            String::class.java,
-            String::class.java,
-            PrekeyBundleResponse::class.java,
-            Continuation::class.java,
-        )
-        method.isAccessible = true
         val encryptor = send_encryptor()
-        val rejected = runCatching {
-            suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
-                method.invoke(encryptor, own_conversation, peer_alias, entry, cont)
-            }
-        }
-        assertTrue(rejected.isFailure)
+        val rejected = runCatching { encryptor.verify_identity_pin(own_conversation, peer_alias, entry) }
+        assertTrue(rejected.exceptionOrNull() is RatchetIdentityPinException)
         assertTrue(store.acknowledge_sender(peer_alias).isNotEmpty())
         assertEquals(fp(entry.kem_identity_key), store.pinned_fingerprint(own_conversation))
     }

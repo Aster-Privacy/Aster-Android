@@ -770,6 +770,12 @@ class RatchetOwnerKeyPinTest {
             assertEquals(prefix, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
             broken_prefix = null
         }
+        values.clear()
+        sign_in()
+        store.mark_sent_to(contact, null)
+        broken_prefix = "sentto_"
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+        broken_prefix = null
     }
 
     @Test

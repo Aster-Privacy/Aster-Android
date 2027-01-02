@@ -693,7 +693,7 @@ class RatchetEncryptor @Inject constructor(
     private fun late_owner_pin(conversation_id: String, recipient_email: String, resolved: ResolvedRecipientBundle): Boolean =
         resolved.owner_pin == OwnerPinStatus.FIRST && contact_identity_known(conversation_id, recipient_email)
 
-    private suspend fun verify_identity_pin(
+    internal suspend fun verify_identity_pin(
         conversation_id: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
