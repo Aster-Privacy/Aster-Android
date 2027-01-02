@@ -52,7 +52,7 @@ fun json_strings(array: JSONArray?): List<String> {
     return (0 until array.length()).mapNotNull { array.optString(it, "").takeIf { value -> value.isNotEmpty() } }
 }
 
-private fun unique_non_empty(values: List<String?>): List<String> {
+internal fun unique_non_empty(values: List<String?>): List<String> {
     val seen = mutableSetOf<String>()
     val result = mutableListOf<String>()
     for (value in values) {
