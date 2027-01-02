@@ -187,6 +187,7 @@ class RatchetBootstrapService @Inject constructor(
     private var retry_job: Job? = null
     private var retry_user_id: String? = null
     private var last_scheduled_at_ms: Long = 0L
+    private val repair_wait = RepairWait()
 
     fun is_bundle_confirmed(user_id: String): Boolean = confirmed_user_ids.contains(user_id)
 
@@ -205,6 +206,8 @@ class RatchetBootstrapService @Inject constructor(
             val same_user = retry_user_id == user_id
             if (same_user && retry_job?.isActive == true) return
             val now = now_ms()
+            if (bypass_debounce) repair_wait.clear()
+            if (repair_wait.is_waiting(user_id, stored_vault_nonce(), now)) return
             if (same_user &&
                 !bypass_debounce &&
                 now - last_scheduled_at_ms in 0 until RATCHET_BOOTSTRAP_FOREGROUND_DEBOUNCE_MS
@@ -231,9 +234,22 @@ class RatchetBootstrapService @Inject constructor(
             debug_log("bootstrap attempt $attempt outcome=$outcome")
             if (outcome == RatchetBootstrapOutcome.OwnerChanged) return
             if (outcome.bundle_confirmed || !is_foreground()) return
+            if (repair_wait.is_waiting(user_id, stored_vault_nonce(), System.currentTimeMillis())) return
             delay(ratchet_bootstrap_retry_delay_ms(attempt))
             attempt += 1
             if (!is_foreground()) return
+        }
+    }
+
+    private fun stored_vault_nonce(): String? = session_key_store.get_encrypted_vault()?.second
+
+    private fun note_repair_outcome(outcome: VaultUpdateOutcome) {
+        val user_id = session_key_store.get_user_id() ?: return
+        if (outcome is VaultUpdateOutcome.Failed && outcome.reason == key_history_full) {
+            repair_wait.start(user_id, stored_vault_nonce(), System.currentTimeMillis())
+            debug_log("the key history is full, so the repair waits")
+        } else {
+            repair_wait.clear()
         }
     }
 
@@ -959,6 +975,7 @@ class RatchetBootstrapService @Inject constructor(
                 ?.let { vault_json.put("ratchet_identity_public", base64_encode(it)) }
             VaultEdit.CHANGED
         }
+        note_repair_outcome(outcome)
 
         val prekey = adopted_prekey
         val fresh_pq = generated

@@ -145,6 +145,21 @@ class RatchetBundlePublishPolicyTest {
     }
 
     @Test
+    fun a_refused_repair_waits_ten_minutes_for_one_account_and_one_vault() {
+        val wait = RepairWait()
+        assertFalse(wait.is_waiting("user-1", "nonce-1", 0))
+
+        wait.start("user-1", "nonce-1", 1_000)
+        assertTrue(wait.is_waiting("user-1", "nonce-1", 1_000 + RATCHET_REPAIR_WAIT_MS - 1))
+        assertFalse(wait.is_waiting("user-1", "nonce-1", 1_000 + RATCHET_REPAIR_WAIT_MS))
+        assertFalse(wait.is_waiting("user-2", "nonce-1", 2_000))
+        assertFalse(wait.is_waiting("user-1", "nonce-2", 2_000))
+
+        wait.clear()
+        assertFalse(wait.is_waiting("user-1", "nonce-1", 2_000))
+    }
+
+    @Test
     fun retry_delay_backs_off_and_caps() {
         assertEquals(5_000L, ratchet_bootstrap_retry_delay_ms(0))
         assertEquals(10_000L, ratchet_bootstrap_retry_delay_ms(1))
