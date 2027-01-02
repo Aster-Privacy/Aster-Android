@@ -2,6 +2,6 @@
 <resources>
     <string name="key_review_title">एन्क्रिप्शन कुंजी की पुष्टि नहीं हुई</string>
     <string name="key_review_message">इस डिवाइस ने %1$s की एन्क्रिप्शन कुंजी की पुष्टि नहीं की है। जारी रखने से पहले, किसी दूसरे तरीके से उनके साथ फिंगरप्रिंट का मिलान करें।</string>
-    <string name="key_review_detail">%1$s का मौजूदा फिंगरप्रिंट: %2$s।</string>
+    <string name="key_review_detail">%1$s का मौजूदा फिंगरप्रिंट:</string>
     <string name="key_review_confirm">कुंजी पर भरोसा करें</string>
 </resources>

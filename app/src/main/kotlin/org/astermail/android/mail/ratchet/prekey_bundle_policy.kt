@@ -210,7 +210,7 @@ suspend fun seal_pgp_for_recipients(
     fetch_public_key: suspend (String) -> String?,
     is_owner_key_trusted: (String, String) -> Boolean,
     require_compared: (String) -> Unit,
-    require_usable_key: (String, String) -> Unit,
+    require_usable_key: suspend (String, String) -> Unit,
     can_encrypt_to: (String) -> Boolean,
     encrypt_and_sign: (List<String>) -> String?,
 ): String {
@@ -267,9 +267,11 @@ fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
 
 enum class AccountKeyStanding { PROVEN, APPROVED, UNPROVEN }
 
-fun require_usable_account_key(pins: RatchetIdentityPinStore, recipient: String, served: String?) {
-    if (pins.account_key_standing(recipient, served.orEmpty()) == AccountKeyStanding.UNPROVEN) {
-        throw AccountKeyReviewException(recipient, served.orEmpty())
+suspend fun require_usable_account_key(pins: RatchetIdentityPinStore, recipient: String, served: String?) {
+    when (pins.account_key_standing(recipient, served.orEmpty())) {
+        AccountKeyStanding.PROVEN -> Unit
+        AccountKeyStanding.APPROVED -> note_account_key_use(recipient, served.orEmpty())
+        AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient, served.orEmpty())
     }
 }
 

@@ -148,10 +148,17 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             ),
             message = shown_reason + unsigned_text + "\n\n" + detail_text + waiting_text,
             footer = {
-                org.astermail.android.design.components.AsterDialogOutlineButton(
-                    label = stringResource(R.string.discard),
-                    onClick = { mail_vm.discard_failed_send(failed_id) },
-                )
+                if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.KEY_REVIEW) {
+                    org.astermail.android.design.components.AsterDialogOutlineButton(
+                        label = stringResource(R.string.two_factor_prompt_later),
+                        onClick = { mail_vm.dismiss_failed_send(failed_id) },
+                    )
+                } else {
+                    org.astermail.android.design.components.AsterDialogOutlineButton(
+                        label = stringResource(R.string.discard),
+                        onClick = { mail_vm.discard_failed_send(failed_id) },
+                    )
+                }
                 if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.POST_QUANTUM ||
                     open_failed_send.reason == org.astermail.android.mail.SendFailureReason.POST_QUANTUM_UNVERIFIED
                 ) {
@@ -231,4 +238,5 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
 @Composable
 fun key_review_text(contact: String, fingerprint: String): String =
     stringResource(R.string.key_review_message, contact) + "\n\n" +
-        stringResource(R.string.key_review_detail, contact, fingerprint.uppercase(java.util.Locale.ROOT).chunked(4).joinToString(" "))
+        stringResource(R.string.key_review_detail, contact) + "\n" +
+        "\u2066" + fingerprint.uppercase(java.util.Locale.ROOT).chunked(4).joinToString(" ") + "\u2069"

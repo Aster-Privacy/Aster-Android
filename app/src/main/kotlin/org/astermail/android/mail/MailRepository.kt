@@ -2938,10 +2938,10 @@ class MailRepository @Inject constructor(
         row: PendingSendEntity,
         recipients: Triple<List<String>, List<String>, List<String>>,
         attachments: List<ExternalAttachmentPayload>,
-    ) {
+    ): Boolean {
         val current_draft_id = runCatching { pending_send_dao().get_by_id(pending_id)?.draft_id }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: row.draft_id?.takeIf { it.isNotBlank() }
-        if (attachments.isEmpty() && current_draft_id != null) return
+        if (attachments.isEmpty() && current_draft_id != null) return true
         val saved_id = runCatching {
             save_draft(
                 subject = row.subject,
@@ -2960,7 +2960,25 @@ class MailRepository @Inject constructor(
         if (!saved_id.isNullOrBlank() && saved_id != current_draft_id) {
             runCatching { pending_send_dao().update_draft_id(pending_id, saved_id) }
         }
+        return !saved_id.isNullOrBlank()
     }
+
+    private val postponed_failure_ids: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private suspend fun keeps_copy_of_failed_send(pending_id: String): Boolean = runCatching {
+        val row = pending_send_dao().get_readable(pending_id) ?: return@runCatching false
+        if (!row.thread_token.isNullOrBlank() || !row.reply_to_id.isNullOrBlank()) return@runCatching true
+        preserve_failed_send_draft(
+            pending_id,
+            row,
+            Triple(
+                decode_outbox_recipients(outbox_json, row.to_json, "to"),
+                decode_outbox_recipients(outbox_json, row.cc_json, "cc"),
+                decode_outbox_recipients(outbox_json, row.bcc_json, "bcc"),
+            ),
+            load_outbox_attachments(row.attachments_json),
+        )
+    }.getOrDefault(false)
 
     private suspend fun await_sending_keys() {
         await_keys_settled(
@@ -3150,6 +3168,7 @@ class MailRepository @Inject constructor(
         )
 
     private fun forget_send_failure(pending_id: String) {
+        postponed_failure_ids.remove(pending_id)
         runCatching {
             send_failure_prefs.edit()
                 .remove(SEND_FAILURE_REASON_PREFIX + pending_id)
@@ -3200,6 +3219,7 @@ class MailRepository @Inject constructor(
         held_positions: List<Int> = emptyList(),
         review_fingerprint: String? = null,
     ) {
+        postponed_failure_ids.remove(pending_id)
         runCatching {
             send_failure_prefs.edit()
                 .putString(SEND_FAILURE_REASON_PREFIX + pending_id, reason.code)
@@ -3240,7 +3260,7 @@ class MailRepository @Inject constructor(
     private suspend fun refresh_failed_send_count() {
         val failed = (owned_failed_rows() ?: return).sortedBy { it.created_at_ms }
         _failed_send_count.value = failed.size
-        val acknowledged = acknowledged_failure_ids()
+        val acknowledged = acknowledged_failure_ids() + postponed_failure_ids
         val open = failed.filterNot { it.id in acknowledged }
         _failed_send_notice.value = open.firstOrNull()?.let { failed_send_notice_for(it, open.size - 1) }
     }
@@ -3330,6 +3350,12 @@ class MailRepository @Inject constructor(
     }
 
     suspend fun dismiss_failed_send(pending_id: String) {
+        if (stored_failure_reason(pending_id) == SendFailureReason.KEY_REVIEW) {
+            postponed_failure_ids.add(pending_id)
+            settle_send_problem()
+            if (!keeps_copy_of_failed_send(pending_id)) return
+            if (pending_id !in postponed_failure_ids) return
+        }
         runCatching {
             send_failure_prefs.edit()
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() + pending_id)

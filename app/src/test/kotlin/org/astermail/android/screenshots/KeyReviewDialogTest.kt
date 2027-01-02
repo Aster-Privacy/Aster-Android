@@ -106,4 +106,20 @@ class KeyReviewDialogTest {
         verify(exactly = 1) { mail_vm.approve_account_key_and_retry("send_1", "user_1", contact, fingerprint) }
         verify(exactly = 0) { mail_vm.discard_failed_send(any()) }
     }
+
+    @Test
+    fun `not now keeps the message`() {
+        show()
+        compose.onNodeWithText("Not now").performClick()
+        verify(exactly = 1) { mail_vm.dismiss_failed_send("send_1") }
+        verify(exactly = 0) { mail_vm.discard_failed_send(any()) }
+        compose.onNodeWithText("Discard").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the fingerprint stands on its own line`() {
+        show()
+        val shown = fingerprint.uppercase().chunked(4).joinToString(" ")
+        compose.onNodeWithText("\n\u2066$shown\u2069\n", substring = true).assertIsDisplayed()
+    }
 }

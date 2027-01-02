@@ -2,6 +2,6 @@
 <resources>
     <string name="key_review_title">Clave de cifrado sin confirmar</string>
     <string name="key_review_message">Este dispositivo no ha confirmado la clave de cifrado de %1$s. Antes de continuar, compara la huella con esa persona por otro medio.</string>
-    <string name="key_review_detail">Huella actual de %1$s: %2$s.</string>
+    <string name="key_review_detail">Huella actual de %1$s:</string>
     <string name="key_review_confirm">Confiar en la clave</string>
 </resources>

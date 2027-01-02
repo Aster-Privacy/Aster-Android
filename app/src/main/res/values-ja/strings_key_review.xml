@@ -2,6 +2,6 @@
 <resources>
     <string name="key_review_title">暗号化鍵が未確認です</string>
     <string name="key_review_message">このデバイスでは %1$s の暗号化鍵がまだ確認されていません。続ける前に、別の方法で相手とフィンガープリントを照合してください。</string>
-    <string name="key_review_detail">%1$s の現在のフィンガープリント: %2$s。</string>
+    <string name="key_review_detail">%1$s の現在のフィンガープリント:</string>
     <string name="key_review_confirm">鍵を信頼する</string>
 </resources>
