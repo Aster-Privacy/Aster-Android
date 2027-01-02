@@ -6953,6 +6953,64 @@ class SettingsViewModelTest {
         assertEquals(false, vm.state.value.wkd_status?.published)
     }
 
+    private suspend fun TestScope.keyserver_account(key_address: String, email: String) {
+        val generated = org.astermail.android.crypto.PgpKeyGenerator.generate("U", key_address, "pw".toCharArray())
+        coEvery { auth_api.me() } returns UserInfo(user_id = "u1", username = "user", email = email)
+        coEvery { encryption_api.export_public_key() } returns
+            org.astermail.android.api.encryption.ExportKeyResponse(public_key_armored = generated.armored_public_key)
+        coEvery { encryption_api.publish_to_keyserver(any()) } returns
+            org.astermail.android.api.encryption.PublishKeyResponse(success = true)
+        coEvery { preferences_api.get_encrypted_preferences() } returns EncryptedPreferencesResponse()
+        coEvery { preferences_api.get_preferences_raw() } returns "{}"
+        coEvery { preferences_api.get_preferences() } returns UserPreferences()
+        vm.load_profile(force = true)
+        vm.load_preferences(force = true)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `publishing to keyservers names the address and waits for confirmation`() = runTest {
+        keyserver_account("me@astermail.org", "me@astermail.org")
+
+        vm.toggle_keyserver_publishing()
+        vm.state.first { it.keyserver_publish_address != null }
+
+        assertEquals("me@astermail.org", vm.state.value.keyserver_publish_address)
+        assertEquals(false, vm.state.value.preferences?.publish_to_keyservers)
+        coVerify(exactly = 0) { encryption_api.publish_to_keyserver(any()) }
+
+        vm.confirm_keyserver_publishing()
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.keyserver_publish_address)
+        assertEquals(true, vm.state.value.preferences?.publish_to_keyservers)
+        coVerify(exactly = 1) { encryption_api.publish_to_keyserver(listOf("me@astermail.org")) }
+    }
+
+    @Test
+    fun `canceling keyserver publishing sends nothing`() = runTest {
+        keyserver_account("me@astermail.org", "me@astermail.org")
+
+        vm.toggle_keyserver_publishing()
+        vm.state.first { it.keyserver_publish_address != null }
+        vm.dismiss_keyserver_publishing()
+        vm.confirm_keyserver_publishing()
+        advanceUntilIdle()
+
+        assertEquals(false, vm.state.value.preferences?.publish_to_keyservers)
+        coVerify(exactly = 0) { encryption_api.publish_to_keyserver(any()) }
+    }
+
+    @Test
+    fun `keyserver publishing uses the spelling the key carries`() = runTest {
+        keyserver_account("firstlast@astermail.org", "first.last@astermail.org")
+
+        vm.toggle_keyserver_publishing()
+        val state = vm.state.first { it.keyserver_publish_address != null }
+
+        assertEquals("firstlast@astermail.org", state.keyserver_publish_address)
+    }
+
     @Test
     fun `turning off key discovery asks for the password and sends it`() = runTest {
         coEvery { encryption_api.get_encryption_settings() } returns

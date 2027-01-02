@@ -126,6 +126,11 @@ data class KeyserverStatusResponse(
 )
 
 @Serializable
+data class PublishKeyserverRequest(
+    val addresses: List<String>,
+)
+
+@Serializable
 data class PublishKeyResponse(
     val success: Boolean = false,
     val url: String? = null,
@@ -214,7 +219,7 @@ interface EncryptionApi {
     suspend fun unpublish_from_wkd(
         proof: org.astermail.android.api.security.ReauthProofRequest? = null,
     ): PublishKeyResponse
-    suspend fun publish_to_keyserver(): PublishKeyResponse
+    suspend fun publish_to_keyserver(addresses: List<String>): PublishKeyResponse
     suspend fun republish_pgp_key(request: RepublishPgpKeyRequest): RepublishPgpKeyResponse
     suspend fun get_external_pgp_key(): ExternalPgpKeyInfo? = null
     suspend fun get_identity_key_status(): IdentityKeyStatus? = null
@@ -306,11 +311,11 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
         return decode_or_throw(response)
     }
 
-    override suspend fun publish_to_keyserver(): PublishKeyResponse {
+    override suspend fun publish_to_keyserver(addresses: List<String>): PublishKeyResponse {
         val response = client.http.post("${client.base_url}$crypto_base/keys/publish/keyserver") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
-            setBody(emptyMap<String, String>())
+            setBody(PublishKeyserverRequest(addresses))
         }
         return decode_or_throw(response)
     }

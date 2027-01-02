@@ -339,6 +339,7 @@ data class SettingsUiState(
     val wkd_status: org.astermail.android.api.encryption.WkdStatusResponse? = null,
     val wkd_status_load_failed: Boolean = false,
     val keyserver_status: org.astermail.android.api.encryption.KeyserverStatusResponse? = null,
+    val keyserver_publish_address: String? = null,
     val badges: List<Badge> = emptyList(),
     val badge_preferences: org.astermail.android.api.user.BadgePreferences? = null,
     val badges_loaded: Boolean = false,
@@ -5519,12 +5520,44 @@ class SettingsViewModel @Inject constructor(
 
     fun toggle_keyserver_publishing() {
         val current = _state.value.preferences ?: return
-        val new_value = !current.publish_to_keyservers
-        save_preferences(current.copy(publish_to_keyservers = new_value))
-        if (!new_value) return
+        if (current.publish_to_keyservers) {
+            save_preferences(current.copy(publish_to_keyservers = false))
+            return
+        }
+        viewModelScope.launch {
+            val address = keyserver_address()
+            if (address == null) {
+                _state.update { it.copy(action_result = context.getString(R.string.keyserver_publish_failed)) }
+                return@launch
+            }
+            _state.update { it.copy(keyserver_publish_address = address) }
+        }
+    }
+
+    private suspend fun keyserver_address(): String? {
+        val email = _state.value.user?.email?.takeIf { it.isNotBlank() }
+            ?: account_store.get_current()?.email?.takeIf { it.isNotBlank() }
+            ?: return null
+        val armored_key = export_public_key_now() ?: return null
+        val key_addresses = withContext(Dispatchers.Default) {
+            org.astermail.android.crypto.pgp_key_user_emails(armored_key)
+        }
+        return key_addresses.firstOrNull { it.equals(email.trim(), ignoreCase = true) }
+            ?: key_addresses.firstOrNull { org.astermail.android.crypto.same_mailbox(it, email) }
+    }
+
+    fun dismiss_keyserver_publishing() {
+        _state.update { it.copy(keyserver_publish_address = null) }
+    }
+
+    fun confirm_keyserver_publishing() {
+        val address = _state.value.keyserver_publish_address ?: return
+        val current = _state.value.preferences ?: return
+        _state.update { it.copy(keyserver_publish_address = null) }
+        save_preferences(current.copy(publish_to_keyservers = true))
         viewModelScope.launch {
             val failed = try {
-                encryption_api.publish_to_keyserver()
+                encryption_api.publish_to_keyserver(listOf(address))
                 false
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t

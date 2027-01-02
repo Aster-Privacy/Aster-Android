@@ -490,6 +490,14 @@ fun EncryptionScreen(
         )
     }
 
+    state.keyserver_publish_address?.let { address ->
+        keyserver_publish_dialog(
+            address = address,
+            on_dismiss = { vm.dismiss_keyserver_publishing() },
+            on_confirm = { vm.confirm_keyserver_publishing() },
+        )
+    }
+
     if (show_export_private_dialog) {
         val context_export = context
         org.astermail.android.design.components.AsterDialog(
@@ -547,6 +555,38 @@ fun EncryptionScreen(
             },
         )
     }
+}
+
+@Composable
+internal fun keyserver_publish_dialog(
+    address: String,
+    on_dismiss: () -> Unit,
+    on_confirm: () -> Unit,
+) {
+    org.astermail.android.design.components.AsterDialog(
+        on_dismiss = on_dismiss,
+        title = stringResource(R.string.publish_to_keyservers),
+        message = stringResource(R.string.info_keyservers_desc),
+        body = {
+            Text(
+                text = address,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = AsterMaterial.colors.text_primary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        footer = {
+            org.astermail.android.design.components.AsterDialogOutlineButton(
+                label = stringResource(R.string.cancel),
+                onClick = on_dismiss,
+            )
+            org.astermail.android.design.components.AsterDialogPrimaryButton(
+                label = stringResource(R.string.continue_action),
+                onClick = on_confirm,
+            )
+        },
+    )
 }
 
 @Composable
