@@ -87,7 +87,7 @@ class RatchetOwnerKeyPinTest {
         every { prefs.getInt(any(), any()) } answers {
             read_value(firstArg()) as? Int ?: secondArg<Int>()
         }
-        every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
+        every { prefs.contains(any()) } answers { read_value(firstArg()) != null }
         every { prefs.all } answers { values.toMap() }
         return prefs
     }
