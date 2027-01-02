@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Şifreleme anahtarı onaylanmadı</string>
+    <string name="key_review_message">Bu cihaz, %1$s için şifreleme anahtarını onaylamadı. Devam etmeden önce parmak izini bu kişiyle başka bir yoldan karşılaştırın.</string>
+    <string name="key_review_detail">%1$s için geçerli parmak izi: %2$s.</string>
+    <string name="key_review_confirm">Anahtara güven</string>
+</resources>

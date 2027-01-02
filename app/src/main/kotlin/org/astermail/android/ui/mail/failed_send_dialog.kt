@@ -79,6 +79,10 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             )
             org.astermail.android.mail.SendFailureReason.ROUTE_CHANGED ->
                 stringResource(R.string.route_change_message, route_recipients.joinToString(", "))
+            org.astermail.android.mail.SendFailureReason.KEY_REVIEW -> key_review_text(
+                open_failed_send.held_recipients.firstOrNull().orEmpty(),
+                open_failed_send.review_fingerprint.orEmpty(),
+            )
             org.astermail.android.mail.SendFailureReason.KEY_UNCONFIRMED -> stringResource(
                 R.string.outbox_failed_reason_key_unconfirmed,
                 open_failed_send.held_recipients.ifEmpty { open_failed_send.recipients }.joinToString(", "),
@@ -109,6 +113,9 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
         val failed_id = open_failed_send.id
         val compared_contact = open_failed_send.held_recipients.firstOrNull()
             ?.takeIf { open_failed_send.reason == org.astermail.android.mail.SendFailureReason.COMPARISON_REQUIRED }
+        val reviewed_contact = open_failed_send.held_recipients.firstOrNull()
+            ?.takeIf { open_failed_send.reason == org.astermail.android.mail.SendFailureReason.KEY_REVIEW }
+        val reviewed_key = open_failed_send.review_fingerprint
         var compare_open by remember(failed_id) { mutableStateOf(false) }
         var hold by remember(failed_id) { mutableStateOf(SafetyNumberHold.COMPARE) }
         val safety_numbers = org.astermail.android.ui.safety.remember_safety_number_repository()
@@ -132,7 +139,13 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
         }
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { mail_vm.dismiss_failed_send(failed_id) },
-            title = stringResource(R.string.outbox_failed_title),
+            title = stringResource(
+                if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.KEY_REVIEW) {
+                    R.string.key_review_title
+                } else {
+                    R.string.outbox_failed_title
+                },
+            ),
             message = shown_reason + unsigned_text + "\n\n" + detail_text + waiting_text,
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
@@ -145,6 +158,18 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                     org.astermail.android.design.components.AsterDialogPrimaryButton(
                         label = stringResource(R.string.post_quantum_send_anyway),
                         onClick = { mail_vm.retry_failed_send(failed_id, allow_non_post_quantum = true) },
+                    )
+                } else if (reviewed_contact != null && !reviewed_key.isNullOrBlank()) {
+                    org.astermail.android.design.components.AsterDialogPrimaryButton(
+                        label = stringResource(R.string.key_review_confirm),
+                        onClick = {
+                            mail_vm.approve_account_key_and_retry(
+                                failed_id,
+                                open_failed_send.account,
+                                reviewed_contact,
+                                reviewed_key,
+                            )
+                        },
                     )
                 } else if (identity_change_pending) {
                     val failed_recipients = open_failed_send.recipients
@@ -202,3 +227,8 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
         )
     }
 }
+
+@Composable
+fun key_review_text(contact: String, fingerprint: String): String =
+    stringResource(R.string.key_review_message, contact) + "\n\n" +
+        stringResource(R.string.key_review_detail, contact, fingerprint.uppercase(java.util.Locale.ROOT).chunked(4).joinToString(" "))

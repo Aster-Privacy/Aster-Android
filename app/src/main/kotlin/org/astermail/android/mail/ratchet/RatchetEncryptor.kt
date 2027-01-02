@@ -56,6 +56,11 @@ class RecipientKeyUnconfirmedException(
     recipient: String,
 ) : RecipientKeyUntrustedException(recipient, "recipient key is not confirmed")
 
+class AccountKeyReviewException(
+    recipient: String,
+    val fingerprint: String,
+) : RecipientKeyUntrustedException(recipient, "recipient account key awaits a review")
+
 class RecipientComparisonRequiredException(
     recipient: String,
 ) : RatchetIdentityPinException(recipient, "recipient safety number awaits a comparison")
@@ -673,6 +678,7 @@ class RatchetEncryptor @Inject constructor(
                 "recipient prekey bundle carries no identity key",
             )
         }
+        val was_known = contact_identity_known(conversation_id, recipient_email)
         when (identity_pins.evaluate(conversation_id, recipient_email, bundle.kem_identity_key)) {
             IdentityPinOutcome.UNCHANGED -> Unit
             IdentityPinOutcome.FIRST_CONTACT ->
@@ -693,6 +699,7 @@ class RatchetEncryptor @Inject constructor(
                 )
             }
         }
+        if (was_known) identity_pins.hold_unconfirmed_account_key(recipient_email)
         record_sent_contact(recipient_email)
     }
 
@@ -938,6 +945,26 @@ class RatchetEncryptor @Inject constructor(
 
     fun is_known_recipient(sender_email: String, recipient_email: String): Boolean =
         recipient_is_known(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
+
+    private suspend fun has_open_account_key(conversation_id: String, recipient_email: String): Boolean =
+        !identity_pins.is_address_rooted(conversation_id) &&
+            identity_pins.hold_unconfirmed_account_key(recipient_email)
+
+    suspend fun refuses_account_key(sender_email: String, recipient_email: String): Boolean {
+        val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
+        if (!recipient_is_known(conversation_id, recipient_email)) return false
+        if (!has_open_account_key(conversation_id, recipient_email)) return true
+        val served = PrekeyBindingVerifier.owner_fingerprint(
+            fetch_verifying_key(recipient_email, require_answer = true),
+        ) ?: return true
+        val saved = identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
+        if (!owner_key_trusted(saved, served)) return true
+        return when (identity_pins.account_key_standing(recipient_email, served)) {
+            AccountKeyStanding.PROVEN -> true
+            AccountKeyStanding.APPROVED -> false
+            AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient_email, served)
+        }
+    }
 
     private fun recipient_is_known(conversation_id: String, recipient_email: String): Boolean {
         val reads = listOf(
@@ -1214,7 +1241,9 @@ class RatchetEncryptor @Inject constructor(
                     if (awaits_key_review) {
                         throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
                     }
-                    if (recipient_is_known(conversation_id, recipient_email)) {
+                    if (recipient_is_known(conversation_id, recipient_email) &&
+                        !has_open_account_key(conversation_id, recipient_email)
+                    ) {
                         throw RecipientEntryWithheldException(recipient_email)
                     }
                     throw RecipientEntryMissingException(recipient_email)

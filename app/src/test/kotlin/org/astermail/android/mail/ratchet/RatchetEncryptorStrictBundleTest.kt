@@ -479,6 +479,7 @@ class RatchetEncryptorStrictBundleTest {
                     own_public_key = sender_key.armored_public_key,
                     fetch_public_key = { recipient_key.armored_public_key },
                     is_owner_key_trusted = encryptor::owner_key_matches_pin,
+                    require_usable_key = { _, _ -> },
                     require_compared = { },
                     can_encrypt_to = PgpEncryptor::can_encrypt_to,
                     encrypt_and_sign = { keys ->
@@ -521,6 +522,7 @@ class RatchetEncryptorStrictBundleTest {
                         own_public_key = sender_key.armored_public_key,
                         fetch_public_key = { null },
                         is_owner_key_trusted = encryptor::owner_key_matches_pin,
+                        require_usable_key = { _, _ -> },
                         require_compared = { },
                         can_encrypt_to = PgpEncryptor::can_encrypt_to,
                         encrypt_and_sign = { "unused" },
@@ -922,5 +924,60 @@ class RatchetEncryptorStrictBundleTest {
         }.exceptionOrNull()
 
         assertTrue(thrown is RecipientLookupUnavailableException)
+    }
+
+    private suspend fun seal_to_open_key(standing: AccountKeyStanding, on_pgp: () -> Unit): Result<String?> {
+        val served = public_armor(generate_pgp_key())
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns PublicKeyResponse("kchaos", served)
+        every { identity_pins.is_peer_pinned(recipient_email) } returns true
+        coEvery { identity_pins.hold_unconfirmed_account_key(recipient_email) } returns true
+        every { identity_pins.account_key_standing(recipient_email, any()) } returns standing
+        val encryptor = new_encryptor()
+        return runCatching {
+            seal_internal_body_granted(
+                recipients = listOf(recipient_email),
+                allow_non_post_quantum = true,
+                seal_ratchet = {
+                    encryptor.encrypt_confirmed(
+                        sender_email,
+                        listOf(recipient_email),
+                        "wrapped body",
+                        allow_non_post_quantum = true,
+                        granted_identities = mapOf(recipient_email to recipient_identity_b64),
+                    )
+                },
+                seal_pgp = {
+                    on_pgp()
+                    "pgp"
+                },
+                is_known_recipient = { encryptor.refuses_account_key(sender_email, it) },
+            )
+        }
+    }
+
+    @Test
+    fun `a contact with no published keys is reviewed before the account key is used`() = runTest {
+        withhold_entry()
+        var sealed_with_pgp = false
+
+        val refused = seal_to_open_key(AccountKeyStanding.UNPROVEN) { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(refused is AccountKeyReviewException)
+        assertTrue((refused as AccountKeyReviewException).fingerprint.isNotBlank())
+        assertFalse(sealed_with_pgp)
+        assertEquals("pgp", seal_to_open_key(AccountKeyStanding.APPROVED) { sealed_with_pgp = true }.getOrThrow())
+        assertTrue(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a failed lookup asks for no review`() = runTest {
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+        var sealed_with_pgp = false
+
+        val refused = seal_to_open_key(AccountKeyStanding.UNPROVEN) { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertFalse(refused is AccountKeyReviewException)
+        assertFalse(is_permanent_send_failure_cause(refused))
+        assertFalse(sealed_with_pgp)
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Versleutelingssleutel niet bevestigd</string>
+    <string name="key_review_message">Dit apparaat heeft de versleutelingssleutel van %1$s niet bevestigd. Vergelijk de vingerafdruk op een andere manier met deze persoon voordat je doorgaat.</string>
+    <string name="key_review_detail">Huidige vingerafdruk van %1$s: %2$s.</string>
+    <string name="key_review_confirm">Sleutel vertrouwen</string>
+</resources>

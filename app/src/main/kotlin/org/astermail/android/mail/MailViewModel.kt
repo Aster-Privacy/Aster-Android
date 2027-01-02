@@ -8468,6 +8468,24 @@ class MailViewModel @Inject constructor(
         retry_failed_send(pending_id)
     }
 
+    suspend fun approve_account_key(account: String?, recipient: String, fingerprint: String): Boolean = try {
+        repository.approve_account_key(account, recipient, fingerprint)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    fun approve_account_key_and_retry(pending_id: String, account: String?, recipient: String, fingerprint: String) {
+        viewModelScope.launch {
+            if (approve_account_key(account, recipient, fingerprint)) {
+                retry_failed_send(pending_id)
+            } else {
+                emit_toast(context.getString(R.string.send_key_check_failed))
+            }
+        }
+    }
+
     fun accept_external_routes_and_retry(pending_id: String, recipients: List<String>) {
         viewModelScope.launch {
             val accepted = try {

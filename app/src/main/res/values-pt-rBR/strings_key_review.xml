@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Chave de criptografia não confirmada</string>
+    <string name="key_review_message">Este dispositivo não confirmou a chave de criptografia de %1$s. Antes de continuar, compare a impressão digital com essa pessoa por outro meio.</string>
+    <string name="key_review_detail">Impressão digital atual de %1$s: %2$s.</string>
+    <string name="key_review_confirm">Confiar na chave</string>
+</resources>

@@ -240,6 +240,8 @@ class MailRepositoryTest {
         every { pins.is_external_route_held(any()) } answers { firstArg<String>() in held_routes }
         coEvery { pins.accept_external_route(any()) } answers { held_routes.remove(firstArg<String>()) }
         every { pins.owner_key_pin(any()) } answers { owner_pins[firstArg<String>()] }
+        every { pins.account_key_standing(any(), any()) } returns
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN
         coEvery { pins.flag_owner_key_change(any(), any(), any()) } answers {
             flagged_owner_keys.add(firstArg<String>() to secondArg<String>())
             mockk(relaxed = true)
@@ -8725,5 +8727,155 @@ class MailRepositoryTest {
         repo.recipient_lock_statuses(listOf("friend@outside.example"))
 
         coVerify(exactly = 0) { keys_api.discover_external_keys_batch(any()) }
+    }
+
+    private val friend = "friend@astermail.org"
+    private val friend_keys by lazy {
+        org.astermail.android.crypto.PgpKeyGenerator.generate("Friend", friend, "pw".toCharArray())
+    }
+
+    private fun friend_fingerprint() = org.astermail.android.mail.ratchet.PrekeyBindingVerifier
+        .owner_fingerprint(friend_keys.armored_public_key)!!
+
+    private suspend fun known_from_mail(version: Int?): org.astermail.android.mail.ratchet.RatchetIdentityPinStore {
+        val own = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
+        every { session_key_store.get_identity_key() } returns own.armored_private_key
+        every { session_key_store.get_passphrase() } answers { "pw".toByteArray(Charsets.UTF_8) }
+        every { session_key_store.has_ratchet_keys() } returns true
+        every { session_key_store.get_user_id() } returns "user_1"
+        io.mockk.mockkObject(org.astermail.android.storage.SecurePrefs)
+        val prefs = in_memory_prefs()
+        every { org.astermail.android.storage.SecurePrefs.open(any(), any()) } returns prefs
+        val pins = org.astermail.android.mail.ratchet.RatchetIdentityPinStore(mockk(relaxed = true), session_key_store)
+        pins_override = pins
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(username = "friend", public_key = friend_keys.armored_public_key)
+        pins.remember_sender_identity(friend, java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }))
+        pins.hold_unconfirmed_account_key(friend)
+        serve_body_version(version)
+        return pins
+    }
+
+    private fun serve_body_version(version: Int?) {
+        val field = version?.let { ",\"x3dh_v\":$it" }.orEmpty()
+        val body = """{"type":"double_ratchet_v2","sender_identity_key":"k","recipients":{"$friend":{""" +
+            """"header":{"dh_public":"k","previous_chain_length":0,"message_number":0},""" +
+            """"ciphertext":"c","nonce":"n"$field}}}"""
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns body
+    }
+
+    private suspend fun queue_file(id: String): PendingSendOutcome {
+        pending_send_dao.upsert(
+            pending_row(id).copy(
+                account_id = "user_1",
+                attachments_json = attachments_json(attachment_payload()),
+            ),
+        )
+        return repo.run_pending_send(id)
+    }
+
+    private fun accept_sends(): MutableList<org.astermail.android.api.send.SimpleSendRequest> {
+        val sent = mutableListOf<org.astermail.android.api.send.SimpleSendRequest>()
+        coEvery { send_api.send_simple(capture(sent)) } returns
+            SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_1")
+        return sent
+    }
+
+    private fun open_as_friend(sealed: String?): String? = sealed?.let {
+        val armored = String(java.util.Base64.getDecoder().decode(it), Charsets.UTF_8)
+        runCatching {
+            org.astermail.android.crypto.PgpDecryptor.decrypt(armored, friend_keys.armored_private_key, "pw".toCharArray())
+        }.getOrNull()
+    }
+
+    @Test
+    fun `a file for an unconfirmed key goes out with an empty second copy when the message lists it`() = runTest {
+        known_from_mail(3)
+        val sent = accept_sends()
+
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_listed"))
+
+        val file = sent.single().attachments.single()
+        assertEquals(EMPTY_ATTACHMENT_META, open_as_friend(file.recipient_metas?.get(friend)))
+        assertNull(open_as_friend(file.recipient_encrypted_meta))
+    }
+
+    @Test
+    fun `a file on an older session goes out after one approval and the message is kept`() = runTest {
+        val pins = known_from_mail(2)
+        val sent = accept_sends()
+
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_old_session"))
+        assertTrue(sent.isEmpty())
+        repo.reconcile_pending_sends()
+        val notice = repo.failed_send_notice.value!!
+        assertEquals(SendFailureReason.KEY_REVIEW, notice.reason)
+        assertEquals(listOf(friend), notice.held_recipients)
+        assertEquals(friend_fingerprint(), notice.review_fingerprint)
+        assertNotNull(pending_send_dao.get_by_id("p_old_session")?.attachments_json)
+
+        assertFalse(repo.approve_account_key("user_2", friend, notice.review_fingerprint!!))
+        assertTrue(repo.approve_account_key(notice.account, friend, notice.review_fingerprint!!))
+        coEvery { send_api.send_simple(any()) } throws java.io.IOException("offline")
+        repo.retry_failed_send("p_old_session")
+        repo.run_pending_send("p_old_session")
+        assertEquals(
+            org.astermail.android.mail.ratchet.AccountKeyStanding.APPROVED,
+            pins.account_key_standing(friend, friend_fingerprint()),
+        )
+
+        val accepted = accept_sends()
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_old_session"))
+        assertTrue(open_as_friend(accepted.single().attachments.single().recipient_encrypted_meta)!!.contains("report.pdf"))
+        assertEquals(
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN,
+            pins.account_key_standing(friend, friend_fingerprint()),
+        )
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_next"))
+    }
+
+    @Test
+    fun `a confirmed contact gets the full second copy on every session version`() = runTest {
+        val pins = known_from_mail(null)
+        pins.record_owner_evidence(
+            friend,
+            java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }),
+            friend_fingerprint().lowercase(),
+        )
+        for (version in listOf(null, 2, 3, 5)) {
+            serve_body_version(version)
+            val sent = accept_sends()
+            assertEquals(PendingSendOutcome.SENT, queue_file("p_proven_$version"))
+            val file = sent.single().attachments.single()
+            assertTrue(open_as_friend(file.recipient_encrypted_meta)!!.contains("report.pdf"))
+            assertNull(file.recipient_metas)
+        }
+    }
+
+    @Test
+    fun `text to an unconfirmed contact needs no approval`() = runTest {
+        known_from_mail(2)
+        val sent = accept_sends()
+        pending_send_dao.upsert(pending_row("p_text").copy(account_id = "user_1"))
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_text"))
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `a scheduled message reports the key to approve`() = runTest {
+        known_from_mail(null)
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } throws
+            org.astermail.android.mail.ratchet.AccountKeyReviewException(friend, friend_fingerprint())
+
+        val refused = repo.schedule_email(
+            subject = "Later",
+            body_html = "<p>later</p>",
+            to = listOf(friend),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(1)).toString(),
+        ).exceptionOrNull()
+
+        assertEquals(friend_fingerprint(), key_review_of(refused)?.fingerprint)
+        coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
     }
 }

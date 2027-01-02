@@ -217,6 +217,7 @@ class PrekeyBundlePolicyTest {
         own_public_key = own_key,
         fetch_public_key = { keys[it] },
         is_owner_key_trusted = trusted,
+        require_usable_key = { _, _ -> },
         require_compared = { },
         can_encrypt_to = PgpEncryptor::can_encrypt_to,
         encrypt_and_sign = { list ->
@@ -252,6 +253,7 @@ class PrekeyBundlePolicyTest {
                 own_public_key = sender_key.armored_public_key,
                 fetch_public_key = { if (it == recipient_email) recipient_key.armored_public_key else null },
                 is_owner_key_trusted = { _, _ -> true },
+                require_usable_key = { _, _ -> },
                 require_compared = { },
                 can_encrypt_to = PgpEncryptor::can_encrypt_to,
                 encrypt_and_sign = {
@@ -330,6 +332,7 @@ class PrekeyBundlePolicyTest {
                 "recipient key"
             },
             is_owner_key_trusted = { _, _ -> true },
+            require_usable_key = { _, _ -> },
             require_compared = { },
             can_encrypt_to = { true },
             encrypt_and_sign = { "sealed" },
@@ -349,6 +352,7 @@ class PrekeyBundlePolicyTest {
                     "recipient key"
                 },
                 is_owner_key_trusted = { _, _ -> true },
+                require_usable_key = { _, _ -> },
                 require_compared = {
                     steps.add("comparison")
                     throw RecipientComparisonRequiredException(it)

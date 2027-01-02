@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">加密密钥未确认</string>
+    <string name="key_review_message">此设备尚未确认 %1$s 的加密密钥。继续之前，请通过其他方式与对方核对指纹。</string>
+    <string name="key_review_detail">%1$s 的当前指纹：%2$s。</string>
+    <string name="key_review_confirm">信任密钥</string>
+</resources>

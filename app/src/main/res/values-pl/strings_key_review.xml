@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Klucz szyfrowania niepotwierdzony</string>
+    <string name="key_review_message">To urządzenie nie potwierdziło klucza szyfrowania dla %1$s. Zanim przejdziesz dalej, porównaj odcisk klucza z tą osobą w inny sposób.</string>
+    <string name="key_review_detail">Bieżący odcisk klucza dla %1$s: %2$s.</string>
+    <string name="key_review_confirm">Zaufaj kluczowi</string>
+</resources>

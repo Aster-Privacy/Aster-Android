@@ -991,7 +991,14 @@ class RatchetDecryptor @Inject constructor(
                 SenderKeyRetirement.confirms(standing) &&
                 (continuity == SenderIdentityContinuity.KNOWN ||
                     (continuity == SenderIdentityContinuity.NEW && directory_confirmed))
-            if (trusted_bound_opening) record_account_bound(sender_email, recipient, received_at_us)
+            if (trusted_bound_opening) {
+                record_account_bound(sender_email, recipient, received_at_us)
+                recipient.ifp?.let { owner ->
+                    withContext(NonCancellable) {
+                        identity_pins.record_owner_evidence(sender_email, identity_key, owner)
+                    }
+                }
+            }
             val initial_floor = if (!account_bound_opening && final_state.account_unbound) {
                 account_bound_floor_verdict(sender_email, received_at_us)
             } else {

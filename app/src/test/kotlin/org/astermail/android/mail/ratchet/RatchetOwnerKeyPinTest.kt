@@ -488,4 +488,89 @@ class RatchetOwnerKeyPinTest {
         assertFalse(store.bootstrap_pending("bob@astermail.org", "m2"))
         assertEquals(BootstrapClaim.REPLAYED, store.claim_bootstrap("bob@astermail.org", identity, recipient, "m2"))
     }
+
+    private val first_identity = java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 })
+    private val later_identity = java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 5 })
+    private val contact = "peer@astermail.org"
+
+    private fun sign_in(account: String = "user_1") {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            java.util.Base64.getDecoder().decode(firstArg<String>())
+        }
+        val session = mockk<SessionKeyStore>(relaxed = true)
+        every { session.get_user_id() } returns account
+        every { session.get_user_email() } returns "me@astermail.org"
+        store = RatchetIdentityPinStore(mockk(relaxed = true), session)
+    }
+
+    private fun standing(key: String = "AAAA") = store.account_key_standing(contact, key)
+
+    @Test
+    fun `an account key first seen after mail is unproven until a message names it`() = runTest {
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        store.check_sender_key(contact, "AAAA", 1L)
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+
+        store.record_owner_evidence(contact, first_identity, "bbbb")
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+        store.record_owner_evidence(contact, first_identity, "aaaa")
+        assertEquals(AccountKeyStanding.PROVEN, standing())
+    }
+
+    @Test
+    fun `a contact never heard from keeps first use`() = runTest {
+        sign_in()
+        store.check_sender_key(contact, "AAAA", 1L)
+        assertEquals(AccountKeyStanding.PROVEN, standing())
+        assertFalse(store.hold_unconfirmed_account_key(contact))
+    }
+
+    @Test
+    fun `keys saved before this version stay trusted`() = runTest {
+        sign_in()
+        store.pin_owner_key_if_absent(contact, "AAAA")
+        store.remember_sender_identity(contact, first_identity)
+        assertFalse(store.hold_unconfirmed_account_key(contact))
+        assertEquals(AccountKeyStanding.PROVEN, standing())
+    }
+
+    @Test
+    fun `an approval covers one account one contact and one key`() = runTest {
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        assertTrue(store.hold_unconfirmed_account_key(contact))
+        assertFalse(store.approve_account_key("user_2", contact, "AAAA"))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+        assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
+        assertEquals(AccountKeyStanding.APPROVED, standing("aaaa"))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing("BBBB"))
+
+        sign_in()
+        assertEquals(AccountKeyStanding.APPROVED, standing())
+        store.settle_account_key("user_2", contact, "AAAA")
+        store.settle_account_key("user_1", contact, "BBBB")
+        assertEquals(AccountKeyStanding.APPROVED, standing())
+        store.settle_account_key("user_1", contact, "AAAA")
+        assertEquals(AccountKeyStanding.PROVEN, standing())
+    }
+
+    @Test
+    fun `a new identity signed only by an unproven key is not adopted`() = runTest {
+        sign_in()
+        val conversation = X3dh.derive_conversation_id("me@astermail.org", contact)
+        store.record(conversation, contact, first_identity, 1L)
+        store.remember_sender_identity(contact, first_identity)
+        store.check_sender_key(contact, "AAAA", 1L)
+        store.adopt_endorsed_identity(conversation, contact, later_identity, 2L)
+        assertEquals(store.fingerprint_of(first_identity), store.pinned_fingerprint(conversation))
+
+        store.record_owner_evidence(contact, first_identity, "aaaa")
+        store.adopt_endorsed_identity(conversation, contact, later_identity, 3L)
+        assertEquals(store.fingerprint_of(later_identity), store.pinned_fingerprint(conversation))
+    }
 }
