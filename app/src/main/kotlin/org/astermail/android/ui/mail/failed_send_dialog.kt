@@ -82,6 +82,7 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             org.astermail.android.mail.SendFailureReason.KEY_REVIEW -> key_review_text(
                 open_failed_send.held_recipients.firstOrNull().orEmpty(),
                 open_failed_send.review_fingerprint.orEmpty(),
+                open_failed_send.is_first_file,
             )
             org.astermail.android.mail.SendFailureReason.KEY_UNCONFIRMED -> stringResource(
                 R.string.outbox_failed_reason_key_unconfirmed,
@@ -141,7 +142,7 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             on_dismiss = { mail_vm.dismiss_failed_send(failed_id) },
             title = stringResource(
                 if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.KEY_REVIEW) {
-                    R.string.key_review_title
+                    key_review_title(open_failed_send.is_first_file)
                 } else {
                     R.string.outbox_failed_title
                 },
@@ -235,8 +236,14 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
     }
 }
 
+fun key_review_title(is_first_file: Boolean): Int =
+    if (is_first_file) R.string.key_review_first_files_title else R.string.key_review_title
+
 @Composable
-fun key_review_text(contact: String, fingerprint: String): String =
-    stringResource(R.string.key_review_message, contact) + "\n\n" +
+fun key_review_text(contact: String, fingerprint: String, is_first_file: Boolean = false): String =
+    stringResource(
+        if (is_first_file) R.string.key_review_first_files_message else R.string.key_review_message,
+        contact,
+    ) + "\n\n" +
         stringResource(R.string.key_review_detail, contact) + "\n" +
         "\u2066" + fingerprint.uppercase(java.util.Locale.ROOT).chunked(4).joinToString(" ") + "\u2069"

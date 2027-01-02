@@ -4360,8 +4360,12 @@ private fun compose_screen_content(
             val review_context = LocalContext.current
             org.astermail.android.design.components.AsterDialog(
                 on_dismiss = { key_review = null },
-                title = stringResource(R.string.key_review_title),
-                message = org.astermail.android.ui.mail.key_review_text(review.recipient.orEmpty(), review.fingerprint),
+                title = stringResource(org.astermail.android.ui.mail.key_review_title(review.is_first_file)),
+                message = org.astermail.android.ui.mail.key_review_text(
+                    review.recipient.orEmpty(),
+                    review.fingerprint,
+                    review.is_first_file,
+                ),
                 footer = {
                     org.astermail.android.design.components.AsterDialogOutlineButton(
                         label = stringResource(R.string.cancel),

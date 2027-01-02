@@ -4,4 +4,6 @@
     <string name="key_review_message">На этом устройстве не подтвержден ключ шифрования для %1$s. Прежде чем продолжить, сверьте отпечаток с этим человеком другим способом.</string>
     <string name="key_review_detail">Текущий отпечаток для %1$s:</string>
     <string name="key_review_confirm">Доверять ключу</string>
+    <string name="key_review_first_files_title">Первая отправка файлов</string>
+    <string name="key_review_first_files_message">С этого устройства вы еще не отправляли файлы %1$s. Чтобы сначала проверить ключ шифрования, сверьте отпечаток с этим человеком другим способом. Можно продолжить и без сверки.</string>
 </resources>

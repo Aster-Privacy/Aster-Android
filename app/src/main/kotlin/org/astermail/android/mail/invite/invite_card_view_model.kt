@@ -95,7 +95,12 @@ data class invite_identity_context(
     val identities_incomplete: Boolean = false,
 )
 
-data class invite_key_review(val account: String, val contact: String, val fingerprint: String)
+data class invite_key_review(
+    val account: String,
+    val contact: String,
+    val fingerprint: String,
+    val is_first_file: Boolean = false,
+)
 
 data class invite_card_state(
     val load: invite_load_state = invite_load_state.idle,
@@ -553,7 +558,14 @@ class invite_card_view_model @Inject constructor(
             } else if (review != null) {
                 compared_response = next
                 _state.update {
-                    it.copy(key_review = invite_key_review(account, review.recipient.orEmpty(), review.fingerprint))
+                    it.copy(
+                        key_review = invite_key_review(
+                            account,
+                            review.recipient.orEmpty(),
+                            review.fingerprint,
+                            review.is_first_file,
+                        ),
+                    )
                 }
             }
         }

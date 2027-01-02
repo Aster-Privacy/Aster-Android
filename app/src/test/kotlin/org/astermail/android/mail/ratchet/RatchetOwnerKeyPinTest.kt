@@ -590,15 +590,68 @@ class RatchetOwnerKeyPinTest {
     }
 
     @Test
-    fun `files need no review for someone who only wrote first`() = runTest {
+    fun `the first file to someone who wrote first is reviewed once`() = runTest {
+        val saves = mapOf<String, suspend () -> Unit>(
+            "no key" to { },
+            "opened mail" to { store.check_sender_key(contact, "AAAA", 1L) },
+            "safety number view" to { store.pin_owner_key_if_absent(contact, "AAAA") },
+            "text" to {
+                store.mark_late_account_key(contact, was_known = false)
+                store.save_text_key(contact, "AAAA")
+                store.mark_sent_to(contact, "AAAA")
+            },
+            "text that was not accepted" to {
+                store.mark_late_account_key(contact, was_known = true)
+                store.save_text_key(contact, "AAAA")
+            },
+        )
+        for ((name, save) in saves) {
+            values.clear()
+            sign_in()
+            store.remember_sender_identity(contact, first_identity)
+            save()
+            store.mark_late_account_key(contact, was_known = true)
+            store.mark_sent_to(contact, null)
+
+            assertEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+            if (name != "no key") assertTrue(name, store.is_first_file(contact, "aaaa"))
+            assertFalse(name, name != "no key" && store.is_first_file(contact, "BBBB"))
+            assertTrue(name, store.approve_account_key("user_1", contact, "AAAA"))
+            assertEquals(name, AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
+            store.settle_account_key("user_1", contact, "AAAA")
+            assertEquals(name, AccountKeyStanding.PROVEN, store.file_key_standing(contact, "AAAA"))
+            assertEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+        }
+    }
+
+    @Test
+    fun `a first file needs no review when a message proved the key or the contact was written to first`() = runTest {
         sign_in()
         store.remember_sender_identity(contact, first_identity)
-        assertEquals(AccountKeyStanding.FIRST_CONTACT, store.file_key_standing(contact, "AAAA"))
-        store.save_first_file_key(contact, "AAAA")
-        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "aaaa"))
-        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
-        assertEquals(AccountKeyStanding.UNPROVEN, standing())
-        assertTrue(store.hold_unconfirmed_account_key(contact))
+        store.record_owner_evidence(contact, first_identity, "aaaa")
+        store.mark_late_account_key(contact, was_known = true)
+        store.save_text_key(contact, "AAAA")
+        assertEquals(AccountKeyStanding.PROVEN, store.file_key_standing(contact, "AAAA"))
+
+        values.clear()
+        sign_in()
+        store.mark_late_account_key(contact, was_known = false)
+        store.save_text_key(contact, "AAAA")
+        store.mark_sent_to(contact, "AAAA")
+        store.remember_sender_identity(contact, first_identity)
+        store.check_sender_key(contact, "AAAA", 1L)
+        store.mark_late_account_key(contact, was_known = true)
+        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "AAAA"))
+        assertFalse(store.is_first_file(contact, "AAAA"))
+    }
+
+    @Test
+    fun `a key saved by an earlier version keeps sending files to a contact already written to`() = runTest {
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        store.mark_sent_to(contact, "AAAA")
+        store.mark_late_account_key(contact, was_known = true)
+        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "AAAA"))
     }
 
     @Test
@@ -696,7 +749,10 @@ class RatchetOwnerKeyPinTest {
     @Test
     fun `files are never sent on a record that can't be read`() = runTest {
         val seeds = mapOf<String, suspend () -> Unit>(
-            "hist_" to { store.remember_sender_identity(contact, first_identity) },
+            "hist_" to {
+                store.save_first_file_key(contact, "AAAA")
+                store.remember_sender_identity(contact, first_identity)
+            },
             "ownerseen_" to {
                 store.remember_sender_identity(contact, first_identity)
                 store.record_owner_evidence(contact, first_identity, "aaaa")

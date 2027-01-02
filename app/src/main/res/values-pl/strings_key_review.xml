@@ -4,4 +4,6 @@
     <string name="key_review_message">To urządzenie nie potwierdziło klucza szyfrowania dla %1$s. Zanim przejdziesz dalej, porównaj odcisk klucza z tą osobą w inny sposób.</string>
     <string name="key_review_detail">Bieżący odcisk klucza dla %1$s:</string>
     <string name="key_review_confirm">Zaufaj kluczowi</string>
+    <string name="key_review_first_files_title">Pierwsze wysyłanie plików</string>
+    <string name="key_review_first_files_message">Z tego urządzenia nie wysłano jeszcze plików do %1$s. Aby najpierw sprawdzić klucz szyfrowania, porównaj odcisk klucza z tą osobą w inny sposób. Możesz też kontynuować bez porównywania.</string>
 </resources>

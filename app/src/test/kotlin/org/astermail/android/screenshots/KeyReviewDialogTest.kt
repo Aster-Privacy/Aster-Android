@@ -78,19 +78,21 @@ class KeyReviewDialogTest {
         every { mail_vm.send_problem } returns MutableStateFlow(true)
         every { mail_vm.failed_send_count } returns MutableStateFlow(1)
         every { mail_vm.identity_changes } returns MutableStateFlow(emptyList())
-        every { mail_vm.failed_send_notice } returns MutableStateFlow(
-            FailedSendNotice(
-                id = "send_1",
-                subject = "Lunch on Friday",
-                recipients = listOf(contact),
-                reason = SendFailureReason.KEY_REVIEW,
-                more_count = 0,
-                held_recipients = listOf(contact),
-                review_fingerprint = fingerprint,
-                account = "user_1",
-            ),
-        )
+        every { mail_vm.failed_send_notice } returns MutableStateFlow(notice())
     }
+
+    private fun notice(is_first_file: Boolean = false) =
+        FailedSendNotice(
+            id = "send_1",
+            subject = "Lunch on Friday",
+            recipients = listOf(contact),
+            reason = SendFailureReason.KEY_REVIEW,
+            more_count = 0,
+            held_recipients = listOf(contact),
+            review_fingerprint = fingerprint,
+            account = "user_1",
+            is_first_file = is_first_file,
+        )
 
     private fun show(dark: Boolean = false) {
         compose.setContent { AsterTheme(use_dark_theme = dark) { failed_send_dialog(mail_vm) } }
@@ -121,5 +123,15 @@ class KeyReviewDialogTest {
         show()
         val shown = fingerprint.uppercase().chunked(4).joinToString(" ")
         compose.onNodeWithText("\n\u2066$shown\u2069\n", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a first file is shown as a first check`() {
+        every { mail_vm.failed_send_notice } returns MutableStateFlow(notice(is_first_file = true))
+        show()
+        compose.onNodeWithText("Sending files for the first time").assertIsDisplayed()
+        compose.onNodeWithText("You haven't sent files to $contact", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Encryption key not confirmed").assertDoesNotExist()
+        compose.onNodeWithText("Trust key").assertIsDisplayed()
     }
 }

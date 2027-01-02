@@ -4,4 +4,6 @@
     <string name="key_review_message">このデバイスでは %1$s の暗号化鍵がまだ確認されていません。続ける前に、別の方法で相手とフィンガープリントを照合してください。</string>
     <string name="key_review_detail">%1$s の現在のフィンガープリント:</string>
     <string name="key_review_confirm">鍵を信頼する</string>
+    <string name="key_review_first_files_title">初めてのファイル送信</string>
+    <string name="key_review_first_files_message">このデバイスから %1$s にファイルを送信するのは初めてです。先に暗号化鍵を確認するには、別の方法で相手とフィンガープリントを照合してください。照合せずに続けることもできます。</string>
 </resources>

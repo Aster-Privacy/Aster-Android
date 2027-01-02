@@ -4,4 +4,6 @@
     <string name="key_review_message">لم يؤكد هذا الجهاز مفتاح التشفير الخاص بـ %1$s. قبل المتابعة، قارن البصمة مع هذا الشخص بطريقة أخرى.</string>
     <string name="key_review_detail">البصمة الحالية لـ %1$s:</string>
     <string name="key_review_confirm">الثقة بالمفتاح</string>
+    <string name="key_review_first_files_title">إرسال ملفات للمرة الأولى</string>
+    <string name="key_review_first_files_message">لم ترسل ملفات إلى %1$s من هذا الجهاز من قبل. للتحقق من مفتاح التشفير أولاً، قارن البصمة مع هذا الشخص بطريقة أخرى. يمكنك أيضًا المتابعة دون مقارنة.</string>
 </resources>

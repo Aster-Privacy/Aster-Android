@@ -3236,17 +3236,23 @@ class MailRepository @Inject constructor(
         more_count: Int,
     ): FailedSendNotice {
         val recipients = outbox_recipients(row)
+        val held_recipients = stored_held_recipients(row.id, recipients)
+        val review_fingerprint = runCatching {
+            send_failure_prefs.getString(SEND_FAILURE_KEY_PREFIX + row.id, null)
+        }.getOrNull()
         return FailedSendNotice(
             id = row.id,
             subject = row.subject,
             recipients = recipients,
             reason = stored_failure_reason(row.id),
             more_count = more_count,
-            held_recipients = stored_held_recipients(row.id, recipients),
-            review_fingerprint = runCatching {
-                send_failure_prefs.getString(SEND_FAILURE_KEY_PREFIX + row.id, null)
-            }.getOrNull(),
+            held_recipients = held_recipients,
+            review_fingerprint = review_fingerprint,
             account = row.account_id,
+            is_first_file = !review_fingerprint.isNullOrBlank() &&
+                row.attachments_json.orEmpty().length > 2 &&
+                held_recipients.firstOrNull()
+                    ?.let { identity_pins_provider?.get()?.is_first_file(it, review_fingerprint) } == true,
         )
     }
 
@@ -10074,7 +10080,13 @@ class MailRepository @Inject constructor(
         val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key).orEmpty()
         when (pins.file_key_standing(recipient, served)) {
             org.astermail.android.mail.ratchet.AccountKeyStanding.UNPROVEN ->
-                throw key_review_required(org.astermail.android.mail.ratchet.AccountKeyReviewException(recipient, served))
+                throw key_review_required(
+                    org.astermail.android.mail.ratchet.AccountKeyReviewException(
+                        recipient,
+                        served,
+                        pins.is_first_file(recipient, served),
+                    ),
+                )
             org.astermail.android.mail.ratchet.AccountKeyStanding.APPROVED ->
                 org.astermail.android.mail.ratchet.note_account_key_use(recipient, served)
             org.astermail.android.mail.ratchet.AccountKeyStanding.FIRST_CONTACT ->
@@ -10089,7 +10101,10 @@ class MailRepository @Inject constructor(
     private fun key_review_required(
         cause: org.astermail.android.mail.ratchet.AccountKeyReviewException,
     ) = IllegalStateException(
-        context.getString(R.string.key_review_message, cause.recipient.orEmpty()),
+        context.getString(
+            if (cause.is_first_file) R.string.key_review_first_files_message else R.string.key_review_message,
+            cause.recipient.orEmpty(),
+        ),
         cause,
     )
 
@@ -12292,6 +12307,7 @@ data class FailedSendNotice(
     val held_recipients: List<String> = emptyList(),
     val review_fingerprint: String? = null,
     val account: String? = null,
+    val is_first_file: Boolean = false,
 )
 
 private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean): Boolean {

@@ -59,6 +59,7 @@ class RecipientKeyUnconfirmedException(
 class AccountKeyReviewException(
     recipient: String,
     val fingerprint: String,
+    val is_first_file: Boolean = false,
 ) : RecipientKeyUntrustedException(recipient, "recipient account key awaits a review")
 
 class RecipientComparisonRequiredException(

@@ -4,4 +4,6 @@
     <string name="key_review_message">Dieses Gerät hat den Verschlüsselungsschlüssel für %1$s nicht bestätigt. Vergleichen Sie den Fingerabdruck auf anderem Weg mit der Person, bevor Sie fortfahren.</string>
     <string name="key_review_detail">Aktueller Fingerabdruck für %1$s:</string>
     <string name="key_review_confirm">Schlüssel vertrauen</string>
+    <string name="key_review_first_files_title">Dateien zum ersten Mal senden</string>
+    <string name="key_review_first_files_message">Sie haben von diesem Gerät aus noch keine Dateien an %1$s gesendet. Um zuerst den Verschlüsselungsschlüssel zu prüfen, vergleichen Sie den Fingerabdruck auf anderem Weg mit der Person. Sie können auch ohne Vergleich fortfahren.</string>
 </resources>

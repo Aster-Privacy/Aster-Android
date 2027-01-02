@@ -4,4 +4,6 @@
     <string name="key_review_message">Este dispositivo não confirmou a chave de criptografia de %1$s. Antes de continuar, compare a impressão digital com essa pessoa por outro meio.</string>
     <string name="key_review_detail">Impressão digital atual de %1$s:</string>
     <string name="key_review_confirm">Confiar na chave</string>
+    <string name="key_review_first_files_title">Primeiro envio de arquivos</string>
+    <string name="key_review_first_files_message">Você ainda não enviou arquivos para %1$s deste dispositivo. Para verificar a chave de criptografia antes, compare a impressão digital com essa pessoa por outro meio. Você também pode continuar sem comparar.</string>
 </resources>

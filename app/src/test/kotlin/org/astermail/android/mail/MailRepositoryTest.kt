@@ -8857,7 +8857,7 @@ class MailRepositoryTest {
         open_as_friend(sealed)?.let { it.contains("report.pdf") && it.contains("session_key") } == true
 
     @Test
-    fun `a file to someone who only wrote first goes out with no prompt`() = runTest {
+    fun `the first file to someone who wrote first waits for one review`() = runTest {
         for (version in listOf(null, 2, 3, 5)) {
             for (is_held in listOf(true, false)) {
                 for (is_text_sent in listOf(true, false)) {
@@ -8869,16 +8869,22 @@ class MailRepositoryTest {
                     val sent = accept_sends()
                     val id = "p_wrote_first_${version}_${is_held}_$is_text_sent"
 
-                    assertEquals(id, PendingSendOutcome.SENT, queue_file(id))
-                    assertEquals(PendingSendOutcome.SENT, queue_file("${id}_again"))
+                    assertEquals(id, PendingSendOutcome.FAILED, queue_file(id))
+                    assertTrue(sent.isEmpty())
+                    repo.reconcile_pending_sends()
+                    val notice = repo.failed_send_notice.value!!
+                    assertEquals(SendFailureReason.KEY_REVIEW, notice.reason)
+                    assertTrue(id, notice.is_first_file)
+                    assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+                    repo.retry_failed_send(id)
+                    assertEquals(PendingSendOutcome.SENT, repo.run_pending_send(id))
+                    for (attempt in 1..2) {
+                        assertEquals(PendingSendOutcome.SENT, queue_file("${id}_$attempt"))
+                    }
+                    assertEquals(3, sent.size)
                     for (request in sent) {
                         assertTrue(is_full_copy(request.attachments.single().recipient_encrypted_meta))
                     }
-                    assertEquals(friend_fingerprint(), pins.attachment_key_pin(friend))
-                    assertEquals(
-                        org.astermail.android.mail.ratchet.AccountKeyStanding.UNPROVEN,
-                        pins.account_key_standing(friend, friend_fingerprint()),
-                    )
                 }
             }
         }

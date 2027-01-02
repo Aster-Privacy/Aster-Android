@@ -4,4 +4,6 @@
     <string name="key_review_message">Questo dispositivo non ha confermato la chiave di crittografia di %1$s. Prima di continuare, confronta l\'impronta con questa persona in un altro modo.</string>
     <string name="key_review_detail">Impronta attuale di %1$s:</string>
     <string name="key_review_confirm">Considera attendibile la chiave</string>
+    <string name="key_review_first_files_title">Primo invio di file</string>
+    <string name="key_review_first_files_message">Non hai ancora inviato file a %1$s da questo dispositivo. Per controllare prima la chiave di crittografia, confronta l\'impronta con questa persona in un altro modo. Puoi anche continuare senza confrontarla.</string>
 </resources>

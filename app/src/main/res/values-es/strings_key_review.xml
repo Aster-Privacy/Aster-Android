@@ -4,4 +4,6 @@
     <string name="key_review_message">Este dispositivo no ha confirmado la clave de cifrado de %1$s. Antes de continuar, compara la huella con esa persona por otro medio.</string>
     <string name="key_review_detail">Huella actual de %1$s:</string>
     <string name="key_review_confirm">Confiar en la clave</string>
+    <string name="key_review_first_files_title">Primer envío de archivos</string>
+    <string name="key_review_first_files_message">Todavía no has enviado archivos a %1$s desde este dispositivo. Para comprobar antes la clave de cifrado, compara la huella con esa persona por otro medio. También puedes continuar sin compararla.</string>
 </resources>

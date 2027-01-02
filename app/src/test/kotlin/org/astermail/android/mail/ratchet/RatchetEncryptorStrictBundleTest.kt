@@ -1139,7 +1139,7 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
-    fun `text that was sealed but not sent makes no contact known for files`() = runTest {
+    fun `text that was sealed but not sent leaves the file review to whoever wrote first`() = runTest {
         val key = generate_pgp_key()
         for (wrote_first in listOf(true, false)) {
             coEvery { state_store.load(any()) } returns null
@@ -1149,7 +1149,30 @@ class RatchetEncryptorStrictBundleTest {
             send_with_signed_bundle(key)
             send_with_signed_bundle(key)
 
-            assertEquals(AccountKeyStanding.SAVED, identity_pins.file_key_standing(recipient_email, served))
+            assertEquals(
+                if (wrote_first) AccountKeyStanding.UNPROVEN else AccountKeyStanding.SAVED,
+                identity_pins.file_key_standing(recipient_email, served),
+            )
+            assertEquals(wrote_first, identity_pins.is_first_file(recipient_email, served))
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text after a first text waits for the contact's published keys`() = runTest {
+        for (wrote_first in listOf(true, false)) {
+            coEvery { state_store.load(any()) } returns null
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val key = generate_pgp_key()
+            serve_account_key(key)
+            if (wrote_first) identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+            settling_account_keys(identity_pins, "user_1", { _: Unit -> true }) { send_with_signed_bundle(key) }
+
+            coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+            var sealed_with_pgp = false
+            assertTrue(seal_with_fallback { sealed_with_pgp = true }.isFailure)
+            assertTrue(new_encryptor().refuses_account_key(sender_email, recipient_email))
+            assertFalse(sealed_with_pgp)
         }
         io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
     }

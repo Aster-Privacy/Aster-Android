@@ -4,4 +4,6 @@
     <string name="key_review_message">Bu cihaz, %1$s için şifreleme anahtarını onaylamadı. Devam etmeden önce parmak izini bu kişiyle başka bir yoldan karşılaştırın.</string>
     <string name="key_review_detail">%1$s için geçerli parmak izi:</string>
     <string name="key_review_confirm">Anahtara güven</string>
+    <string name="key_review_first_files_title">İlk kez dosya gönderme</string>
+    <string name="key_review_first_files_message">Bu cihazdan %1$s adresine daha önce dosya göndermediniz. Önce şifreleme anahtarını kontrol etmek için parmak izini bu kişiyle başka bir yoldan karşılaştırın. Karşılaştırmadan da devam edebilirsiniz.</string>
 </resources>

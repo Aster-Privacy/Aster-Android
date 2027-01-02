@@ -818,10 +818,23 @@ class RatchetIdentityPinStore @Inject constructor(
 
     fun file_key_standing(email: String, owner_fingerprint: String): AccountKeyStanding =
         key_standing(email, owner_fingerprint) { scope, contact, saved ->
-            contact_marker(scope, owner_late_prefix, contact) == sent_marker_value ||
+            contact_marker(scope, owner_late_prefix, contact) in reviewed_late_markers ||
                 named_owner(scope, contact) != null ||
-                (saved == null && read_boolean(scope, "$sent_to_prefix${contact.id}"))
+                (saved == null && is_contact_known(scope, contact))
         }
+
+    fun is_first_file(email: String, owner_fingerprint: String): Boolean {
+        val contact = contact_of(email) ?: return false
+        return runCatching {
+            val scope = refresh_scope()
+            val saved = read_owner_entry(scope, contact).values + listOfNotNull(saved_account_key(scope, contact))
+            val late = contact_marker(scope, owner_late_prefix, contact)
+            saved.all { it.equals(owner_fingerprint.trim(), ignoreCase = true) } &&
+                named_owner(scope, contact) == null &&
+                late != sent_marker_value &&
+                (late == received_marker_value || !read_boolean(scope, "$sent_to_prefix${contact.id}"))
+        }.getOrDefault(false)
+    }
 
     private fun key_standing(
         email: String,
@@ -874,12 +887,31 @@ class RatchetIdentityPinStore @Inject constructor(
         }
         if (!was_known && !is_contact_known(scope, contact)) return@withLock
         val noted = contact_marker(scope, owner_late_prefix, contact)
-        val late = if (read_boolean(scope, "$sent_to_prefix${contact.id}")) sent_marker_value else marker_value
-        if (noted == null || (noted != late && late == sent_marker_value)) {
+        val late = when {
+            read_boolean(scope, "$sent_to_prefix${contact.id}") -> sent_marker_value
+            contact_has_identity(scope, contact) -> received_marker_value
+            else -> marker_value
+        }
+        if (noted == null || (noted == marker_value && late != marker_value)) {
             val editor = prefs.edit()
             write_contact_value(editor, scope, owner_late_prefix, contact, late)
             check(editor.commit()) { "saved contact history unavailable" }
             indexed_names = null
+        }
+    }
+
+    private fun mark_received_first(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        contact: PinContact,
+    ) {
+        val noted = contact_marker(scope, owner_late_prefix, contact)
+        if ((noted == null || noted == marker_value) &&
+            !read_boolean(scope, "$sent_to_prefix${contact.id}") &&
+            saved_account_key(scope, contact) == null &&
+            contact_has_identity(scope, contact)
+        ) {
+            write_contact_value(editor, scope, owner_late_prefix, contact, received_marker_value)
         }
     }
 
@@ -1347,7 +1379,10 @@ class RatchetIdentityPinStore @Inject constructor(
                     val is_held = contact_has_identity(scope, contact) &&
                         !is_owner_confirmed(scope, contact, served_fingerprint)
                     val editor = prefs.edit().putString(scoped(scope, owner_key(contact.id)), served_fingerprint)
-                    if (is_held) write_contact_value(editor, scope, owner_held_prefix, contact, marker_value)
+                    if (is_held) {
+                        write_contact_value(editor, scope, owner_held_prefix, contact, marker_value)
+                        mark_received_first(editor, scope, contact)
+                    }
                     if (first_contact) {
                         write_contact_value(editor, scope, owner_authorized_prefix, contact, served_fingerprint)
                     }
@@ -2074,6 +2109,7 @@ class RatchetIdentityPinStore @Inject constructor(
                 val first_contact = may_grant_owner_authority(scope, contact, fingerprint)
                 val editor = prefs.edit().putString(scoped(scope, owner_key(contact.id)), fingerprint)
                 if (first_contact) write_contact_value(editor, scope, owner_authorized_prefix, contact, fingerprint)
+                if (!is_owner_confirmed(scope, contact, fingerprint)) mark_received_first(editor, scope, contact)
                 if (contact.kind == PeerKind.EXTERNAL) {
                     write_contact_value(editor, scope, hosted_contact_prefix, contact, marker_value)
                 }
@@ -2678,6 +2714,8 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val peer_rooted_prefix = "peerrooted_"
         private const val marker_value = "1"
         private const val sent_marker_value = "2"
+        private const val received_marker_value = "3"
+        private val reviewed_late_markers = setOf(sent_marker_value, received_marker_value)
         private val encrypted_record_prefixes = listOf(
             hosted_contact_prefix,
             proof_contact_prefix,
