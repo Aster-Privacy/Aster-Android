@@ -252,6 +252,24 @@ class RecoveryLaneKeyStoreSealedRowsTest {
         assertNotNull(store.open(case))
     }
 
+    @Test
+    fun `secrets from a reloaded vault are released after a minute`() = runTest {
+        val case = cases.first()
+        val field = RecoveryLaneKeyStore::class.java.getDeclaredField("reloaded").also { it.isAccessible = true }
+        val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
+        hold(with_other_pair(case))
+        val store = serve(case.row)
+        store.use_timer { wait_ms, action -> scheduled.add(wait_ms to action) }
+        store.use_server_vault { case.vault() }
+
+        assertNotNull(store.open(case))
+        assertNotNull(field.get(null))
+        assertEquals(listOf(60_000L), scheduled.map { it.first })
+
+        scheduled.single().second()
+        assertNull(field.get(null))
+    }
+
     private fun identity_sealed_row(case: SealCase): OwnLaneKeyRow {
         val built = RecoveryLaneKey.generate(case.jwk, case.public, now / 1000)
         return OwnLaneKeyRow(built.record, RecoveryLaneKey.seal_private(case.jwk, built.record, built.secret))

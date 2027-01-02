@@ -469,10 +469,10 @@ open class AddressIdentityDirectory @Inject constructor(
         return sender_identity.identity_public.takeIf { it != account }
     }
 
-    fun receiver_key_sets(address: String?): List<AddressKeySet> {
+    fun receiver_key_sets(address: String?, keep_without_pq: Boolean = false): List<AddressKeySet> {
         if (address.isNullOrBlank()) return emptyList()
         return runCatching {
-            AddressIdentity.receiver_key_sets(current_source(), previous_sources(), address)
+            AddressIdentity.receiver_key_sets(current_source(), previous_sources(), address, keep_without_pq)
         }.getOrDefault(emptyList())
     }
 

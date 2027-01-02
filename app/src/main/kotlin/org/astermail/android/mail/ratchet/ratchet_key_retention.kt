@@ -67,6 +67,8 @@ fun kept_pq_public(stored_public: String?, secret_b64: String?): String {
 private fun pq_secret_of(entry: JSONObject): String =
     entry.text("ratchet_pq_identity_key").ifBlank { entry.text("ratchet_pq_identity_seed") }
 
+fun holds_pq_secret(entry: JSONObject): Boolean = pq_secret_of(entry).isNotBlank()
+
 private fun holds_retained_keys(entry: JSONObject): Boolean =
     entry.text("ratchet_identity_key").isNotBlank() || pq_secret_of(entry).isNotBlank()
 
@@ -75,6 +77,13 @@ private val pq_identity_fields = listOf(
     "ratchet_pq_identity_public",
     "ratchet_pq_identity_seed",
 )
+
+private val key_set_fields = listOf(
+    "ratchet_identity_key",
+    "ratchet_identity_public",
+    "ratchet_signed_prekey",
+    "ratchet_signed_prekey_public",
+) + pq_identity_fields
 
 private fun entry_bytes(entry: JSONObject): Int = entry.toString().length + 1
 
@@ -136,29 +145,37 @@ fun verified_pq_public(secret_b64: String?): String? {
     }
 }
 
-private fun pq_only_entry(entry: JSONObject): JSONObject {
+private fun entry_with(fields: List<String>, entry: JSONObject): JSONObject {
     val result = JSONObject()
-    for (field in pq_identity_fields) {
+    for (field in fields) {
         entry.text(field).takeIf { it.isNotBlank() }?.let { result.put(field, it) }
     }
     return result
 }
 
+private fun pq_only_entry(entry: JSONObject): JSONObject = entry_with(pq_identity_fields, entry)
+
+fun stored_key_entry(vault: JSONObject): JSONObject = entry_with(key_set_fields, vault)
+
 fun keep_dropped_pq_secrets(
     kept: List<JSONObject>,
     dropped: List<JSONObject>,
     reader: PqSecretReader = PqSecretReader(),
+): List<JSONObject> =
+    kept + entries_with_missing_pq_secrets(kept, dropped, reader).map(::pq_only_entry)
+
+fun entries_with_missing_pq_secrets(
+    held: List<JSONObject>,
+    entries: List<JSONObject>,
+    reader: PqSecretReader = PqSecretReader(),
 ): List<JSONObject> {
-    val result = kept.toMutableList()
-    val holders = kept.map { PqHolding(it, reader) }.toMutableList()
-    for (entry in dropped) {
-        if (pq_secret_of(entry).isBlank()) continue
+    val holders = held.map { PqHolding(it, reader) }.toMutableList()
+    return entries.filter { entry ->
+        if (pq_secret_of(entry).isBlank()) return@filter false
         val holding = PqHolding(entry, reader)
-        if (holding.is_held_by(holders)) continue
-        result.add(pq_only_entry(entry))
+        if (holding.is_held_by(holders)) return@filter false
         holders.add(holding)
     }
-    return result
 }
 
 fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retained_ratchet_key_sets): List<JSONObject> {

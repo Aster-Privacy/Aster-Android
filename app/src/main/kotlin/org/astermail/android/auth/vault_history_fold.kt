@@ -26,6 +26,9 @@ import java.util.Base64
 import org.astermail.android.api.keys.VaultHistoryEntry
 import org.astermail.android.crypto.storage_rotation.merge_set_aside_storage_keks
 import org.astermail.android.crypto.storage_rotation.merge_unswept_server_known_keks
+import org.astermail.android.mail.ratchet.entries_with_missing_pq_secrets
+import org.astermail.android.mail.ratchet.holds_pq_secret
+import org.astermail.android.mail.ratchet.stored_key_entry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -60,6 +63,12 @@ fun known_ratchet_identities(vault: JSONObject): Set<String> {
 
 private fun ratchet_public_of(set: JSONObject): String = set.optString("ratchet_identity_public", "")
 
+private fun archived_key_sets(source: JSONObject): List<JSONObject> =
+    retain_previous_ratchet_keys(source) + stored_key_entry(source)
+
+private fun held_key_sets(vault: JSONObject, previous: JSONArray?): List<JSONObject> =
+    listOf(vault) + (0 until (previous?.length() ?: 0)).mapNotNull { previous?.optJSONObject(it) }
+
 fun fold_ratchet_history(vault: JSONObject, archived: List<JSONObject>): Int {
     val known = known_ratchet_identities(vault).toMutableSet()
     val recovered = mutableListOf<JSONObject>()
@@ -70,9 +79,15 @@ fun fold_ratchet_history(vault: JSONObject, archived: List<JSONObject>): Int {
             recovered.add(set)
         }
     }
-    if (recovered.isEmpty()) return 0
-    vault.put("ratchet_previous_keys", merge_previous_ratchet_keys(vault.optJSONArray("ratchet_previous_keys"), recovered))
-    return recovered.size
+    val stored = vault.optJSONArray("ratchet_previous_keys")
+    val merged = if (recovered.isEmpty()) stored else merge_previous_ratchet_keys(stored, recovered)
+    val candidates = held_key_sets(vault, stored) + archived.flatMap(::archived_key_sets)
+    val missing = entries_with_missing_pq_secrets(held_key_sets(vault, merged), candidates)
+    if (recovered.isEmpty() && missing.isEmpty()) return 0
+    val previous = merged ?: JSONArray()
+    missing.forEach { previous.put(it) }
+    vault.put("ratchet_previous_keys", previous)
+    return recovered.size + missing.size
 }
 
 fun retired_storage_kek_id(raw: ByteArray): String {
@@ -263,9 +278,13 @@ fun history_kept_by(vault: JSONObject, archived: List<JSONObject>): Boolean {
     val known_ratchet = known_ratchet_identities(vault)
     for (source in archived) {
         for (set in retain_previous_ratchet_keys(source)) {
-            if (ratchet_public_of(set) !in known_ratchet) return false
+            val identity_public = ratchet_public_of(set)
+            val is_known = if (identity_public.isEmpty()) holds_pq_secret(set) else identity_public in known_ratchet
+            if (!is_known) return false
         }
     }
+    val held = held_key_sets(vault, vault.optJSONArray("ratchet_previous_keys"))
+    if (entries_with_missing_pq_secrets(held, archived.flatMap(::archived_key_sets)).isNotEmpty()) return false
     return missing_storage_keys(vault, archived).isEmpty()
 }
 

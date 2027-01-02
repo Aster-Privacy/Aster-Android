@@ -24,6 +24,11 @@ package org.astermail.android.mail.ratchet
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.astermail.android.api.ratchet.OwnLaneKeyRow
@@ -65,6 +70,17 @@ class RecoveryLaneKeyStore @Inject constructor(
         clock = now_millis
     }
 
+    private var run_later: (Long, () -> Unit) -> Unit = { wait_ms, action ->
+        release_scope.launch {
+            delay(wait_ms)
+            action()
+        }
+    }
+
+    internal fun use_timer(schedule: (Long, () -> Unit) -> Unit) {
+        run_later = schedule
+    }
+
     private fun now_seconds(): Long = clock() / 1000
 
     private var server_vault: suspend () -> JSONObject? = {
@@ -89,7 +105,13 @@ class RecoveryLaneKeyStore @Inject constructor(
         } catch (_: Throwable) {
             null
         }
-        synchronized(lock) { reloaded = CachedSecrets(identity_public, secrets, clock()) }
+        val cached = CachedSecrets(identity_public, secrets, clock())
+        synchronized(lock) { reloaded = cached }
+        if (secrets != null) {
+            run_later(own_refresh_ms) {
+                synchronized(lock) { if (reloaded === cached) reloaded = null }
+            }
+        }
         return secrets
     }
 
@@ -124,9 +146,15 @@ class RecoveryLaneKeyStore @Inject constructor(
         if (!RecoveryLaneKey.is_seal_key_sealed_private(row.sealed_private)) {
             return RecoveryLaneKey.open_private(own.identity_jwk, row.record, row.sealed_private)
         }
-        return session_key_store?.let { open_with_secrets(own, row, LaneStorageSecrets.of_session(it)) }
+        val secret = session_key_store?.let { open_with_secrets(own, row, LaneStorageSecrets.of_session(it)) }
             ?: reloaded_secrets(own.identity_public)?.let { open_with_secrets(own, row, it) }
+        synchronized(lock) {
+            if (secret == null) unreadable[row_id(row)] = own.identity_public else unreadable.remove(row_id(row))
+        }
+        return secret
     }
+
+    private fun row_id(row: OwnLaneKeyRow): String = "${row.record}|${row.sealed_private}"
 
     suspend fun fetch_recipient_lane_key(
         identity_public: String,
@@ -157,7 +185,11 @@ class RecoveryLaneKeyStore @Inject constructor(
         val cached = synchronized(lock) { own_rows[identity_public] }
         if (cached != null && (!force || clock() - cached.fetched_at < own_refresh_ms)) return cached.rows
         val rows = ratchet_api.fetch_own_lane_keys(identity_public) ?: throw IllegalStateException("lane keys unavailable")
-        synchronized(lock) { own_rows[identity_public] = CachedRows(rows, clock()) }
+        val served = rows.map(::row_id).toSet()
+        synchronized(lock) {
+            own_rows[identity_public] = CachedRows(rows, clock())
+            unreadable.entries.removeAll { (id, owner) -> owner == identity_public && id !in served }
+        }
         return rows
     }
 
@@ -238,7 +270,8 @@ class RecoveryLaneKeyStore @Inject constructor(
                 RecoveryLaneKey.verify_signature(it.record, identity_public) != null
         }
         val readable = usable_own_keys(sealed_rows, OwnLaneIdentity(identity_jwk, identity_public, null))
-        return if (readable.size == sealed_rows.size) RecoveryLaneKey.SEALED_STORAGE_VERSION else RecoveryLaneKeyed.VERSION
+        val opens_every_row = readable.size == sealed_rows.size && synchronized(lock) { unreadable.isEmpty() }
+        return if (opens_every_row) RecoveryLaneKey.SEALED_STORAGE_VERSION else RecoveryLaneKeyed.VERSION
     }
 
     suspend fun has_current_lane_key(identity_jwk: String, identity_public: String): Boolean {
@@ -261,6 +294,8 @@ class RecoveryLaneKeyStore @Inject constructor(
         private val own_rows = HashMap<String, CachedRows>()
         private val own_secrets = HashMap<String, RecoveryLaneKey.Secret>()
         private val unopened = HashSet<String>()
+        private val unreadable = HashMap<String, String>()
+        private val release_scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private var reloaded: CachedSecrets? = null
 
         private fun copy_of(secret: RecoveryLaneKey.Secret): RecoveryLaneKey.Secret =
@@ -273,6 +308,7 @@ class RecoveryLaneKeyStore @Inject constructor(
                 recipient_cache.clear()
                 own_rows.clear()
                 unopened.clear()
+                unreadable.clear()
                 reloaded = null
             }
         }
