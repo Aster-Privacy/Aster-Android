@@ -656,8 +656,8 @@ private fun aliases_tab(
             alias_domain_filter = null
         }
     }
-    val counted_alias_total = remember(state.aliases) {
-        state.aliases.count { !it.is_retained_primary }
+    val counted_alias_total = remember(state.aliases, state.custom_domain_addresses) {
+        org.astermail.android.settings.counted_alias_usage(state.aliases, state.custom_domain_addresses)
     }
     val visible_aliases = remember(state.aliases, query, alias_filter, alias_domain_filter, alias_sort, sort_locale) {
         state.aliases.filter { alias ->

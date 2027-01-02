@@ -618,6 +618,20 @@ class AccountKeyLoaderTest {
     }
 
     @Test
+    fun an_incomplete_key_load_still_announces_that_it_finished() = runBlocking {
+        val store = signed_in_store()
+        val ticket = store.begin_account_key_load()
+        assertFalse(store.keys_settled())
+        val before = store.key_readiness_epoch()
+
+        store.finish_account_key_load(ticket)
+
+        assertTrue(store.keys_settled())
+        assertEquals(before + 1, store.key_readiness_epoch())
+        assertFalse(store.account_keys_ready())
+    }
+
+    @Test
     fun keys_are_not_ready_when_the_identity_changes_during_fetch() = runBlocking {
         val store = signed_in_store()
         val api = valid_api(on_fetch = { store.put_identity_key(previous_user_key.armored_private_key) })

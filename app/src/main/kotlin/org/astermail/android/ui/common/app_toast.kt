@@ -401,7 +401,8 @@ private class toast_window_manager(
         val idle = !present
         val applied = applied_spec
         val spec_matches = !wants_window || applied == null || applied.copy(secure = spec.secure) == spec
-        when (toast_window_action(view != null, attached_generation, generation, wants_window, idle, spec_matches)) {
+        val same_edge = applied?.edge == spec.edge
+        when (toast_window_action(view != null, attached_generation, generation, wants_window, idle, spec_matches, same_edge)) {
             ToastWindowAction.none -> Unit
             ToastWindowAction.attach -> {
                 applied_spec = spec

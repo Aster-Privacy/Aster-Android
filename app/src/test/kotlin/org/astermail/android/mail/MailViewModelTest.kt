@@ -2805,6 +2805,54 @@ class MailViewModelTest {
         assertFalse(target.inbox_state.value.items.first().is_undecryptable)
     }
 
+    private fun waiting_page(good: InboxPage): InboxPage =
+        good.copy(items = listOf(good.items[0].copy(is_undecryptable = true, is_decrypt_pending = true), good.items[1]))
+
+    @Test
+    fun `waiting rows open with the keys on the phone while other keys still load`() = runTest {
+        every { repository.has_identity_key() } returns true
+        every { repository.session_locked() } returns false
+        every { repository.keys_settled() } returns false
+        every { repository.key_readiness_events() } returns kotlinx.coroutines.flow.MutableStateFlow(0L)
+        val good = fake_inbox_page(2)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(waiting_page(good))
+        coEvery { repository.settle_pending_rows(any()) } returns mapOf(good.items[0].id to good.items[0])
+        val target = key_watching_vm(kotlinx.coroutines.flow.MutableStateFlow(0L))
+        target.load_inbox(force = true)
+
+        advanceTimeBy(1_500)
+        runCurrent()
+
+        assertFalse(target.inbox_state.value.items.first().is_decrypt_pending)
+    }
+
+    @Test
+    fun `waiting rows open right after the app unlocks`() = runTest {
+        val readiness = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        var locked = true
+        every { repository.has_identity_key() } answers { !locked }
+        every { repository.session_locked() } answers { locked }
+        every { repository.keys_settled() } returns false
+        every { repository.key_readiness_events() } returns readiness
+        val good = fake_inbox_page(2)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(waiting_page(good))
+        coEvery { repository.settle_pending_rows(any()) } returns mapOf(good.items[0].id to good.items[0])
+        val target = key_watching_vm(kotlinx.coroutines.flow.MutableStateFlow(0L))
+        target.load_inbox(force = true)
+        advanceTimeBy(20_000)
+        coVerify(exactly = 0) { repository.settle_pending_rows(any()) }
+
+        locked = false
+        readiness.value = 1L
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        coVerify { repository.settle_pending_rows(any()) }
+        assertFalse(target.inbox_state.value.items.first().is_decrypt_pending)
+    }
+
     @Test
     fun `keys of another account do not refresh the rows still on screen`() = runTest {
         val readiness = kotlinx.coroutines.flow.MutableStateFlow(0L)
@@ -4023,6 +4071,171 @@ class MailViewModelTest {
         vm.load_inbox(folder, force = true)
         advanceUntilIdle()
         assertEquals(3, vm.inbox_state.value.items.size)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.open_lists(vararg folders: String) {
+        coEvery {
+            repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any())
+        } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.restore_trash(any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
+        coEvery { repository.archive(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.fetch_all_for_search(any()) } returns Result.success(fake_inbox_page(3).items)
+        folders.forEach {
+            vm.load_inbox(it, force = true)
+            advanceUntilIdle()
+        }
+    }
+
+    @Test
+    fun `archived mail stays findable in search`() = runTest {
+        open_lists("inbox")
+        vm.build_search_index(force = true)
+        advanceUntilIdle()
+
+        vm.archive(listOf("id_2"))
+        advanceUntilIdle()
+
+        assertTrue(vm.search_state.value.all_items.single { it.id == "id_2" }.is_archived)
+    }
+
+    @Test
+    fun `mail that arrives after the first search is found when search opens again`() = runTest {
+        open_lists("inbox")
+        vm.build_search_index(force = true)
+        advanceUntilIdle()
+        assertTrue(vm.search_state.value.all_items.none { it.id == "new_mail" })
+        coEvery { search_index_manager.get_cached_items() } returns listOf(cached_row("id_1"), cached_row("new_mail"))
+
+        vm.build_search_index()
+        advanceUntilIdle()
+
+        val found = vm.search_state.value.all_items.map { it.id }
+        assertEquals(1, found.count { it == "new_mail" })
+        assertEquals(1, found.count { it == "id_1" })
+    }
+
+    @Test
+    fun `snoozed mail stays findable in search`() = runTest {
+        open_lists("inbox")
+        coEvery { repository.snooze(any(), any()) } returns Result.success(Unit)
+        vm.build_search_index(force = true)
+        advanceUntilIdle()
+
+        vm.snooze_until("id_2", "2027-02-01T09:00:00Z", "later")
+        advanceUntilIdle()
+
+        assertTrue(vm.search_state.value.all_items.any { it.id == "id_2" })
+    }
+
+    @Test
+    fun `undo in a cached list keeps the row through the refresh`() = runTest {
+        open_lists("label:year", "inbox", "label:year")
+        vm.trash(listOf("id_2"))
+        advanceUntilIdle()
+        assertFalse("id_2" in shown_ids())
+        coEvery {
+            repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any())
+        } coAnswers { kotlinx.coroutines.awaitCancellation() }
+
+        vm.batch_action_state.value!!.on_undo!!.invoke()
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertTrue("id_2" in shown_ids())
+    }
+
+    @Test
+    fun `undo after opening another list does not add the row there`() = runTest {
+        open_lists("inbox")
+        vm.trash(listOf("id_2"))
+        advanceUntilIdle()
+        val undo = vm.batch_action_state.value!!.on_undo!!
+        coEvery {
+            repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any())
+        } returns Result.success(fake_inbox_page(1))
+        vm.load_inbox("label:year", force = true)
+        advanceUntilIdle()
+
+        undo.invoke()
+
+        assertFalse("id_2" in shown_ids())
+    }
+
+    @Test
+    fun `trashed mail leaves the other lists that show it`() = runTest {
+        val starred = fake_inbox_page(3).let { page -> page.copy(items = page.items.map { it.copy(is_starred = true) }) }
+        open_lists()
+        coEvery {
+            repository.fetch_starred(any(), any(), any(), any(), any(), include_envelope = any())
+        } returns Result.success(starred)
+        vm.load_inbox("starred", force = true)
+        advanceUntilIdle()
+        vm.load_inbox("inbox", force = true)
+        advanceUntilIdle()
+        assertEquals(3, shown_ids().size)
+
+        vm.trash(listOf("id_2"))
+        advanceUntilIdle()
+        coEvery {
+            repository.fetch_starred(any(), any(), any(), any(), any(), include_envelope = any())
+        } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        vm.load_inbox("starred")
+
+        assertEquals("starred", vm.inbox_state.value.current_folder)
+        assertEquals(listOf("id_1", "id_3"), shown_ids().sorted())
+    }
+
+    @Test
+    fun `undo puts one trashed message back in the open conversation`() = runTest {
+        open_lists("inbox")
+        val messages = listOf("id_1", "id_9").map { id ->
+            ThreadMessageDecrypted(
+                id = id,
+                sender_name = "Alice",
+                sender_email = "alice@example.com",
+                to_label = "me",
+                timestamp = "2026-04-26T10:00:00Z",
+                body_text = "Hello",
+                body_html = "<p>Hello</p>",
+                is_encrypted = true,
+                is_read = true,
+                raw_item = mockk(relaxed = true),
+            )
+        }
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(fake_inbox_page(1).items[0])
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(messages)
+        coEvery { repository.decrypt_single_thread_message(any()) } answers { firstArg() }
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        assertEquals(listOf("id_1", "id_9"), vm.thread_state.value.messages.map { it.id })
+
+        vm.trash(listOf("id_9"), message_scope = true)
+        runCurrent()
+        assertEquals(listOf("id_1"), vm.thread_state.value.messages.map { it.id })
+        vm.batch_action_state.value!!.on_undo!!.invoke()
+        runCurrent()
+
+        assertEquals(listOf("id_1", "id_9"), vm.thread_state.value.messages.map { it.id })
+    }
+
+    @Test
+    fun `a conversation star clears every starred message in it`() = runTest {
+        every { repository.is_conversation_grouping_enabled } returns true
+        coEvery { repository.toggle_star(any(), any(), any()) } returns Result.success(Unit)
+        val page = fake_inbox_page(3).let { page ->
+            page.copy(items = page.items.map { it.copy(thread_token = "thread", is_starred = it.id == "id_1") })
+        }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
+        vm.load_inbox(force = true)
+        advanceUntilIdle()
+        assertTrue(vm.conversation_starred("id_3"))
+
+        vm.toggle_conversation_star("id_3")
+        advanceUntilIdle()
+
+        assertFalse(vm.conversation_starred("id_3"))
+        assertTrue(vm.inbox_state.value.items.none { it.is_starred })
     }
 
     @Test

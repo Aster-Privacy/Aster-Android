@@ -23,6 +23,7 @@ package org.astermail.android.mail
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineStart
 import org.astermail.android.BuildConfig
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -34,7 +35,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -1152,17 +1157,32 @@ class MailViewModel @Inject constructor(
         return folder to items.take(folder_cache_row_limit)
     }
 
+    private fun can_settle_rows(): Boolean = repository.keys_settled() || repository.has_identity_key()
+
+    private suspend fun with_key_changes(events: Flow<Long>, block: suspend (ReceiveChannel<Unit>) -> Unit) = coroutineScope {
+        val changes = Channel<Unit>(Channel.CONFLATED)
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) { events.drop(1).collect { changes.trySend(Unit) } }
+        try {
+            block(changes)
+        } finally {
+            watcher.cancel()
+        }
+    }
+
     private suspend fun settle_pending_rows() {
         val events = runCatching { repository.key_readiness_events() }.getOrNull() ?: return
+        with_key_changes(events) { changes -> settle_pending_rows(changes) }
+    }
+
+    private suspend fun settle_pending_rows(changes: ReceiveChannel<Unit>) {
         var attempt = 0
         while (true) {
-            val wait = envelope_refill_delay_ms(attempt++, decrypt_settle_delays_ms)
-            withTimeoutOrNull(wait) { events.drop(1).first() }
+            while (sync_paused()) changes.receive()
+            val wait = envelope_refill_delay_ms(attempt, decrypt_settle_delays_ms)
+            val keys_changed = withTimeoutOrNull(wait) { changes.receive() } != null
+            if (!keys_changed) attempt++
             if (attempt > decrypt_settle_give_up_rounds) show_unavailable_rows(envelope_pending_ids(_inbox_state.value.items))
-            if (!repository.keys_settled()) {
-                withTimeoutOrNull(wait) { events.first { repository.keys_settled() } }
-                if (!repository.keys_settled()) continue
-            }
+            if (!can_settle_rows()) continue
             val pending = _inbox_state.value.items.filter(::is_envelope_pending_row)
             if (pending.isEmpty()) return
             val from_index = indexed_rows_for(pending)
@@ -1201,12 +1221,16 @@ class MailViewModel @Inject constructor(
 
     private suspend fun settle_pending_thread() {
         val events = runCatching { repository.key_readiness_events() }.getOrNull() ?: return
-        for (wait in decrypt_settle_delays_ms) {
-            withTimeoutOrNull(wait) { events.drop(1).first() }
-            if (!repository.keys_settled()) {
-                withTimeoutOrNull(wait) { events.first { repository.keys_settled() } }
-                if (!repository.keys_settled()) continue
-            }
+        with_key_changes(events) { changes -> settle_pending_thread(changes) }
+    }
+
+    private suspend fun settle_pending_thread(changes: ReceiveChannel<Unit>) {
+        var attempt = 0
+        while (attempt < decrypt_settle_delays_ms.size) {
+            while (sync_paused()) changes.receive()
+            val keys_changed = withTimeoutOrNull(decrypt_settle_delays_ms[attempt]) { changes.receive() } != null
+            if (!keys_changed) attempt++
+            if (!can_settle_rows()) continue
             val state = _thread_state.value
             val item_id = state.item?.id ?: return
             val pending = settleable_thread_messages(state.messages)
@@ -1501,6 +1525,7 @@ class MailViewModel @Inject constructor(
         pending_removed_ids.clear()
         restore_protected_until.clear()
         removed_protected_until.clear()
+        lists_missing_item.clear()
         last_stats_load_ms = 0L
         stats_job?.cancel()
         stats_priority = false
@@ -4803,6 +4828,25 @@ class MailViewModel @Inject constructor(
         set_star(item_id, !current.is_starred)
     }
 
+    private fun conversation_members(item_id: String): List<InboxItem> {
+        val item = find_item(item_id) ?: return emptyList()
+        val token = item.thread_token?.takeIf { it.isNotBlank() && repository.is_conversation_grouping_enabled }
+            ?: return listOf(item)
+        val known = _inbox_state.value.items +
+            folder_cache.values.flatMap { it.items } +
+            _search_state.value.all_items
+        return (listOf(item) + known.filter { it.thread_token == token }).distinctBy { it.id }
+    }
+
+    fun item_starred(item_id: String): Boolean? = find_item(item_id)?.is_starred
+
+    fun conversation_starred(item_id: String): Boolean = conversation_members(item_id).any { it.is_starred }
+
+    fun toggle_conversation_star(item_id: String) {
+        val starred = conversation_members(item_id).filter { it.is_starred }
+        if (starred.isEmpty()) set_star(item_id, true) else starred.forEach { set_star(it.id, false) }
+    }
+
     fun toggle_thread_star(message_ids: List<String>, target_state: Boolean) {
         message_ids.distinct().forEach { set_star(it, target_state) }
     }
@@ -4915,7 +4959,6 @@ class MailViewModel @Inject constructor(
             )
         }
         val stats_change = if (keeps_row) null else adjust_stats_for_removed(removed_items)
-        val search_removed = remove_search_items(item_ids)
         if (!keeps_row) {
             pending_removed_ids.addAll(item_ids)
             protect_removed(item_ids)
@@ -4933,7 +4976,6 @@ class MailViewModel @Inject constructor(
                     onFailure = { t ->
                         revert_stats_delta(stats_change)
                         undo_local_restore(removed_items)
-                        undo_search_restore(search_removed)
                         emit_toast(org.astermail.android.localized_api_error(context, t, context.getString(R.string.couldnt_snooze)))
                     },
                 )
@@ -4941,7 +4983,6 @@ class MailViewModel @Inject constructor(
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 revert_stats_delta(stats_change)
                 undo_local_restore(removed_items)
-                undo_search_restore(search_removed)
                 emit_toast(context.getString(R.string.couldnt_snooze))
             } finally {
                 pending_removed_ids.removeAll(item_ids.toSet())
@@ -5489,7 +5530,6 @@ class MailViewModel @Inject constructor(
         val removed_items = previous.filter { it.id in id_set }
         val search_before = _search_state.value.all_items.filter { it.id in id_set }
         val from_label = folder_label_token(current_folder)
-        var search_removed: List<InboxItem> = emptyList()
         apply_move_labels(id_set, folder_token, from_label, moved_from_sent)
         if (moved_from_sent == true) {
             patch_search_moved_from_sent(
@@ -5512,7 +5552,6 @@ class MailViewModel @Inject constructor(
             _inbox_state.value = _inbox_state.value.copy(
                 items = _inbox_state.value.items.filter { it.id !in id_set },
             )
-            search_removed = remove_search_items(ids)
             pending_removed_ids.addAll(ids)
             protect_removed(ids)
         }
@@ -5544,7 +5583,6 @@ class MailViewModel @Inject constructor(
                                     stays_visible = stays_visible,
                                     before = removed_items,
                                     search_before = search_before,
-                                    search_removed = search_removed,
                                     stats_change = stats_change,
                                     from_sent_view = from_sent_view,
                                 ),
@@ -5561,7 +5599,6 @@ class MailViewModel @Inject constructor(
                     )
                     if (!stays_visible) {
                         undo_local_restore(removed_items.filter { it.id in failed_ids })
-                        undo_search_restore(search_removed.filter { it.id in failed_ids })
                         patch_search_moved_from_sent(
                             search_before.filter { it.id in failed_ids }
                                 .associate { it.id to it.raw_item.moved_from_sent },
@@ -5584,7 +5621,6 @@ class MailViewModel @Inject constructor(
         val stays_visible: Boolean,
         val before: List<InboxItem>,
         val search_before: List<InboxItem>,
-        val search_removed: List<InboxItem>,
         val stats_change: StatsChange? = null,
         val from_sent_view: Boolean = false,
     )
@@ -5608,7 +5644,6 @@ class MailViewModel @Inject constructor(
         patch_search_labels(move.search_before.associate { it.id to it.labels })
         if (!move.stays_visible) {
             undo_local_restore(move.before)
-            undo_search_restore(move.search_removed)
         }
         patch_search_moved_from_sent(move.search_before.associate { it.id to it.raw_item.moved_from_sent })
         protect_restored(move.ids)
@@ -5949,7 +5984,6 @@ class MailViewModel @Inject constructor(
             )
         }
         val stats_change = if (keeps_row) null else adjust_stats_for_removed(removed_items)
-        val search_removed = remove_search_items(ids)
         if (!keeps_row) {
             pending_removed_ids.addAll(ids)
             protect_removed(ids)
@@ -5969,7 +6003,6 @@ class MailViewModel @Inject constructor(
                 }
                 if (failed_set.isNotEmpty() || outcome.skipped > 0) {
                     undo_local_restore(removed_items.filter { it.id in failed_set })
-                    undo_search_restore(search_removed.filter { it.id in failed_set })
                     resync = outcome.skipped > 0
                     emit_toast(context.getString(R.string.couldnt_snooze))
                 } else {
@@ -5980,7 +6013,6 @@ class MailViewModel @Inject constructor(
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 revert_stats_delta(stats_change)
                 undo_local_restore(removed_items)
-                undo_search_restore(search_removed)
                 emit_toast(context.getString(R.string.couldnt_snooze))
             } finally {
                 pending_removed_ids.removeAll(id_set)
@@ -6184,7 +6216,8 @@ class MailViewModel @Inject constructor(
             )
         }
         val stats_change = adjust_stats_for_removed(target_items, label_unread_leaving(source_label, target_items))
-        val search_removed = remove_search_items(item_ids)
+        val search_removed = flag_search_items(item_ids) { it.copy(is_archived = true) }
+        drop_from_other_lists("archive", item_ids)
         if (!keeps_archived) {
             pending_removed_ids.addAll(item_ids)
             protect_removed(item_ids)
@@ -6236,6 +6269,7 @@ class MailViewModel @Inject constructor(
                         clear_batch_action(archive_key)
                         if (keeps_archived) set_archived_in_view(item_ids, false)
                         undo_local_restore(removed_items)
+                        reload_lists_missing(item_ids)
                         undo_search_restore(search_removed)
                         emit_toast(context.getString(R.string.failed_to_archive))
                     },
@@ -6248,6 +6282,7 @@ class MailViewModel @Inject constructor(
                 clear_batch_action(archive_key)
                 if (keeps_archived) set_archived_in_view(item_ids, false)
                 undo_local_restore(removed_items)
+                reload_lists_missing(item_ids)
                 undo_search_restore(search_removed)
                 emit_toast(context.getString(R.string.failed_to_archive))
             } finally {
@@ -6397,12 +6432,7 @@ class MailViewModel @Inject constructor(
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
-        val thread_before_trash = _thread_state.value
-        if (message_scope && thread_before_trash.messages.any { it.id in item_ids }) {
-            _thread_state.value = thread_before_trash.copy(
-                messages = thread_before_trash.messages.filter { it.id !in item_ids },
-            )
-        }
+        val thread_before = take_messages_out_of_thread(item_ids, message_scope)
         val trashed_units = message_units(removed_items, message_scope)
         val stats_change = adjust_stats_for_removed(
             removed_items,
@@ -6413,6 +6443,7 @@ class MailViewModel @Inject constructor(
             ),
         )
         val search_removed = flag_search_items(item_ids) { it.copy(is_trashed = true) }
+        drop_from_other_lists("trash", item_ids)
         pending_removed_ids.addAll(item_ids)
         protect_removed(item_ids)
         invalidate_caches_except_current(listOf("trash", "inbox"))
@@ -6426,6 +6457,7 @@ class MailViewModel @Inject constructor(
         ) { prev_undo ->
             {
                 prev_undo?.invoke()
+                put_messages_back_in_thread(thread_before, item_ids)
                 undo_restore(
                     removed_items = removed_items,
                     search_removed = search_removed,
@@ -6449,6 +6481,8 @@ class MailViewModel @Inject constructor(
                         revert_stats_delta(stats_change)
                         clear_batch_action(trash_key)
                         undo_local_restore(removed_items)
+                        reload_lists_missing(item_ids)
+                        put_messages_back_in_thread(thread_before, item_ids)
                         undo_search_restore(search_removed)
                         emit_toast(context.getString(R.string.failed_to_trash))
                     },
@@ -6459,6 +6493,8 @@ class MailViewModel @Inject constructor(
                 revert_stats_delta(stats_change)
                 clear_batch_action(trash_key)
                 undo_local_restore(removed_items)
+                reload_lists_missing(item_ids)
+                put_messages_back_in_thread(thread_before, item_ids)
                 undo_search_restore(search_removed)
                 emit_toast(context.getString(R.string.failed_to_trash))
             } finally {
@@ -6628,6 +6664,7 @@ class MailViewModel @Inject constructor(
             StatsDelta(spam = if (_inbox_state.value.current_folder == "spam") 0 else message_units(removed_items, message_scope)),
         )
         val search_removed = flag_search_items(item_ids) { it.copy(is_spam = true) }
+        drop_from_other_lists("mark_spam", item_ids)
         pending_removed_ids.addAll(item_ids)
         protect_removed(item_ids)
         invalidate_caches_except_current(listOf("spam", "inbox"))
@@ -6675,6 +6712,7 @@ class MailViewModel @Inject constructor(
                         revert_stats_delta(stats_change)
                         put_messages_back_in_thread(thread_before, item_ids)
                         undo_local_restore(removed_items)
+                        reload_lists_missing(item_ids)
                         undo_search_restore(search_removed)
                         emit_toast(context.getString(R.string.failed_report_spam))
                     },
@@ -6887,18 +6925,61 @@ class MailViewModel @Inject constructor(
 
     private fun undo_local_restore(removed: List<InboxItem>) {
         if (removed.isEmpty()) return
-        clear_removal_protection(removed.map { it.id })
+        val removed_ids = removed.map { it.id }.toHashSet()
+        val taken_from = removed_protected_until.keys.filter { it.second in removed_ids }
+            .groupBy({ it.second }, { it.first })
+        clear_removal_protection(removed_ids)
         load_stats(force = true)
         val current = _inbox_state.value.items
+        val folder = _inbox_state.value.current_folder
         val current_ids = current.map { it.id }.toHashSet()
-        val to_add = removed.filter { it.id !in current_ids }
-        if (to_add.isEmpty()) {
-            invalidate_caches(listOf("inbox", "archive", "trash", "spam"))
-            return
+        val to_add = removed.filter { it.id !in current_ids && taken_from[it.id]?.contains(folder) != false }
+        if (to_add.isNotEmpty()) {
+            _inbox_state.value = _inbox_state.value.copy(
+                items = (current + to_add).sortedByDescending { it.timestamp },
+            )
         }
-        val merged = (current + to_add).sortedByDescending { it.timestamp }
-        _inbox_state.value = _inbox_state.value.copy(items = merged)
-        invalidate_caches(listOf("inbox", "archive", "trash", "spam"))
+        invalidate_caches(listOf("inbox", "archive", "trash", "spam") + taken_from.values.flatten().filter { it != folder })
+        if (to_add.isNotEmpty() && folder_cache.containsKey(folder)) {
+            if (read_filter_allows_cache_write(_inbox_state.value.read_filter)) {
+                folder_cache[folder] = _inbox_state.value
+            } else {
+                invalidate_caches(listOf(folder))
+            }
+        }
+    }
+
+    private val lists_missing_item = HashMap<String, MutableSet<String>>()
+
+    private fun drop_from_other_lists(action: String, item_ids: Collection<String>) {
+        val ids = item_ids.toSet()
+        val current_folder = _inbox_state.value.current_folder
+        val note_missing = { folder: String ->
+            ids.forEach { lists_missing_item.getOrPut(it) { HashSet() }.add(folder) }
+        }
+        folder_cache.keys.filter { it != current_folder }.forEach { folder ->
+            val cached = folder_cache[folder] ?: return@forEach
+            val rows = remove_remote_mutation_rows(folder, cached.items, action, ids)
+            if (rows.size != cached.items.size) {
+                folder_cache[folder] = cached.copy(items = rows)
+                note_missing(folder)
+            }
+        }
+        disk_rows.keys.toList().forEach { folder ->
+            val stored = disk_rows[folder] ?: return@forEach
+            val rows = remove_remote_mutation_rows(folder, stored, action, ids)
+            if (rows.size != stored.size) {
+                disk_rows[folder] = rows
+                note_missing(folder)
+            }
+        }
+    }
+
+    private fun reload_lists_missing(item_ids: Collection<String>) {
+        val current_folder = _inbox_state.value.current_folder
+        val folders = item_ids.flatMap { lists_missing_item.remove(it).orEmpty() }.toSet()
+        invalidate_caches(folders.filter { it != current_folder })
+        folders.forEach { disk_rows.remove(it) }
     }
 
     private fun remove_search_items(item_ids: List<String>): List<InboxItem> {
@@ -6987,6 +7068,7 @@ class MailViewModel @Inject constructor(
         val undo_change = undo_stats_delta(stats_change)
         undo_local_restore(removed_items)
         undo_search_restore(search_removed)
+        reload_lists_missing(item_ids)
         if (item_ids.isEmpty()) {
             confirm_stats_delta(undo_change)
             return
@@ -7064,6 +7146,7 @@ class MailViewModel @Inject constructor(
         val removed_items = if (keeps_unarchived) emptyList() else previous.filter_in_ids(item_ids)
         val raw_items = lookup_raw_items(item_ids)
         val thread_tokens = conversation_thread_tokens(item_ids)
+        val search_before = flag_search_items(item_ids) { it.copy(is_archived = false) }
         val stats_change = begin_stats_delta(
             StatsDelta(unread = inbox_unread_returning(previous.filter { it.id in item_ids && it.is_archived })),
         )
@@ -7091,7 +7174,7 @@ class MailViewModel @Inject constructor(
                             if (keeps_unarchived) set_archived_in_view(item_ids, true)
                             undo_restore(
                                 removed_items = removed_items,
-                                search_removed = emptyList(),
+                                search_removed = search_before,
                                 item_ids = item_ids,
                                 reindex = { search_index_manager.mark_archived(it) },
                                 restore = { repository.archive(it, lookup_raw_items(it), thread_tokens) },
@@ -7104,6 +7187,7 @@ class MailViewModel @Inject constructor(
                         revert_stats_delta(stats_change)
                         if (keeps_unarchived) set_archived_in_view(item_ids, true)
                         undo_local_restore(removed_items)
+                        undo_search_restore(search_before)
                         emit_toast(context.getString(R.string.failed_to_unarchive))
                     },
                 )
@@ -7906,10 +7990,30 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private fun add_new_mail_to_search() {
+        val gen = account_generation
+        viewModelScope.launch(Dispatchers.IO) {
+            val stored = runCatching { search_index_manager.get_cached_items() }.getOrNull().orEmpty()
+            if (stored.isEmpty()) return@launch
+            _search_state.update { state ->
+                val known = state.all_items.mapTo(HashSet()) { it.id }
+                val fresh = stored.filter { it.id !in known && it.id !in pending_removed_ids }
+                if (gen != account_generation || fresh.isEmpty()) {
+                    state
+                } else {
+                    state.copy(all_items = apply_read_overrides(fresh.map { it.to_inbox_item() }) + state.all_items)
+                }
+            }
+        }
+    }
+
     fun build_search_index(force: Boolean = false) {
         val current = _search_state.value
         if (current.is_indexing || _search_walk_active.value) return
-        if (current.is_indexed && !force) return
+        if (current.is_indexed && !force) {
+            add_new_mail_to_search()
+            return
+        }
         _search_state.value = current.copy(is_indexing = true, error = null)
         val gen = account_generation
         viewModelScope.launch(Dispatchers.IO) {

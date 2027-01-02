@@ -1018,9 +1018,12 @@ class SessionKeyStore(context: Context? = null) {
 
     fun finish_account_key_load(ticket: AccountKeyLoadTicket) {
         synchronized(lock) {
-            if (ticket.seq == account_load_seq) account_load_pending.value = false
-            if (ticket.seq == account_load_seq && ticket.write_epoch == account_write_epoch && account_keys_ready_ticket == ticket) {
+            if (ticket.seq != account_load_seq) return
+            account_load_pending.value = false
+            if (ticket.write_epoch == account_write_epoch && account_keys_ready_ticket == ticket) {
                 account_keys_ready_count.value = account_keys_ready_count.value + 1
+            } else {
+                key_material_count.value = key_material_count.value + 1
             }
         }
     }

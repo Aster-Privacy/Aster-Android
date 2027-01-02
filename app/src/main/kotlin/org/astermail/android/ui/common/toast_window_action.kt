@@ -48,8 +48,10 @@ internal fun toast_window_action(
     wants_window: Boolean,
     idle: Boolean = true,
     spec_matches: Boolean = true,
+    same_edge: Boolean = false,
 ): ToastWindowAction = when {
     !attached -> if (wants_window) ToastWindowAction.attach else ToastWindowAction.none
+    !idle && wants_window && !spec_matches && same_edge -> ToastWindowAction.relayout
     !idle -> ToastWindowAction.none
     !wants_window -> ToastWindowAction.remove
     attached_generation != generation -> ToastWindowAction.raise
@@ -76,7 +78,15 @@ internal fun toast_window_step(
     idle: Boolean,
     spec: toast_window_spec,
 ): toast_window_ledger = when (
-    toast_window_action(ledger.attached, ledger.generation, generation, wants_window, idle, ledger.spec == spec)
+    toast_window_action(
+        ledger.attached,
+        ledger.generation,
+        generation,
+        wants_window,
+        idle,
+        spec_matches = ledger.spec == spec,
+        same_edge = ledger.spec?.edge == spec.edge,
+    )
 ) {
     ToastWindowAction.none -> ledger
     ToastWindowAction.attach -> ledger.copy(attached = true, generation = generation, spec = spec, adds = ledger.adds + 1)
