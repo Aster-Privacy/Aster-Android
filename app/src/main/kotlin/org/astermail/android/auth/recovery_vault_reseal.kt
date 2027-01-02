@@ -72,6 +72,18 @@ fun reseal_recovery_vault(
     val locked_identity = recovery_locked_identity_key(backup)
     val usable_previous = previous_password?.takeIf { it.isNotEmpty() }
     if (locked_identity != null && usable_previous != null && !unlocks(locked_identity, usable_previous)) {
+        for (form in PasswordForms.of(String(usable_previous)).drop(1)) {
+            val candidate = form.toCharArray()
+            try {
+                if (!unlocks(locked_identity, candidate)) continue
+                return reseal_recovery_vault(
+                    backup, recovery_codes, new_password, candidate,
+                    unlocks, lock, reprotect, unlock, server_write_count,
+                )
+            } finally {
+                candidate.fill('\u0000')
+            }
+        }
         throw RecoveryPreviousPasswordIncorrect()
     }
 
