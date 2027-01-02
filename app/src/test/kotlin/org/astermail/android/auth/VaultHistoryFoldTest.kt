@@ -154,15 +154,64 @@ class VaultHistoryFoldTest {
         assertTrue(history_covered_by(vault, archived, { false }, identity))
     }
 
+    private fun JSONObject.with_pq(name: String): JSONObject = this
+        .put("ratchet_pq_identity_key", "$name-secret")
+        .put("ratchet_pq_identity_public", "$name-public")
+
+    private fun previous_secrets(vault: JSONObject): List<String> =
+        vault.optJSONArray("ratchet_previous_keys")?.let { array ->
+            (0 until array.length()).map { array.getJSONObject(it).optString("ratchet_pq_identity_key") }
+        }.orEmpty()
+
     @Test
-    fun `a ratchet entry without an identity is never covered`() {
-        val vault = ratchet_vault("current")
+    fun `an archived post-quantum secret of a known identity is folded in and then covered`() {
+        val vault = ratchet_vault("current").with_pq("held")
+        val archived = listOf(ratchet_vault("current").with_pq("earlier"))
+
+        assertFalse(history_covered_by(vault, archived, { false }, identity))
+        fold_vault_history(vault, archived, now, identity, { false })
+
+        assertEquals(listOf("earlier-secret"), previous_secrets(vault))
+        val kept = vault.getJSONArray("ratchet_previous_keys").getJSONObject(0)
+        assertEquals("priv-current", kept.getString("ratchet_identity_key"))
+        assertEquals("held-secret", vault.getString("ratchet_pq_identity_key"))
+        assertTrue(history_covered_by(vault, archived, { false }, identity))
+    }
+
+    @Test
+    fun `an archived entry with only a post-quantum secret is folded in and then covered`() {
+        val vault = ratchet_vault("current").with_pq("held")
         val archived = listOf(
-            JSONObject().put(
-                "ratchet_previous_keys",
-                JSONArray().put(JSONObject().put("ratchet_pq_identity_seed", "seed")),
-            ),
+            JSONObject().put("ratchet_previous_keys", JSONArray().put(JSONObject().with_pq("unnamed"))),
+            JSONObject().with_pq("partial").put("identity_key", "left out"),
         )
+
+        assertFalse(history_covered_by(vault, archived.take(1), { false }, identity))
+        assertFalse(history_kept_by(vault, archived.drop(1)))
+        assertEquals(2, fold_ratchet_history(vault, archived))
+
+        assertEquals(listOf("unnamed-secret", "partial-secret"), previous_secrets(vault))
+        assertFalse(vault.getJSONArray("ratchet_previous_keys").toString().contains("left out"))
+        assertTrue(history_kept_by(vault, archived))
+    }
+
+    @Test
+    fun `post-quantum secrets that are already held add nothing`() {
+        val vault = ratchet_vault("current").with_pq("held")
+        vault.put("ratchet_previous_keys", JSONArray().put(JSONObject().with_pq("earlier")))
+        val before = vault.toString()
+        val archived = listOf(ratchet_vault("current").with_pq("earlier"), JSONObject().with_pq("held"))
+
+        assertEquals(0, fold_ratchet_history(vault, archived))
+        assertEquals(before, vault.toString())
+        assertTrue(history_kept_by(vault, archived))
+    }
+
+    @Test
+    fun `a ratchet entry without any private key is never covered`() {
+        val vault = ratchet_vault("current")
+        val entry = JSONObject().put("ratchet_pq_identity_public", "unnamed-public")
+        val archived = listOf(JSONObject().put("ratchet_previous_keys", JSONArray().put(entry)))
 
         fold_vault_history(vault, archived, now, identity, { false })
 
