@@ -21,7 +21,11 @@
 
 package org.astermail.android.crypto.storage_rotation
 
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import java.security.MessageDigest
+import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonElement
@@ -209,27 +213,38 @@ class VaultUpdaterTest {
 
     @Test
     fun an_identity_rotation_keeps_every_set_next_to_a_long_history() = runBlocking {
-        for (count in listOf(87, 95)) {
-            val vault = vault_with_history("current", history(count = count))
-            val server = Server(vault)
-            val keys = SessionKeyStore(null)
-            keys.put_ratchet_keys(
-                vault.getString("ratchet_identity_key"),
-                vault.getString("ratchet_identity_public"),
-                vault.getString("ratchet_signed_prekey"),
-                vault.getString("ratchet_signed_prekey_public"),
-            )
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            Base64.getEncoder().encodeToString(firstArg<ByteArray>())
+        }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            Base64.getDecoder().decode(firstArg<String>())
+        }
+        try {
+            for (count in listOf(87, 95)) {
+                val vault = vault_with_history("current", history(count = count))
+                val server = Server(vault)
+                val keys = SessionKeyStore(null)
+                keys.put_ratchet_keys(
+                    vault.getString("ratchet_identity_key"),
+                    vault.getString("ratchet_identity_public"),
+                    vault.getString("ratchet_signed_prekey"),
+                    vault.getString("ratchet_signed_prekey_public"),
+                )
 
-            val rotated = rotate_ratchet_identity(keys) { edit ->
-                updater(server).update { draft ->
-                    if (edit(draft.vault)) VaultEdit.CHANGED else VaultEdit.ABORT
-                } is VaultUpdateOutcome.Written
+                val rotated = rotate_ratchet_identity(keys) { edit ->
+                    updater(server).update { draft ->
+                        if (edit(draft.vault)) VaultEdit.CHANGED else VaultEdit.ABORT
+                    } is VaultUpdateOutcome.Written
+                }
+
+                assertTrue(rotated)
+                val saved = server.vault.getJSONArray("ratchet_previous_keys")
+                assertEquals(count + 1, saved.length())
+                assertEquals("current_public", saved.getJSONObject(0).getString("ratchet_identity_public"))
             }
-
-            assertTrue(rotated)
-            val saved = server.vault.getJSONArray("ratchet_previous_keys")
-            assertEquals(count + 1, saved.length())
-            assertEquals("current_public", saved.getJSONObject(0).getString("ratchet_identity_public"))
+        } finally {
+            unmockkStatic(android.util.Base64::class)
         }
     }
 
