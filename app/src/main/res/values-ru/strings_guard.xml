@@ -87,7 +87,7 @@
     <string name="guard_veto_error">Не удалось остановить восстановление. Повторите попытку или войдите на подтвержденном устройстве, чтобы остановить его.</string>
     <string name="guard_rescue_banner">Кто-то начал восстановление, которое выключит Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Остановить восстановление</string>
-    <string name="guard_wait_body">Откройте Aster на устройстве, где включен Aster Guard, например в браузере или приложении для компьютера, в котором вы его включили. Откройте там запрос и введите это число, чтобы подтвердить его.</string>
+    <string name="guard_wait_body">Откройте Aster Mail на телефоне или другом подтверждённом устройстве и введите это число.</string>
     <string name="guard_wait_no_approver_title">Подтвердите вход кодом</string>
     <string name="guard_wait_no_approver_body">Ни одно из ваших устройств не может подтвердить этот вход. Введите код из Aster Guard на одном из ваших устройств или используйте код восстановления.</string>
     <string name="guard_wait_expired">Срок действия этого запроса истёк. Чтобы продолжить, войдите снова.</string>
@@ -410,7 +410,6 @@
     <string name="guard_setup_phase_keys">Создание ключей</string>
     <string name="guard_setup_phase_confirm">Подтверждение личности</string>
     <string name="guard_setup_phase_register">Регистрация этого телефона</string>
-    <string name="guard_wait_expires_at">Истекает через %1$s, в %2$s</string>
     <string name="guard_wait_paused_title">Запросы на вход приостановлены</string>
     <string name="guard_wait_paused">Чтобы защитить ваш аккаунт, Aster Guard приостановил новые запросы на вход. Повторите попытку после %1$s.</string>
     <string name="guard_wait_sign_in_again">Войти снова</string>

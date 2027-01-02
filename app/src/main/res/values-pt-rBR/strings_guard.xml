@@ -87,7 +87,7 @@
     <string name="guard_veto_error">Não foi possível interromper o resgate. Tente novamente ou entre em um dispositivo aprovado para interrompê-lo.</string>
     <string name="guard_rescue_banner">Alguém iniciou um resgate que desativa o Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Interromper resgate</string>
-    <string name="guard_wait_body">Abra o Aster em um dispositivo com o Aster Guard ativado, como o navegador ou o app para computador que você usou para ativá-lo. Abra a solicitação lá e digite este número para aprová-la.</string>
+    <string name="guard_wait_body">Abra o Aster Mail no seu celular ou em outro dispositivo aprovado e digite este número.</string>
     <string name="guard_wait_no_approver_title">Verifique este login</string>
     <string name="guard_wait_no_approver_body">Nenhum dos seus dispositivos pode aprovar este login. Digite um código do Aster Guard em um dos seus dispositivos ou use seu código de resgate.</string>
     <string name="guard_wait_expired">Esta solicitação expirou. Para continuar, entre novamente.</string>
@@ -401,7 +401,6 @@
     <string name="guard_setup_phase_keys">Criar chaves</string>
     <string name="guard_setup_phase_confirm">Confirmar que é você</string>
     <string name="guard_setup_phase_register">Registrar este telefone</string>
-    <string name="guard_wait_expires_at">Expira em %1$s, às %2$s</string>
     <string name="guard_wait_paused_title">As solicitações de login estão pausadas</string>
     <string name="guard_wait_paused">Para proteger sua conta, o Aster Guard pausou novas solicitações de login. Tente novamente depois de %1$s.</string>
     <string name="guard_wait_sign_in_again">Fazer login novamente</string>
