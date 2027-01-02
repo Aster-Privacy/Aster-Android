@@ -41,6 +41,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
@@ -3666,115 +3667,116 @@ class AuthRepository @Inject constructor(
         val password_hash = derive_password_hash_b64(password)
             ?: throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
         run_with_reauth(password_hash, totp_code, key_assertion) { proof ->
-            check_same_account(owner)
-            try {
-                auth_api.delete_account(
-                    DeleteAccountRequest(
-                        password_hash = proof.password_hash,
-                        totp_code = proof.totp_code,
-                        hardware_key_assertion = proof.hardware_key_assertion,
-                    ),
-                )
-            } catch (t: ApiError) {
-                val rejected = t is ApiError.InvalidCredentials || is_rejected_second_factor_code(t)
-                throw if (proof.hardware_key_assertion != null && rejected) PasskeyFailedException(t) else t
-            }
-        }
-        withContext(NonCancellable) {
-            withContext(Dispatchers.IO) {
-                val current_id = owner ?: session_key_store.get_user_id()
-                val current_email = owner_email
-                on_pin_thread {
-                    runCatching {
-                        login_pins.unpin(LoginProof.account_pin_keys(current_id, current_email))
-                        login_pins.unpin_v3_for_account(current_id, LoginProof.account_pin_keys(null, current_email))
+            currentCoroutineContext().ensureActive()
+            withContext(NonCancellable) {
+                check_same_account(owner)
+                try {
+                    auth_api.delete_account(
+                        DeleteAccountRequest(
+                            password_hash = proof.password_hash,
+                            totp_code = proof.totp_code,
+                            hardware_key_assertion = proof.hardware_key_assertion,
+                        ),
+                    )
+                } catch (t: ApiError) {
+                    val rejected = t is ApiError.InvalidCredentials || is_rejected_second_factor_code(t)
+                    throw if (proof.hardware_key_assertion != null && rejected) PasskeyFailedException(t) else t
+                }
+                withContext(Dispatchers.IO) {
+                    val current_id = owner ?: session_key_store.get_user_id()
+                    val current_email = owner_email
+                    on_pin_thread {
+                        runCatching {
+                            login_pins.unpin(LoginProof.account_pin_keys(current_id, current_email))
+                            login_pins.unpin_v3_for_account(current_id, LoginProof.account_pin_keys(null, current_email))
+                        }
+                        runCatching { login_salt_records.remove(login_record_keys(null, current_email)) }
                     }
-                    runCatching { login_salt_records.remove(login_record_keys(null, current_email)) }
-                }
-                val cleared = SessionRefreshGate.mutex.withLock {
-                    if (!owner_is_current(owner)) return@withLock false
-                    prepare_account_change()
-                    token_store.clear()
-                    api_client.clear_csrf()
-                    api_client.invalidate_bearer_cache()
-                    session_key_store.clear()
-                    account_proof_prompts.clear()
-                    true
-                }
-                if (!cleared) {
-                    owner?.let { remove_stored_account(it) }
-                    return@withContext
-                }
-                org.astermail.android.folders.folder_lock_store.lock_all()
-                mail_repository.clear_account_data()
-                runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
-                runCatching { current_id?.let { mail_repository.forget_seal_marks(it) } }
-                runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
-                runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
-                runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
-                runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }
-                runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, current_id) }
-                runCatching { wipe_decrypted_caches(context.cacheDir) }
-                runCatching { org.astermail.android.mail.extraction.clear_receipt_review(context) }
-                runCatching { theme_store.clear() }
-                runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
-                runCatching { offer_preferences_store.reset() }
-                runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
-                runCatching { org.astermail.android.ui.common.display_address_store.forget(context, current_email) }
-                runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
-                runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
-                runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
-                runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, current_email) }
-                cancel_all_notifications()
-                runCatching {
-                    val loader = coil.Coil.imageLoader(context)
-                    loader.memoryCache?.clear()
-                    loader.diskCache?.clear()
-                }
-                runCatching {
-                    org.astermail.android.mail.AsterProfileResolverHolder.shared?.clear()
-                    org.astermail.android.mail.OwnAddressAvatars.clear()
-                    org.astermail.android.security.SenderTrustStore.clear()
-                    org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
-                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
-                    runCatching { current_id?.let { session_key_store.put_lane_replay_queue(it, null) } }
-                    org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
-                    org.astermail.android.contacts.ContactPhotoDirectory.clear()
-                    org.astermail.android.notifications.NotificationAvatars.clear()
-                }
-                database().decrypted_mail_dao().clear_all()
-                database().folder_row_dao().clear_all()
-                database().message_body_dao().clear_all()
-                database().message_body_index_dao().clear_all()
-                database().thread_snapshot_dao().clear_all()
-                current_email?.let { trusted_device_store.clear(it) }
-                if (current_id != null) {
-                    clear_account_caches(current_id)
-                    reset_folder_visibility()
-                    runCatching { forget_deleted_account_device_recovery(context, current_id) }
-                    runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, current_id) }
-                    runCatching { mail_repository.clear_pending_actions(current_id) }
-                    runCatching { database().contact_cache_dao().clear_for_account(current_id) }
-                    runCatching { database().contact_group_cache_dao().clear_for_account(current_id) }
-                    val outbox_ids = runCatching {
-                        database().pending_send_dao().get_owned_by(current_id).map { it.id }
-                    }.getOrDefault(emptyList())
-                    runCatching { database().pending_send_dao().clear_for_account(current_id) }
-                    runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }
-                    runCatching { forget_guard_device(current_id) }
-                    account_store.remove(current_id)
-                    runCatching { clear_vault_notices(current_id) }
-                    runCatching { session_snapshot_store.remove(current_id) }
-                    runCatching { UnifiedPushState.remove_account(context, current_id) }
-                    runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(current_id) }
-                }
-                runCatching {
-                    wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
-                }
-                if (!restore_first_candidate(current_id)) {
-                    _active_account_id.value = null
-                    _is_signed_in.value = false
-                    runCatching { app_lock_store.get().forget_after_last_sign_out() }
+                    val cleared = SessionRefreshGate.mutex.withLock {
+                        if (!owner_is_current(owner)) return@withLock false
+                        prepare_account_change()
+                        token_store.clear()
+                        api_client.clear_csrf()
+                        api_client.invalidate_bearer_cache()
+                        session_key_store.clear()
+                        account_proof_prompts.clear()
+                        true
+                    }
+                    if (!cleared) {
+                        owner?.let { remove_stored_account(it) }
+                        return@withContext
+                    }
+                    org.astermail.android.folders.folder_lock_store.lock_all()
+                    mail_repository.clear_account_data()
+                    runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
+                    runCatching { current_id?.let { mail_repository.forget_seal_marks(it) } }
+                    runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
+                    runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
+                    runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
+                    runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }
+                    runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, current_id) }
+                    runCatching { wipe_decrypted_caches(context.cacheDir) }
+                    runCatching { org.astermail.android.mail.extraction.clear_receipt_review(context) }
+                    runCatching { theme_store.clear() }
+                    runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
+                    runCatching { offer_preferences_store.reset() }
+                    runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
+                    runCatching { org.astermail.android.ui.common.display_address_store.forget(context, current_email) }
+                    runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
+                    runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
+                    runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
+                    runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, current_email) }
+                    cancel_all_notifications()
+                    runCatching {
+                        val loader = coil.Coil.imageLoader(context)
+                        loader.memoryCache?.clear()
+                        loader.diskCache?.clear()
+                    }
+                    runCatching {
+                        org.astermail.android.mail.AsterProfileResolverHolder.shared?.clear()
+                        org.astermail.android.mail.OwnAddressAvatars.clear()
+                        org.astermail.android.security.SenderTrustStore.clear()
+                        org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
+                        org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
+                        runCatching { current_id?.let { session_key_store.put_lane_replay_queue(it, null) } }
+                        org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
+                        org.astermail.android.contacts.ContactPhotoDirectory.clear()
+                        org.astermail.android.notifications.NotificationAvatars.clear()
+                    }
+                    database().decrypted_mail_dao().clear_all()
+                    database().folder_row_dao().clear_all()
+                    database().message_body_dao().clear_all()
+                    database().message_body_index_dao().clear_all()
+                    database().thread_snapshot_dao().clear_all()
+                    current_email?.let { trusted_device_store.clear(it) }
+                    if (current_id != null) {
+                        clear_account_caches(current_id)
+                        reset_folder_visibility()
+                        runCatching { forget_deleted_account_device_recovery(context, current_id) }
+                        runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, current_id) }
+                        runCatching { mail_repository.clear_pending_actions(current_id) }
+                        runCatching { database().contact_cache_dao().clear_for_account(current_id) }
+                        runCatching { database().contact_group_cache_dao().clear_for_account(current_id) }
+                        val outbox_ids = runCatching {
+                            database().pending_send_dao().get_owned_by(current_id).map { it.id }
+                        }.getOrDefault(emptyList())
+                        runCatching { database().pending_send_dao().clear_for_account(current_id) }
+                        runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }
+                        runCatching { forget_guard_device(current_id) }
+                        account_store.remove(current_id)
+                        runCatching { clear_vault_notices(current_id) }
+                        runCatching { session_snapshot_store.remove(current_id) }
+                        runCatching { UnifiedPushState.remove_account(context, current_id) }
+                        runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(current_id) }
+                    }
+                    runCatching {
+                        wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
+                    }
+                    if (!restore_first_candidate(current_id)) {
+                        _active_account_id.value = null
+                        _is_signed_in.value = false
+                        runCatching { app_lock_store.get().forget_after_last_sign_out() }
+                    }
                 }
             }
         }
