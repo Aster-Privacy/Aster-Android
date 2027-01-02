@@ -113,6 +113,18 @@ class RecoveryVaultResealTest {
     }
 
     @Test
+    fun previous_password_opens_keys_in_any_accent_form() {
+        val key = PgpKeyGenerator.generate("User", "user@astermail.org", "Pass\u00e9 earlier".toCharArray())
+
+        val result = reseal_recovery_vault(
+            backup(key.armored_private_key), codes, new_password, "Passe\u0301 earlier".toCharArray(),
+        )
+
+        assertFalse(result.identity_locked)
+        assertTrue(pgp_key_unlocks(vault_identity_key(result.vault), new_password))
+    }
+
+    @Test
     fun wrong_previous_password_is_rejected_before_anything_changes() {
         val key = PgpKeyGenerator.generate("User", "user@astermail.org", old_password)
         val source = backup(key.armored_private_key)
