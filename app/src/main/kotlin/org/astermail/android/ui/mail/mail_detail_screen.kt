@@ -1408,6 +1408,7 @@ fun MailDetailScreen(
     }
 
     var pending_post_quantum_reaction by remember { mutableStateOf<post_quantum_reaction?>(null) }
+    var compared_reaction by remember { mutableStateOf<compared_reaction_request?>(null) }
 
     fun dispatch_reaction(
         message_id: String,
@@ -1435,9 +1436,30 @@ fun MailDetailScreen(
                 pending_post_quantum_reaction = post_quantum_reaction(message_id, emoji, coverage)
             },
             on_held = { held -> announce_reaction(held, message_id, emoji) },
+            on_comparison_required = { contact ->
+                compared_reaction = compared_reaction_request(
+                    message_id, emoji, contact, allow_non_post_quantum, post_quantum_consent,
+                )
+            },
         ) { error ->
             if (error != null) show_toast(error)
         }
+    }
+
+    compared_reaction?.let { pending ->
+        org.astermail.android.ui.safety.SafetyNumberDialog(
+            email = pending.contact,
+            name = "",
+            on_dismiss = { compared_reaction = null },
+            on_settled = {
+                dispatch_reaction(
+                    pending.message_id,
+                    pending.emoji,
+                    pending.allow_non_post_quantum,
+                    pending.post_quantum_consent,
+                )
+            },
+        )
     }
 
     pending_post_quantum_reaction?.let { pending ->
@@ -10514,6 +10536,14 @@ internal fun safe_view_mime(filename: String, declared: String): String {
 }
 
 private data class saved_attachment(val uri: android.net.Uri, val mime: String)
+
+private data class compared_reaction_request(
+    val message_id: String,
+    val emoji: String,
+    val contact: String,
+    val allow_non_post_quantum: Boolean,
+    val post_quantum_consent: Map<String, String>,
+)
 
 private data class post_quantum_reaction(
     val message_id: String,

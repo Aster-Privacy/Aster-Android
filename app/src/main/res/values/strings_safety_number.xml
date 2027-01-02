@@ -16,5 +16,6 @@
     <string name="safety_number_compare">Compare safety numbers</string>
     <string name="safety_number_key_unconfirmed">The verification wasn’t saved because this contact’s key couldn’t be confirmed. Try again later.</string>
     <string name="safety_number_clear_detail">If you remove the verification, you can send to %1$s without comparing safety numbers. Removing it doesn’t confirm the new key.</string>
+    <string name="safety_number_unbound_remove">Aster can’t match %1$s’s current encryption key to their account, so you can’t verify it. To stop being asked to compare, remove the verification.</string>
     <string name="outbox_failed_reason_compare">The safety number for %1$s needs to be compared again, so this message wasn’t sent.</string>
 </resources>

@@ -39,6 +39,7 @@ import org.astermail.android.crypto.PgpKeyGenerator
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.mail.safety.SafetyNumberHold
 import org.astermail.android.mail.safety.SafetyNumberRecord
 import org.astermail.android.mail.safety.SafetyNumberRepository
 import org.astermail.android.mail.safety.SafetyNumberState
@@ -585,6 +586,55 @@ class RatchetIdentityContactHistoryTest {
 
         assertTrue(store.delete_safety_number_record(peer_alias))
         assertFalse(store.requires_comparison(peer_alias))
+    }
+
+    @Test
+    fun `an unsigned address key offers removal only`() = runTest {
+        val numbers = verified_contact()
+        val unsigned = address_entry(new_source(), peer_alias)
+        accept_on_send(unsigned)
+        serve_unsigned(unsigned)
+
+        assertEquals(SafetyNumberHold.REMOVE, numbers.check_hold(peer_alias))
+        assertTrue(numbers.clear(peer_alias))
+        assertEquals(SafetyNumberHold.NONE, numbers.check_hold(peer_alias))
+    }
+
+    @Test
+    fun `a key published again with a signature ends the wait`() = runTest {
+        val numbers = verified_contact()
+        val source = new_source()
+        val unsigned = address_entry(source, peer_alias)
+        accept_on_send(unsigned)
+        assertTrue(store.requires_comparison(peer_alias))
+        serve_at(peer_alias, unsigned.copy(owner_signature = owner_signature_for(unsigned, peer_alias)))
+
+        assertEquals(SafetyNumberHold.NONE, numbers.check_hold(peer_alias))
+    }
+
+    @Test
+    fun `a wait can end while lookups fail`() = runTest {
+        val numbers = verified_contact()
+        accept_on_send(address_entry(new_source(), peer_alias))
+        go_offline()
+
+        assertEquals(SafetyNumberHold.COMPARE, numbers.check_hold(peer_alias))
+        assertTrue(numbers.is_held(peer_alias))
+        assertTrue(numbers.clear(peer_alias))
+        assertFalse(numbers.is_held(peer_alias))
+    }
+
+    @Test
+    fun `an entry still signed by the earlier account key can be removed`() = runTest {
+        val numbers = verified_contact()
+        val entry = sibling_entry(new_source(), peer_alias)
+        store.check_sender_key(peer_alias, "B".repeat(40), 3L)
+        store.acknowledge_sender(peer_alias)
+        serve_at(peer_alias, entry)
+
+        assertTrue(numbers.is_held(peer_alias))
+        assertTrue(numbers.clear(peer_alias))
+        assertEquals(SafetyNumberHold.NONE, numbers.check_hold(peer_alias))
     }
 
     @Test

@@ -342,6 +342,14 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
             }
         }
 
+        state.compare_contact?.let { contact ->
+            org.astermail.android.ui.safety.SafetyNumberDialog(
+                email = contact,
+                name = "",
+                on_dismiss = vm::close_comparison,
+                on_settled = vm::retry_compared_reply,
+            )
+        }
         val pending = state.pending_response
         Spacer(Modifier.height(AsterSpacing.sm))
         when {

@@ -16,5 +16,6 @@
     <string name="safety_number_compare">مقارنة أرقام الأمان</string>
     <string name="safety_number_key_unconfirmed">لم يُحفظ التحقق لأنه تعذّر تأكيد مفتاح جهة الاتصال هذه. حاول مرة أخرى لاحقًا.</string>
     <string name="safety_number_clear_detail">إذا أزلت التحقق، يمكنك الإرسال إلى %1$s دون مقارنة أرقام الأمان. إزالته لا تؤكد المفتاح الجديد.</string>
+    <string name="safety_number_unbound_remove">يتعذّر على Aster مطابقة مفتاح التشفير الحالي لـ %1$s مع الحساب، لذا لا يمكنك التحقق منه. لإيقاف مطالبتك بالمقارنة، أزل التحقق.</string>
     <string name="outbox_failed_reason_compare">يجب مقارنة رقم الأمان الخاص بـ %1$s مرة أخرى، لذا لم تُرسل هذه الرسالة.</string>
 </resources>

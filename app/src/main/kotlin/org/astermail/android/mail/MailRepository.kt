@@ -9684,13 +9684,13 @@ class MailRepository @Inject constructor(
         return org.astermail.android.mail.ratchet.seal_pgp_for_recipients(
             recipients = recipients,
             own_public_key = own_key,
-            fetch_public_key = { recipient ->
+            fetch_public_key = { recipient -> pgp_fallback_recipient_key(recipient, from_addr, own_key) },
+            is_owner_key_trusted = { recipient, key -> ratchet_encryptor.owner_key_matches_pin(recipient, key) },
+            require_compared = { recipient ->
                 if (!is_own_address(recipient, from_addr)) {
                     ratchet_encryptor.require_compared(recipient, account_key_only = true)
                 }
-                pgp_fallback_recipient_key(recipient, from_addr, own_key)
             },
-            is_owner_key_trusted = { recipient, key -> ratchet_encryptor.owner_key_matches_pin(recipient, key) },
             can_encrypt_to = { key -> PgpEncryptor.can_encrypt_to(key) },
             encrypt_and_sign = { keys ->
                 val passphrase = session_key_store.get_passphrase()
@@ -9995,7 +9995,10 @@ class MailRepository @Inject constructor(
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed), t)
         }
         when (verdict) {
-            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.ALLOWED -> require_compared_account_key(recipient)
+            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.ALLOWED -> Unit
+            org.astermail.android.mail.ratchet.AttachmentKeyVerdict.COMPARISON_REQUIRED -> throw comparison_required(
+                org.astermail.android.mail.ratchet.RecipientComparisonRequiredException(recipient),
+            )
             org.astermail.android.mail.ratchet.AttachmentKeyVerdict.UNCONFIRMED ->
                 throw unconfirmed_attachment_key(recipient)
             org.astermail.android.mail.ratchet.AttachmentKeyVerdict.CHANGED -> {
@@ -10004,14 +10007,6 @@ class MailRepository @Inject constructor(
                 }
                 throw untrusted_attachment_key(recipient)
             }
-        }
-    }
-
-    private fun require_compared_account_key(recipient: String) {
-        try {
-            ratchet_encryptor.require_compared(recipient, account_key_only = true)
-        } catch (t: org.astermail.android.mail.ratchet.RecipientComparisonRequiredException) {
-            throw comparison_required(t)
         }
     }
 
@@ -12195,6 +12190,12 @@ private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean)
     }
     return false
 }
+
+internal fun comparison_contact_of(err: Throwable?): String? = generateSequence(err) { it.cause }
+    .take(8)
+    .filterIsInstance<org.astermail.android.mail.ratchet.RecipientComparisonRequiredException>()
+    .firstOrNull()
+    ?.recipient
 
 internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when {
     has_cause(err) { it is RecipientNotOnAsterException } -> SendFailureReason.RECIPIENT_NOT_FOUND

@@ -217,6 +217,7 @@ class PrekeyBundlePolicyTest {
         own_public_key = own_key,
         fetch_public_key = { keys[it] },
         is_owner_key_trusted = trusted,
+        require_compared = { },
         can_encrypt_to = PgpEncryptor::can_encrypt_to,
         encrypt_and_sign = { list ->
             PgpEncryptor.encrypt_and_sign("wrapped body", list, sender_key.armored_private_key, passphrase.toCharArray())
@@ -251,6 +252,7 @@ class PrekeyBundlePolicyTest {
                 own_public_key = sender_key.armored_public_key,
                 fetch_public_key = { if (it == recipient_email) recipient_key.armored_public_key else null },
                 is_owner_key_trusted = { _, _ -> true },
+                require_compared = { },
                 can_encrypt_to = PgpEncryptor::can_encrypt_to,
                 encrypt_and_sign = {
                     encrypted = true
@@ -328,9 +330,54 @@ class PrekeyBundlePolicyTest {
                 "recipient key"
             },
             is_owner_key_trusted = { _, _ -> true },
+            require_compared = { },
             can_encrypt_to = { true },
             encrypt_and_sign = { "sealed" },
         )
         assertEquals(listOf(recipient_email), fetched)
+    }
+
+    @Test
+    fun `the account key copy waits for a comparison after the key lookup`() = runTest {
+        val steps = mutableListOf<String>()
+        val failure = runCatching {
+            seal_pgp_for_recipients(
+                recipients = listOf(recipient_email),
+                own_public_key = "own key",
+                fetch_public_key = {
+                    steps.add("lookup")
+                    "recipient key"
+                },
+                is_owner_key_trusted = { _, _ -> true },
+                require_compared = {
+                    steps.add("comparison")
+                    throw RecipientComparisonRequiredException(it)
+                },
+                can_encrypt_to = { true },
+                encrypt_and_sign = {
+                    steps.add("sealed")
+                    "sealed"
+                },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is RecipientComparisonRequiredException)
+        assertEquals(listOf("lookup", "comparison"), steps)
+    }
+
+    @Test
+    fun `an attachment key waits for a comparison`() = runTest {
+        val pins = io.mockk.mockk<RatchetIdentityPinStore>(relaxed = true)
+        io.mockk.every { pins.owner_key_pin(any()) } returns "A".repeat(40)
+
+        assertEquals(
+            AttachmentKeyVerdict.ALLOWED,
+            attachment_key_verdict(pins, recipient_email, "A".repeat(40), known_contact = true),
+        )
+        io.mockk.every { pins.requires_comparison(any(), true) } returns true
+        assertEquals(
+            AttachmentKeyVerdict.COMPARISON_REQUIRED,
+            attachment_key_verdict(pins, recipient_email, "A".repeat(40), known_contact = true),
+        )
     }
 }

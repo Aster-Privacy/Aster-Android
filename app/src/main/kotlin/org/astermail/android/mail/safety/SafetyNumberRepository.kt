@@ -73,6 +73,11 @@ class SafetyNumberRepository @Inject constructor(
     suspend fun is_record_unreadable(email: String): Boolean =
         withContext(Dispatchers.IO) { engine.is_record_unreadable(email) }
 
+    suspend fun is_held(email: String): Boolean = withContext(Dispatchers.IO) { engine.is_held(email) }
+
+    suspend fun check_hold(email: String): SafetyNumberHold =
+        withContext(Dispatchers.IO) { engine.check_hold(email) }
+
     suspend fun clear(email: String): Boolean =
         withContext(Dispatchers.IO) { engine.clear(email) }.also { if (it) bump() }
 
@@ -135,6 +140,8 @@ class SafetyNumberRepository @Inject constructor(
     val identity_changes = pins.unacknowledged_changes
 
     override fun has_pending_change(email: String): Boolean = pins.has_pending_change(email)
+
+    override fun requires_comparison(email: String): Boolean = pins.requires_comparison(email)
 
     override fun identity_status(email: String, owner_fingerprint: String): IdentityProofStatus =
         pins.identity_status(email, owner_fingerprint)

@@ -526,6 +526,7 @@ class MailViewModel @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
         on_post_quantum_missing: ((org.astermail.android.mail.ratchet.PostQuantumCoverage) -> Unit)? = null,
         on_held: ((HeldReaction) -> Unit)? = null,
+        on_comparison_required: ((String) -> Unit)? = null,
         on_result: (String?) -> Unit,
     ) {
         if (!reactions_enabled) return
@@ -673,6 +674,9 @@ class MailViewModel @Inject constructor(
                         }
                     } else {
                         deliver(reaction_error_text(outcome.error, R.string.reaction_failed))
+                        comparison_contact_of(outcome.error)?.let { contact ->
+                            viewModelScope.launch(Dispatchers.Main) { on_comparison_required?.invoke(contact) }
+                        }
                     }
                 }
                 ReactionHoldOutcome.Canceled, ReactionHoldOutcome.AccountChanged -> {

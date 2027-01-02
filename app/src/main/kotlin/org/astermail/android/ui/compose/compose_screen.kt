@@ -1257,6 +1257,7 @@ private fun compose_screen_content(
         route_unconfirmed = refusal.recipients
         return true
     }
+    var compare_contact by remember { mutableStateOf<String?>(null) }
     var key_trust_changes by remember {
         mutableStateOf<List<org.astermail.android.mail.RecipientKeyChange>>(emptyList())
     }
@@ -2596,6 +2597,7 @@ private fun compose_screen_content(
             context.getString(R.string.send_problem_failed_message),
         )
         send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
+        compare_contact = org.astermail.android.mail.comparison_contact_of(t)
     }
     fun launch_send(block: suspend () -> Unit) {
         scope.launch {
@@ -4336,6 +4338,17 @@ private fun compose_screen_content(
 
     @Composable
     fun compose_screen_dialogs() {
+        compare_contact?.let { contact ->
+            org.astermail.android.ui.safety.SafetyNumberDialog(
+                email = contact,
+                name = "",
+                on_dismiss = { compare_contact = null },
+                on_settled = {
+                    send_error = null
+                    do_send(skip_from_guard = true)
+                },
+            )
+        }
         if (route_unconfirmed.isNotEmpty()) {
             val pending_routes = route_unconfirmed
             val route_context = LocalContext.current

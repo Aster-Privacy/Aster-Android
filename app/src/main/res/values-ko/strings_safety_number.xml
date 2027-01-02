@@ -16,5 +16,6 @@
     <string name="safety_number_compare">안전 번호 비교</string>
     <string name="safety_number_key_unconfirmed">이 연락처의 키를 확인할 수 없어 인증이 저장되지 않았습니다. 나중에 다시 시도하세요.</string>
     <string name="safety_number_clear_detail">확인을 해제하면 안전 번호를 비교하지 않고 %1$s에게 보낼 수 있습니다. 해제해도 새 키가 확인되지는 않습니다.</string>
+    <string name="safety_number_unbound_remove">%1$s님의 현재 암호화 키가 계정과 일치하는지 확인할 수 없어 검증할 수 없습니다. 비교 요청을 중단하려면 검증을 삭제하세요.</string>
     <string name="outbox_failed_reason_compare">%1$s의 안전 번호를 다시 비교해야 해서 이 메시지를 보내지 않았습니다.</string>
 </resources>

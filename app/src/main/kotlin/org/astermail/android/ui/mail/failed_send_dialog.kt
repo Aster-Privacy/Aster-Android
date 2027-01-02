@@ -17,6 +17,7 @@
 package org.astermail.android.ui.mail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import org.astermail.android.R
 import org.astermail.android.mail.MailViewModel
+import org.astermail.android.mail.safety.SafetyNumberHold
 
 @Composable
 fun failed_send_dialog(mail_vm: MailViewModel) {
@@ -108,6 +110,17 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
         val compared_contact = open_failed_send.held_recipients.firstOrNull()
             ?.takeIf { open_failed_send.reason == org.astermail.android.mail.SendFailureReason.COMPARISON_REQUIRED }
         var compare_open by remember(failed_id) { mutableStateOf(false) }
+        var hold by remember(failed_id) { mutableStateOf(SafetyNumberHold.COMPARE) }
+        val safety_numbers = org.astermail.android.ui.safety.remember_safety_number_repository()
+        val safety_revision by safety_numbers.revision.collectAsStateWithLifecycle()
+        LaunchedEffect(failed_id, compared_contact, safety_revision) {
+            if (compared_contact != null) hold = safety_numbers.check_hold(compared_contact)
+        }
+        val shown_reason = when {
+            compared_contact == null || hold == SafetyNumberHold.COMPARE -> reason_text
+            hold == SafetyNumberHold.REMOVE -> stringResource(R.string.safety_number_unbound_remove, compared_contact)
+            else -> stringResource(R.string.send_problem_failed_message)
+        }
         if (compare_open && compared_contact != null) {
             org.astermail.android.ui.safety.SafetyNumberDialog(
                 email = compared_contact,
@@ -120,7 +133,7 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { mail_vm.dismiss_failed_send(failed_id) },
             title = stringResource(R.string.outbox_failed_title),
-            message = reason_text + unsigned_text + "\n\n" + detail_text + waiting_text,
+            message = shown_reason + unsigned_text + "\n\n" + detail_text + waiting_text,
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(
                     label = stringResource(R.string.discard),
@@ -139,9 +152,11 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                         label = stringResource(R.string.identity_trust_new_key),
                         onClick = { mail_vm.trust_new_keys_and_retry(failed_id, failed_recipients) },
                     )
-                } else if (compared_contact != null) {
+                } else if (compared_contact != null && hold != SafetyNumberHold.NONE) {
                     org.astermail.android.design.components.AsterDialogPrimaryButton(
-                        label = stringResource(R.string.safety_number_compare),
+                        label = stringResource(
+                            if (hold == SafetyNumberHold.REMOVE) R.string.safety_number else R.string.safety_number_compare,
+                        ),
                         onClick = { compare_open = true },
                     )
                 } else if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.ROUTE_CHANGED) {

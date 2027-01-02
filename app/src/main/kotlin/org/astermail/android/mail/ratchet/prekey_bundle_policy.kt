@@ -191,6 +191,7 @@ suspend fun seal_pgp_for_recipients(
     own_public_key: String?,
     fetch_public_key: suspend (String) -> String?,
     is_owner_key_trusted: (String, String) -> Boolean,
+    require_compared: (String) -> Unit,
     can_encrypt_to: (String) -> Boolean,
     encrypt_and_sign: (List<String>) -> String?,
 ): String {
@@ -207,6 +208,7 @@ suspend fun seal_pgp_for_recipients(
         if (!is_owner_key_trusted(recipient, key)) {
             throw RecipientKeyUntrustedException(recipient, "recipient key is not trusted")
         }
+        require_compared(recipient)
         if (key !in keys) keys.add(key)
     }
     if (missing.isNotEmpty()) throw RecipientPublicKeyMissingException(missing)
@@ -243,7 +245,7 @@ fun recipient_lookup_username(address: String): String {
 fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
     remembered_x3dh_version >= HandshakeV5.VERSION
 
-enum class AttachmentKeyVerdict { ALLOWED, UNCONFIRMED, CHANGED }
+enum class AttachmentKeyVerdict { ALLOWED, UNCONFIRMED, CHANGED, COMPARISON_REQUIRED }
 
 suspend fun attachment_key_verdict(
     pins: RatchetIdentityPinStore,
@@ -255,9 +257,18 @@ suspend fun attachment_key_verdict(
     val expected = owner_pin ?: pins.attachment_key_pin(recipient)?.takeIf { it.isNotBlank() }
     if (expected == null) {
         if (known_contact) return AttachmentKeyVerdict.UNCONFIRMED
+        if (pins.requires_comparison(recipient, account_key_only = true)) {
+            return AttachmentKeyVerdict.COMPARISON_REQUIRED
+        }
         served?.let { pins.save_attachment_key_if_absent(recipient, it) }
         return AttachmentKeyVerdict.ALLOWED
     }
-    if (owner_key_trusted(expected, served)) return AttachmentKeyVerdict.ALLOWED
+    if (owner_key_trusted(expected, served)) {
+        return if (pins.requires_comparison(recipient, account_key_only = true)) {
+            AttachmentKeyVerdict.COMPARISON_REQUIRED
+        } else {
+            AttachmentKeyVerdict.ALLOWED
+        }
+    }
     return if (owner_pin == null) AttachmentKeyVerdict.UNCONFIRMED else AttachmentKeyVerdict.CHANGED
 }

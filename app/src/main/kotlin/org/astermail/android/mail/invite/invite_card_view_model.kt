@@ -112,6 +112,7 @@ data class invite_card_state(
     val is_busy: Boolean = false,
     @StringRes val reply_note: Int? = null,
     val pending_response: String? = null,
+    val compare_contact: String? = null,
     val routing_token: String? = null,
     val recipients: List<String> = emptyList(),
     val chosen_sender: String? = null,
@@ -426,6 +427,16 @@ class invite_card_view_model @Inject constructor(
         _state.update { it.copy(chosen_sender = email) }
     }
 
+    fun close_comparison() {
+        _state.update { it.copy(compare_contact = null) }
+    }
+
+    fun retry_compared_reply() {
+        val response = compared_response ?: return
+        compared_response = null
+        respond(response, confirmed = true)
+    }
+
     fun cancel_pending() {
         _state.update { it.copy(pending_response = null) }
     }
@@ -501,6 +512,11 @@ class invite_card_view_model @Inject constructor(
                 ?.takeUnless { it == invite_toast_kind.reply_send_failed && reply_limited }
                 ?.let { toast(it, outcome.failure) }
             reply_limited = false
+            val contact = org.astermail.android.mail.comparison_contact_of(outcome.failure)
+            if (contact != null && token == generation) {
+                compared_response = next
+                _state.update { it.copy(compare_contact = contact) }
+            }
         }
     }
 
@@ -558,6 +574,7 @@ class invite_card_view_model @Inject constructor(
         }
     }
 
+    private var compared_response: String? = null
     private var reply_limited = false
 
     private suspend fun send_reply(request: invite_reply_request): Boolean {

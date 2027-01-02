@@ -479,6 +479,7 @@ class RatchetEncryptorStrictBundleTest {
                     own_public_key = sender_key.armored_public_key,
                     fetch_public_key = { recipient_key.armored_public_key },
                     is_owner_key_trusted = encryptor::owner_key_matches_pin,
+                    require_compared = { },
                     can_encrypt_to = PgpEncryptor::can_encrypt_to,
                     encrypt_and_sign = { keys ->
                         PgpEncryptor.encrypt_and_sign(
@@ -520,6 +521,7 @@ class RatchetEncryptorStrictBundleTest {
                         own_public_key = sender_key.armored_public_key,
                         fetch_public_key = { null },
                         is_owner_key_trusted = encryptor::owner_key_matches_pin,
+                        require_compared = { },
                         can_encrypt_to = PgpEncryptor::can_encrypt_to,
                         encrypt_and_sign = { "unused" },
                     )
