@@ -30,10 +30,17 @@ private class AccountKeyUses : AbstractCoroutineContextElement(AccountKeyUses) {
     companion object Key : CoroutineContext.Key<AccountKeyUses>
 
     val used: MutableSet<Pair<String, String>> = java.util.Collections.synchronizedSet(linkedSetOf())
+    val sent: MutableSet<Pair<String, String?>> = java.util.Collections.synchronizedSet(linkedSetOf())
 }
 
 suspend fun note_account_key_use(recipient: String, fingerprint: String) {
     currentCoroutineContext()[AccountKeyUses]?.used?.add(recipient to fingerprint)
+}
+
+suspend fun note_sent_contact(recipient: String, fingerprint: String?): Boolean {
+    val uses = currentCoroutineContext()[AccountKeyUses] ?: return false
+    uses.sent.add(recipient to fingerprint)
+    return true
 }
 
 suspend fun <T> settling_account_keys(
@@ -48,6 +55,9 @@ suspend fun <T> settling_account_keys(
     if (is_accepted(outcome)) {
         uses.used.toList().forEach { (recipient, fingerprint) ->
             pins.settle_account_key(account, recipient, fingerprint)
+        }
+        uses.sent.toList().forEach { (recipient, fingerprint) ->
+            pins.settle_sent_contact(account, recipient, fingerprint)
         }
     }
     return outcome

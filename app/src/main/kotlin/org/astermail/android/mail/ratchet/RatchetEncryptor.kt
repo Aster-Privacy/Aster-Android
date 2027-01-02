@@ -732,17 +732,43 @@ class RatchetEncryptor @Inject constructor(
     private suspend fun record_sent_contact(recipient_email: String) {
         try {
             if (identity_pins.was_sent_to(recipient_email)) return
-            val fingerprint = if (identity_pins.owner_key_pin(recipient_email).isNullOrBlank()) {
-                PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email)) ?: return
+            val fingerprint = first_account_key(recipient_email)
+            if (note_sent_contact(recipient_email, fingerprint)) {
+                identity_pins.save_text_key(recipient_email, fingerprint)
             } else {
-                null
+                identity_pins.mark_sent_to(recipient_email, fingerprint)
             }
-            identity_pins.mark_sent_to(recipient_email, fingerprint)
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (_: Throwable) {
             return
         }
+    }
+
+    private suspend fun first_account_key(recipient_email: String): String? = try {
+        if (identity_pins.owner_key_pin(recipient_email).isNullOrBlank()) {
+            PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email))
+        } else {
+            null
+        }
+    } catch (c: kotlinx.coroutines.CancellationException) {
+        throw c
+    } catch (_: Throwable) {
+        null
+    }
+
+    private suspend fun record_reused_session(conversation_id: String, recipient_email: String) {
+        if (identity_pins.was_sent_to(recipient_email)) return
+        try {
+            if (contact_identity_known(conversation_id, recipient_email)) {
+                identity_pins.hold_unconfirmed_account_key(recipient_email)
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return
+        }
+        record_sent_contact(recipient_email)
     }
 
     private fun differs_from_pinned_identity(
@@ -1231,7 +1257,10 @@ class RatchetEncryptor @Inject constructor(
         var initiator_fingerprint: String? = null
         var post_quantum_status = session_status
 
-        if (state != null && required_identity == null) require_compared(recipient_email)
+        if (state != null && required_identity == null) {
+            require_compared(recipient_email)
+            record_reused_session(conversation_id, recipient_email)
+        }
 
         if (state == null) {
             require_owner(recipient_email)

@@ -1058,7 +1058,57 @@ class RatchetEncryptorStrictBundleTest {
         assertEquals(ephemeral, sessions.last().bootstrap!!.ephemeral_key)
         attachment_key_verdict(identity_pins, recipient_email, served, known_contact = false)
         assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
-        assertEquals(null, identity_pins.attachment_key_pin(recipient_email))
+        assertEquals(served, identity_pins.attachment_key_pin(recipient_email))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text saves its key at once and marks the contact once it is accepted`() = runTest {
+        for (is_accepted in listOf(false, true)) {
+            coEvery { state_store.load(any()) } returns null
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val key = generate_pgp_key()
+            val served = serve_account_key(key)
+            settling_account_keys(identity_pins, "user_1", { sent: Boolean -> sent }) {
+                send_with_signed_bundle(key)
+                assertFalse(identity_pins.was_sent_to(recipient_email))
+                assertEquals(AccountKeyStanding.SAVED, identity_pins.file_key_standing(recipient_email, served))
+                is_accepted
+            }
+            assertEquals(is_accepted, identity_pins.was_sent_to(recipient_email))
+            assertEquals(AccountKeyStanding.SAVED, identity_pins.file_key_standing(recipient_email, served))
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `text on a saved session marks the contact as written to`() = runTest {
+        for (is_answered in listOf(true, false)) {
+            val sessions = keep_sessions()
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val key = generate_pgp_key()
+            serve_account_key(key)
+            send_with_signed_bundle(key)
+            val ephemeral = sessions.last().bootstrap!!.ephemeral_key
+
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            if (!is_answered) {
+                coEvery { keys_api.get_recipient_public_key(any(), any()) } throws java.io.IOException("offline")
+            }
+            assertTrue(is_ratchet_envelope(send(strict = is_answered).getOrThrow()))
+            assertEquals(ephemeral, sessions.last().bootstrap!!.ephemeral_key)
+            assertTrue(identity_pins.was_sent_to(recipient_email))
+
+            val served = serve_account_key(key)
+            assertEquals(
+                if (is_answered) AccountKeyStanding.SAVED else AccountKeyStanding.UNPROVEN,
+                identity_pins.file_key_standing(recipient_email, served),
+            )
+            assertEquals(
+                AccountKeyStanding.UNPROVEN,
+                identity_pins.file_key_standing(recipient_email, "ABCD".repeat(10)),
+            )
+        }
         io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
     }
 
@@ -1215,6 +1265,7 @@ class RatchetEncryptorStrictBundleTest {
         assertEquals(ephemeral, sessions.last().bootstrap!!.ephemeral_key)
         attachment_key_verdict(identity_pins, recipient_email, served, known_contact = false)
         assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.file_key_standing(recipient_email, served))
         assertEquals(null, identity_pins.attachment_key_pin(recipient_email))
         io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
     }

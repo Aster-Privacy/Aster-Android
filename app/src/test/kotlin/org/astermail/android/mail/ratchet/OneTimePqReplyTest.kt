@@ -282,7 +282,7 @@ class OneTimePqReplyTest {
         use_unsigned_bundle()
         key_lookup_fails = true
         one_time_reply("first note")
-        assertFalse(sender_pins.was_sent_to(me))
+        assertTrue(sender_pins.was_sent_to(me))
 
         key_lookup_fails = false
         val known = sender_pins.was_sent_to(me)
@@ -292,7 +292,7 @@ class OneTimePqReplyTest {
     }
 
     @Test
-    fun `a saved key that differs is unproven until the user verifies`() = runTest {
+    fun `a saved key that differs stays unproven when another is saved later`() = runTest {
         use_unsigned_bundle()
         sender_pins.mark_sent_to(me, "0000000000000000000000000000000000000000")
         one_time_reply("first note")
@@ -303,7 +303,7 @@ class OneTimePqReplyTest {
         sender_pins.pin_owner_key_if_absent(me, served)
 
         assertEquals(AttachmentKeyVerdict.ALLOWED, attach())
-        assertEquals(AccountKeyStanding.SAVED, sender_pins.account_key_standing(me, served))
+        assertEquals(AccountKeyStanding.UNPROVEN, sender_pins.account_key_standing(me, served))
     }
 
     private suspend fun one_time_reply(body: String): String {

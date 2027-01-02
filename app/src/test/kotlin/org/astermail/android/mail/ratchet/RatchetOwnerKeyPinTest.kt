@@ -600,6 +600,82 @@ class RatchetOwnerKeyPinTest {
     }
 
     @Test
+    fun `a key saved later does not replace the one files already used`() = runTest {
+        val first_uses = listOf<suspend () -> Unit>(
+            { store.save_first_file_key(contact, "AAAA") },
+            {
+                store.approve_account_key("user_1", contact, "AAAA")
+                store.settle_account_key("user_1", contact, "AAAA")
+            },
+        )
+        val later_saves = listOf<suspend () -> Unit>(
+            { assertEquals(SavedKeyCheck.FIRST, store.check_sender_key(contact, "BBBB", 1L)) },
+            { assertTrue(store.pin_owner_key_if_absent(contact, "BBBB")) },
+        )
+        for (use_first in first_uses) {
+            for (save_later in later_saves) {
+                values.clear()
+                sign_in()
+                store.remember_sender_identity(contact, first_identity)
+                use_first()
+                save_later()
+                assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+                assertEquals(AccountKeyStanding.UNPROVEN, standing("BBBB"))
+
+                assertTrue(store.approve_account_key("user_1", contact, "bbbb"))
+                assertEquals(AccountKeyStanding.APPROVED, store.file_key_standing(contact, "BBBB"))
+                store.settle_account_key("user_1", contact, "BBBB")
+                assertEquals(AccountKeyStanding.PROVEN, store.file_key_standing(contact, "BBBB"))
+            }
+        }
+    }
+
+    @Test
+    fun `a key saved after a text whose lookup failed is reviewed at the first file`() = runTest {
+        for (wrote_first in listOf(false, true)) {
+            values.clear()
+            sign_in()
+            if (wrote_first) store.remember_sender_identity(contact, first_identity)
+            store.mark_late_account_key(contact, was_known = false)
+            store.mark_sent_to(contact, null)
+            assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+            store.mark_late_account_key(contact, was_known = false)
+            store.pin_owner_key_if_absent(contact, "AAAA")
+            assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+            assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
+            assertEquals(AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
+        }
+    }
+
+    @Test
+    fun `a saved key is reviewed for files once a message names another`() = runTest {
+        sign_in()
+        store.save_first_file_key(contact, "AAAA")
+        store.remember_sender_identity(contact, first_identity)
+        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "AAAA"))
+        store.record_owner_evidence(contact, first_identity, "bbbb")
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+        assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
+        assertEquals(AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
+    }
+
+    @Test
+    fun `text sealed to an account key is remembered once it is accepted`() = runTest {
+        sign_in()
+        for (is_accepted in listOf(false, true)) {
+            settling_account_keys(store, "user_1", { sent: Boolean -> sent }) {
+                require_usable_account_key(store, contact, "AAAA")
+                assertFalse(store.was_sent_to(contact))
+                is_accepted
+            }
+            assertEquals(is_accepted, store.was_sent_to(contact))
+        }
+        assertEquals("AAAA", store.attachment_key_pin(contact))
+        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "aaaa"))
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+    }
+
+    @Test
     fun `files are never sent on a record that can't be read`() = runTest {
         val seeds = mapOf<String, suspend () -> Unit>(
             "hist_" to { store.remember_sender_identity(contact, first_identity) },

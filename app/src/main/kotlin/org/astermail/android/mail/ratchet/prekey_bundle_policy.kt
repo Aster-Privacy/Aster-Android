@@ -273,6 +273,7 @@ suspend fun require_usable_account_key(pins: RatchetIdentityPinStore, recipient:
         AccountKeyStanding.APPROVED -> note_account_key_use(recipient, served.orEmpty())
         AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient, served.orEmpty())
     }
+    note_sent_contact(recipient, served)
 }
 
 enum class AttachmentKeyVerdict { ALLOWED, UNCONFIRMED, CHANGED, COMPARISON_REQUIRED }
