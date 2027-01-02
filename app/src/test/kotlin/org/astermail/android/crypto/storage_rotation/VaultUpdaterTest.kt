@@ -28,6 +28,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.astermail.android.api.ApiError
 import org.astermail.android.crypto.VaultKdf
+import org.astermail.android.mail.ratchet.rotate_ratchet_identity
+import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -203,6 +205,49 @@ class VaultUpdaterTest {
         }
         assertTrue(replaced is VaultUpdateOutcome.Written)
         assertEquals(88, server.vault.getJSONArray("ratchet_previous_keys").length())
+    }
+
+    @Test
+    fun an_identity_rotation_keeps_every_set_next_to_a_long_history() = runBlocking {
+        for (count in listOf(87, 95)) {
+            val vault = vault_with_history("current", history(count = count))
+            val server = Server(vault)
+            val keys = SessionKeyStore(null)
+            keys.put_ratchet_keys(
+                vault.getString("ratchet_identity_key"),
+                vault.getString("ratchet_identity_public"),
+                vault.getString("ratchet_signed_prekey"),
+                vault.getString("ratchet_signed_prekey_public"),
+            )
+
+            val rotated = rotate_ratchet_identity(keys) { edit ->
+                updater(server).update { draft ->
+                    if (edit(draft.vault)) VaultEdit.CHANGED else VaultEdit.ABORT
+                } is VaultUpdateOutcome.Written
+            }
+
+            assertTrue(rotated)
+            val saved = server.vault.getJSONArray("ratchet_previous_keys")
+            assertEquals(count + 1, saved.length())
+            assertEquals("current_public", saved.getJSONObject(0).getString("ratchet_identity_public"))
+        }
+    }
+
+    @Test
+    fun a_replaced_signed_prekey_keeps_every_set_next_to_a_long_history() = runBlocking {
+        for (count in listOf(87, 95)) {
+            val server = Server(vault_with_history("current", history(count = count)))
+
+            val outcome = updater(server).update { draft ->
+                draft.vault.put("ratchet_signed_prekey", "renewed_prekey")
+                draft.vault.put("ratchet_signed_prekey_public", "renewed_prekey_public")
+                draft.vault.put("ratchet_previous_keys", history("current", count = count))
+                VaultEdit.CHANGED
+            }
+
+            assertTrue(outcome is VaultUpdateOutcome.Written)
+            assertEquals(count + 1, server.vault.getJSONArray("ratchet_previous_keys").length())
+        }
     }
 
     @Test
