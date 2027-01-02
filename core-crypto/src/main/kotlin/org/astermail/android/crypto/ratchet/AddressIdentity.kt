@@ -302,7 +302,7 @@ object AddressIdentity {
                 address_form = form,
             )
         } else {
-            return null
+            null
         }
         synchronized(key_set_cache) {
             if (key_set_cache.size >= KEY_SET_CACHE_LIMIT) key_set_cache.clear()

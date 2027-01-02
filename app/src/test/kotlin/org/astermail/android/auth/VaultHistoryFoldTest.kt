@@ -211,6 +211,62 @@ class VaultHistoryFoldTest {
     }
 
     @Test
+    fun `an archived identity without a signed prekey is folded in and then covered`() {
+        for (archived in listOf(ratchet_vault("older"), ratchet_vault("older").with_pq("held"))) {
+            archived.remove("ratchet_signed_prekey")
+            archived.remove("ratchet_signed_prekey_public")
+            val vault = ratchet_vault("current").with_pq("held")
+
+            assertFalse(history_kept_by(vault, listOf(archived)))
+            assertEquals(1, fold_ratchet_history(vault, listOf(archived)))
+
+            val kept = vault.getJSONArray("ratchet_previous_keys").getJSONObject(0)
+            assertEquals("priv-older", kept.getString("ratchet_identity_key"))
+            assertTrue(history_kept_by(vault, listOf(archived)))
+            assertEquals(0, fold_ratchet_history(vault, listOf(archived)))
+        }
+    }
+
+    @Test
+    fun `another signed prekey of a known identity is folded in and then covered`() {
+        val vault = ratchet_vault("current")
+        val archived = ratchet_vault("current")
+            .put("ratchet_signed_prekey", "spk-earlier")
+            .put("ratchet_signed_prekey_public", "spk-pub-earlier")
+
+        assertFalse(history_kept_by(vault, listOf(archived)))
+        assertEquals(1, fold_ratchet_history(vault, listOf(archived)))
+
+        val kept = vault.getJSONArray("ratchet_previous_keys").getJSONObject(0)
+        assertEquals("spk-earlier", kept.getString("ratchet_signed_prekey"))
+        assertEquals("spk-current", vault.getString("ratchet_signed_prekey"))
+        assertTrue(history_kept_by(vault, listOf(archived)))
+        assertEquals(0, fold_ratchet_history(vault, listOf(archived)))
+    }
+
+    @Test
+    fun `several archives check each post-quantum secret once`() {
+        val checked = mutableListOf<String>()
+        val reader = org.astermail.android.mail.ratchet.PqSecretReader(
+            expand = { null },
+            verify = { secret ->
+                checked.add(secret)
+                "same-public"
+            },
+        )
+        val vault = ratchet_vault("current").with_pq("same")
+        val rows = open_history_rows((1..4).map(::stored)) {
+            ratchet_vault("current").with_pq("same").put("ratchet_pq_identity_key", "other-secret")
+        }!!
+
+        val covered = fold_and_cover_history_rows(vault, rows, now, { false }, identity = identity, reader = reader)
+
+        assertEquals(4, covered.size)
+        assertEquals(checked.distinct(), checked)
+        assertTrue(checked.contains("other-secret"))
+    }
+
+    @Test
     fun `post-quantum secrets that are already held add nothing`() {
         val vault = ratchet_vault("current").with_pq("held")
         vault.put("ratchet_previous_keys", JSONArray().put(JSONObject().with_pq("earlier")))

@@ -28,8 +28,14 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.astermail.android.api.ratchet.EnvelopeCapabilityResponse
 import org.astermail.android.api.ratchet.OwnLaneKeyRow
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
@@ -290,9 +296,9 @@ class RecoveryLaneKeyStoreSealedRowsTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             lane_key_store = { store },
-        )
+        ).also { it.lane_report_scope = TestScope() }
         withContext(PublishOwner("user-a") { "user-a" }) {
-            call_private_suspend(service, "report_capability", "user-a", case.public, "", true)
+            call_private_suspend(service, "report_capability", "user-a", case.public, "", true, false)
         }
         return request.captured.recovery_lane_version
     }
@@ -324,6 +330,145 @@ class RecoveryLaneKeyStoreSealedRowsTest {
         assertNotNull(serve(address.row).open(address))
         now += 61_000L
         assertEquals(3, serve(row).readable_version(account.jwk, account.public))
+    }
+
+    private fun saved_reports(): android.content.Context {
+        val values = HashMap<String, String?>()
+        val editor = mockk<android.content.SharedPreferences.Editor>(relaxed = true)
+        every { editor.putString(any(), any()) } answers {
+            values[firstArg()] = secondArg()
+            editor
+        }
+        val prefs = mockk<android.content.SharedPreferences>(relaxed = true)
+        every { prefs.edit() } returns editor
+        every { prefs.getString(any(), any()) } answers { values[firstArg()] ?: secondArg() }
+        return mockk<android.content.Context>(relaxed = true).also {
+            every { it.getSharedPreferences(any(), any()) } returns prefs
+        }
+    }
+
+    private fun TestScope.reporting_service(store: RecoveryLaneKeyStore, sent: MutableList<Int>): RatchetBootstrapService {
+        every { session.get_user_id() } returns "user-a"
+        coEvery { api.report_envelope_capability(any()) } answers {
+            sent.add(firstArg<ReportEnvelopeCapabilityRequest>().recovery_lane_version)
+            EnvelopeCapabilityResponse(success = true)
+        }
+        val tokens = mockk<org.astermail.android.storage.TokenStore>(relaxed = true)
+        every { tokens.refresh_token } returns null
+        every { tokens.access_token } returns null
+        return RatchetBootstrapService(
+            session,
+            api,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            saved_reports(),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            tokens,
+            lane_key_store = { store },
+        ).also { it.lane_report_scope = backgroundScope }
+    }
+
+    @Test
+    fun `a changed version is reported once in each direction`() = runTest {
+        val account = cases.first { it.form == null }
+        val address = cases.first { it.form != null }
+        val pq_public = checkNotNull(verified_pq_public(expand_pq_identity_secret(account.seed)))
+        every { session.get_ratchet_pq_identity_public() } returns pq_public
+        hold(account.vault())
+        val store = serve(identity_sealed_row(account))
+        val sent = mutableListOf<Int>()
+        val service = reporting_service(store, sent)
+        withContext(PublishOwner("user-a") { "user-a" }) {
+            call_private_suspend(service, "report_capability", "user-a", account.public, pq_public, false, false)
+        }
+        assertEquals(listOf(3), sent)
+
+        hold(with_other_pair(account))
+        coEvery { api.fetch_own_lane_keys(address.public) } returns listOf(address.row)
+        repeat(3) { assertNull(store.open(address)) }
+        advanceTimeBy(900_000L)
+        runCurrent()
+        assertEquals(listOf(3, 2), sent)
+
+        hold(account.vault())
+        repeat(3) { assertNotNull(store.open(address)) }
+        advanceTimeBy(900_000L)
+        runCurrent()
+        assertEquals(listOf(3, 2, 3), sent)
+    }
+
+    @Test
+    fun `a removed address or an older identity does not lower the version`() = runTest {
+        val account = cases.first { it.form == null }
+        val address = cases.first { it.form != null }
+        hold(with_other_pair(address))
+        val store = serve(address.row)
+        assertNull(store.open(address))
+        coEvery { api.fetch_own_lane_keys(account.public) } returns listOf(identity_sealed_row(account))
+        assertEquals(2, store.readable_version(account.jwk, account.public))
+
+        store.set_deleted_address_forms(setOf(checkNotNull(address.form)))
+        assertEquals(3, store.readable_version(account.jwk, account.public))
+        store.set_deleted_address_forms(emptySet())
+        assertEquals(2, store.readable_version(account.jwk, account.public))
+
+        val replaced = RatchetCrypto.generate_p256_keypair()
+        val x = RatchetCrypto.b64url_encode(replaced.public_raw.copyOfRange(1, 33))
+        val y = RatchetCrypto.b64url_encode(replaced.public_raw.copyOfRange(33, 65))
+        val d = RatchetCrypto.b64url_encode(RatchetCrypto.private_to_raw_d(replaced.private_key))
+        every { session.get_ratchet_identity_jwk() } returns
+            JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y).put("d", d).toString()
+        every { session.get_ratchet_identity_public_b64() } returns RatchetCrypto.b64_encode(replaced.public_raw)
+        assertEquals(3, store.readable_version(account.jwk, account.public))
+    }
+
+    @Test
+    fun `work that ends after a sign-out leaves nothing behind`() = runTest {
+        fun held(name: String): Any? =
+            RecoveryLaneKeyStore::class.java.getDeclaredField(name).also { it.isAccessible = true }.get(null)
+        for (vault in listOf(cases.first().vault(), null)) {
+            val case = cases.first()
+            RecoveryLaneKeyStore.clear()
+            hold(with_other_pair(case))
+            val answer = CompletableDeferred<JSONObject?>()
+            val store = serve(case.row)
+            store.use_timer { _, _ -> }
+            store.use_server_vault { answer.await() }
+            val pending = async { store.open(case) }
+            runCurrent()
+            RecoveryLaneKeyStore.clear()
+            answer.complete(vault)
+            pending.await()
+            assertNull(held("reloaded"))
+            for (name in listOf("unreadable", "missed_rows", "own_secrets", "own_rows")) {
+                assertEquals(name, 0, (held(name) as Map<*, *>).size)
+            }
+            assertEquals(0, (held("unopened") as Collection<*>).size)
+        }
+    }
+
+    @Test
+    fun `unreadable rows of several identities share one vault request`() = runTest {
+        hold(with_other_pair(cases.first()))
+        val store = serve()
+        for (case in cases) coEvery { api.fetch_own_lane_keys(case.public) } returns listOf(case.row)
+        store.use_timer { _, _ -> }
+        var reloads = 0
+        store.use_server_vault {
+            reloads += 1
+            with_other_pair(cases.first())
+        }
+        repeat(3) { for (case in cases) assertNull(store.open(case)) }
+        assertEquals(1, reloads)
+        repeat(4) {
+            now += 61_000L
+            for (case in cases) assertNull(store.open(case))
+        }
+        assertEquals(1, reloads)
+        now += 600_000L
+        for (case in cases) assertNull(store.open(case))
+        assertEquals(2, reloads)
     }
 
     @Test

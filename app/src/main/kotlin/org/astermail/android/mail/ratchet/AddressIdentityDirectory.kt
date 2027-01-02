@@ -120,6 +120,7 @@ open class AddressIdentityDirectory @Inject constructor(
     private var unsupported_until = 0L
 
     private val known_addresses = HashMap<String, List<String>>()
+    private val listed_addresses = HashMap<String, List<String>>()
 
     private val refused_forms = HashMap<String, Long>()
 
@@ -144,7 +145,10 @@ open class AddressIdentityDirectory @Inject constructor(
 
     fun clear() {
         synchronized(published_states) { published_states.clear() }
-        synchronized(known_addresses) { known_addresses.clear() }
+        synchronized(known_addresses) {
+            known_addresses.clear()
+            listed_addresses.clear()
+        }
         synchronized(refused_forms) { refused_forms.clear() }
         unsupported_until = 0L
         AddressIdentity.clear_cache()
@@ -359,14 +363,33 @@ open class AddressIdentityDirectory @Inject constructor(
         }
     }
 
-    fun remember_own_addresses(source: String, addresses: List<String>) {
+    fun remember_own_addresses(source: String, addresses: List<String>, is_complete: Boolean = false) {
         identity_pins.remember_own_addresses(source, addresses)
+        synchronized(known_addresses) {
+            if (is_complete) listed_addresses[source] = addresses.toList() else listed_addresses.remove(source)
+        }
+        note_deleted_addresses()
     }
 
     suspend fun publish_own_addresses(source: String, addresses: List<String>) {
         synchronized(known_addresses) { known_addresses[source] = addresses.toList() }
         attribute_own_pins(addresses)
         publish_address_entries(addresses)
+    }
+
+    private fun note_deleted_addresses() {
+        val store = lane_keys ?: return
+        val listed = synchronized(known_addresses) {
+            listed_addresses.takeIf { it.keys.containsAll(RatchetIdentityPinStore.own_address_sources) }
+                ?.values?.flatten()
+        }
+        if (listed == null) {
+            store.set_deleted_address_forms(emptySet())
+            return
+        }
+        val current = listed + listOfNotNull(session_key_store.get_user_email())
+        fun forms(addresses: List<String>): Set<String> = addresses.flatMap { AddressIdentity.entry_forms(it) }.toSet()
+        store.set_deleted_address_forms(forms(identity_pins.saved_own_addresses()) - forms(current))
     }
 
     private suspend fun attribute_own_pins(addresses: List<String>) {

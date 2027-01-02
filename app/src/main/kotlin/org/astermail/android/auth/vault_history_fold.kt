@@ -26,7 +26,8 @@ import java.util.Base64
 import org.astermail.android.api.keys.VaultHistoryEntry
 import org.astermail.android.crypto.storage_rotation.merge_set_aside_storage_keks
 import org.astermail.android.crypto.storage_rotation.merge_unswept_server_known_keks
-import org.astermail.android.mail.ratchet.entries_with_missing_pq_secrets
+import org.astermail.android.mail.ratchet.PqSecretReader
+import org.astermail.android.mail.ratchet.entries_with_missing_secrets
 import org.astermail.android.mail.ratchet.holds_pq_secret
 import org.astermail.android.mail.ratchet.stored_key_entry
 import org.json.JSONArray
@@ -69,7 +70,11 @@ private fun archived_key_sets(source: JSONObject): List<JSONObject> =
 private fun held_key_sets(vault: JSONObject, previous: JSONArray?): List<JSONObject> =
     listOf(vault) + (0 until (previous?.length() ?: 0)).mapNotNull { previous?.optJSONObject(it) }
 
-fun fold_ratchet_history(vault: JSONObject, archived: List<JSONObject>): Int {
+fun fold_ratchet_history(
+    vault: JSONObject,
+    archived: List<JSONObject>,
+    reader: PqSecretReader = PqSecretReader(),
+): Int {
     val known = known_ratchet_identities(vault).toMutableSet()
     val recovered = mutableListOf<JSONObject>()
     for (source in archived) {
@@ -82,7 +87,7 @@ fun fold_ratchet_history(vault: JSONObject, archived: List<JSONObject>): Int {
     val stored = vault.optJSONArray("ratchet_previous_keys")
     val merged = if (recovered.isEmpty()) stored else merge_previous_ratchet_keys(stored, recovered)
     val candidates = held_key_sets(vault, stored) + archived.flatMap(::archived_key_sets)
-    val missing = entries_with_missing_pq_secrets(held_key_sets(vault, merged), candidates)
+    val missing = entries_with_missing_secrets(held_key_sets(vault, merged), candidates, reader)
     if (recovered.isEmpty() && missing.isEmpty()) return 0
     val previous = merged ?: JSONArray()
     missing.forEach { previous.put(it) }
@@ -173,9 +178,10 @@ fun fold_vault_history(
     identity: (String) -> String = ::pgp_key_identity,
     unlocks: (String) -> Boolean,
     pgp_history_limited: Boolean = false,
+    reader: PqSecretReader = PqSecretReader(),
 ) {
     if (archived.isEmpty()) return
-    fold_ratchet_history(vault, archived)
+    fold_ratchet_history(vault, archived, reader)
     if (!pgp_history_limited) fold_pgp_history(vault, archived, unlocks, identity)
     with_legacy_identity_texts(vault, missing_same_key_texts(vault, archived, identity))
     carry_missing_storage_keys(vault, archived, now)
@@ -191,8 +197,9 @@ fun fold_and_check_history(
     key_history_limit: Int = 0,
     identity: (String) -> String = ::pgp_key_identity,
 ): Boolean {
-    fold_vault_history(vault, archived, now, identity, unlocks, key_history_limit > 0)
-    return runCatching { history_covered_by(vault, archived, unlocks, identity, key_history_limit) }
+    val reader = PqSecretReader()
+    fold_vault_history(vault, archived, now, identity, unlocks, key_history_limit > 0, reader)
+    return runCatching { history_covered_by(vault, archived, unlocks, identity, key_history_limit, reader) }
         .getOrDefault(false)
 }
 
@@ -203,11 +210,12 @@ fun fold_and_cover_history_rows(
     unlocks: (String) -> Boolean,
     key_history_limit: Int = 0,
     identity: (String) -> String = ::pgp_key_identity,
+    reader: PqSecretReader = PqSecretReader(),
 ): List<OpenedHistoryRow> {
     if (rows.isEmpty()) return emptyList()
-    fold_vault_history(vault, rows.map { it.vault }, now, identity, unlocks, key_history_limit > 0)
+    fold_vault_history(vault, rows.map { it.vault }, now, identity, unlocks, key_history_limit > 0, reader)
     return rows.filter { row ->
-        runCatching { row_covered_by(vault, row.vault, unlocks, identity, key_history_limit) }.getOrDefault(false)
+        runCatching { row_covered_by(vault, row.vault, unlocks, identity, key_history_limit, reader) }.getOrDefault(false)
     }
 }
 
@@ -252,7 +260,8 @@ fun history_covered_by(
     unlocks: (String) -> Boolean,
     identity: (String) -> String = ::pgp_key_identity,
     key_history_limit: Int = 0,
-): Boolean = archived.all { row_covered_by(vault, it, unlocks, identity, key_history_limit) }
+    reader: PqSecretReader = PqSecretReader(),
+): Boolean = archived.all { row_covered_by(vault, it, unlocks, identity, key_history_limit, reader) }
 
 @Suppress("UNUSED_PARAMETER")
 fun row_covered_by(
@@ -261,8 +270,9 @@ fun row_covered_by(
     unlocks: (String) -> Boolean,
     identity: (String) -> String = ::pgp_key_identity,
     key_history_limit: Int = 0,
+    reader: PqSecretReader = PqSecretReader(),
 ): Boolean {
-    if (!history_kept_by(vault, listOf(row))) return false
+    if (!history_kept_by(vault, listOf(row), reader)) return false
     if (missing_same_key_texts(vault, listOf(row), identity).isNotEmpty()) return false
     val known_texts = archived_pgp_keys(vault).toSet()
     val known_pgp = known_texts.mapNotNull { private_key_fingerprint(it, identity) }.toSet()
@@ -274,7 +284,11 @@ fun row_covered_by(
     return true
 }
 
-fun history_kept_by(vault: JSONObject, archived: List<JSONObject>): Boolean {
+fun history_kept_by(
+    vault: JSONObject,
+    archived: List<JSONObject>,
+    reader: PqSecretReader = PqSecretReader(),
+): Boolean {
     val known_ratchet = known_ratchet_identities(vault)
     for (source in archived) {
         for (set in retain_previous_ratchet_keys(source)) {
@@ -284,7 +298,7 @@ fun history_kept_by(vault: JSONObject, archived: List<JSONObject>): Boolean {
         }
     }
     val held = held_key_sets(vault, vault.optJSONArray("ratchet_previous_keys"))
-    if (entries_with_missing_pq_secrets(held, archived.flatMap(::archived_key_sets)).isNotEmpty()) return false
+    if (entries_with_missing_secrets(held, archived.flatMap(::archived_key_sets), reader).isNotEmpty()) return false
     return missing_storage_keys(vault, archived).isEmpty()
 }
 

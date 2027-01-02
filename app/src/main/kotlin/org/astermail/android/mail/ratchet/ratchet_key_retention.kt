@@ -178,6 +178,37 @@ fun entries_with_missing_pq_secrets(
     }
 }
 
+private fun private_key_id(private_jwk: String): String {
+    val scalar = runCatching { RatchetCrypto.jwk_extract_d_bytes(private_jwk) }.getOrNull() ?: return private_jwk
+    return try {
+        java.util.Base64.getEncoder().encodeToString(scalar)
+    } finally {
+        scalar.fill(0)
+    }
+}
+
+private fun private_key_ids(entry: JSONObject): List<String> =
+    listOf("ratchet_identity_key", "ratchet_signed_prekey").mapNotNull { field ->
+        entry.text(field).takeIf { it.isNotBlank() }?.let { "$field|${private_key_id(it)}" }
+    }
+
+fun entries_with_missing_secrets(
+    held: List<JSONObject>,
+    entries: List<JSONObject>,
+    reader: PqSecretReader = PqSecretReader(),
+): List<JSONObject> {
+    val held_ids = held.flatMap(::private_key_ids).toMutableSet()
+    val holders = held.map { PqHolding(it, reader) }.toMutableList()
+    return entries.filter { entry ->
+        val ids = private_key_ids(entry)
+        val holding = PqHolding(entry, reader)
+        val is_pq_held = !holds_pq_secret(entry) || holding.is_held_by(holders)
+        if (is_pq_held && held_ids.containsAll(ids)) return@filter false
+        held_ids.addAll(ids)
+        holders.add(holding)
+    }
+}
+
 fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retained_ratchet_key_sets): List<JSONObject> {
     val kept = entries.toMutableList()
     var bytes = kept.sumOf { entry_bytes(it) }

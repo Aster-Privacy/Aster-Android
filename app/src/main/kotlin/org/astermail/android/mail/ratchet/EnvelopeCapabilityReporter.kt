@@ -106,6 +106,8 @@ class EnvelopeCapabilityReporter(
     private val now_ms: () -> Long = { System.currentTimeMillis() },
 ) {
 
+    fun last_lane_version(user_id: String): Int? = store.get_last_report(user_id)?.recovery_lane_version
+
     suspend fun report_if_due(
         user_id: String,
         identity_public_b64: String?,
