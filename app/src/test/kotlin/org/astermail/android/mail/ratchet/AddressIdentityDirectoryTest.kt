@@ -225,6 +225,28 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
+    fun `only an address missing from every complete list counts as deleted`() = runTest {
+        val store = io.mockk.mockk<RecoveryLaneKeyStore>(relaxed = true)
+        val marked = mutableListOf<Set<String>>()
+        io.mockk.every { store.set_deleted_address_forms(capture(marked)) } returns Unit
+        val removed = "removed.one@aster.cx"
+        every { identity_pins.saved_own_addresses() } returns listOf(removed, alias)
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, lane_keys = store)
+
+        directory.remember_own_addresses("ALIAS", listOf(alias), is_complete = true)
+        directory.remember_own_addresses("DOMAIN_ADDRESS", emptyList(), is_complete = true)
+        assertTrue(marked.all { it.isEmpty() })
+
+        directory.remember_own_addresses("GHOST", emptyList(), is_complete = true)
+        assertEquals(AddressIdentity.entry_forms(removed).toSet() - AddressIdentity.entry_forms(alias).toSet(), marked.last())
+
+        directory.remember_own_addresses("ALIAS", listOf(alias), is_complete = false)
+        assertTrue(marked.last().isEmpty())
+        directory.remember_own_addresses("ALIAS", listOf(alias, removed), is_complete = true)
+        assertTrue(marked.last().isEmpty())
+    }
+
+    @Test
     fun `inactive alias publishes no lane key`() = runTest {
         RecoveryLaneKeyStore.clear()
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = false)

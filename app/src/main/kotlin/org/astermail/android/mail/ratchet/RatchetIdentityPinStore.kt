@@ -729,6 +729,8 @@ class RatchetIdentityPinStore @Inject constructor(
 
     fun own_addresses_known(): Boolean = runCatching { own_addresses(refresh_scope()) != null }.getOrDefault(false)
 
+    fun saved_own_addresses(): List<String> = runCatching { own_addresses(refresh_scope()) }.getOrNull().orEmpty()
+
     private fun own_addresses(scope: String): List<String>? {
         val saved = own_address_sources.map { read_string(scope, own_addresses_key + it) ?: return null }
         return saved.flatMap { it.split(separator) }.filter { it.isNotEmpty() }
@@ -2544,7 +2546,7 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val history_prefix = "hist_"
         private const val proof_contact_prefix = "idproof_"
         private const val own_addresses_key = "ownaddr_list_"
-        private val own_address_sources = listOf("ALIAS", "DOMAIN_ADDRESS", "GHOST")
+        internal val own_address_sources = listOf("ALIAS", "DOMAIN_ADDRESS", "GHOST")
         private const val proof_separator = '='
         private const val max_identity_proofs = 32
         private const val binding_prefix = "binding_"

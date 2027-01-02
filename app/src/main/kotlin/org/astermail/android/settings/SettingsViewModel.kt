@@ -1888,6 +1888,7 @@ class SettingsViewModel @Inject constructor(
                 remember_own_addresses(
                     org.astermail.android.mail.OwnAddressAvatarSource.ALIAS,
                     own_addresses_to_remember(decrypted, keys_pending, { it.decryption_failed }, { it.address }),
+                    decrypted.none { it.decryption_failed },
                 )
                 _state.value = _state.value.copy(
                     aliases = shown,
@@ -1987,6 +1988,7 @@ class SettingsViewModel @Inject constructor(
                 remember_own_addresses(
                     org.astermail.android.mail.OwnAddressAvatarSource.DOMAIN_ADDRESS,
                     own_addresses_to_remember(with_websites, keys_pending, { it.decryption_failed }, { it.address }),
+                    with_websites.none { it.decryption_failed },
                 )
                 _state.value = _state.value.copy(
                     custom_domain_addresses = shown,
@@ -8658,6 +8660,7 @@ class SettingsViewModel @Inject constructor(
                 remember_own_addresses(
                     org.astermail.android.mail.OwnAddressAvatarSource.GHOST,
                     own_addresses_to_remember(decrypted, keys_pending, { it.decryption_failed }, { it.address }),
+                    decrypted.none { it.decryption_failed },
                 )
                 _state.value = _state.value.copy(
                     ghost_aliases = decrypted,
@@ -9157,12 +9160,13 @@ class SettingsViewModel @Inject constructor(
     private fun remember_own_addresses(
         source: org.astermail.android.mail.OwnAddressAvatarSource,
         addresses: List<String>?,
+        is_complete: Boolean,
     ) {
         if (addresses == null) return
         val directory = address_directory_provider?.get() ?: return
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                directory.remember_own_addresses(source.name, addresses)
+                directory.remember_own_addresses(source.name, addresses, is_complete)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {

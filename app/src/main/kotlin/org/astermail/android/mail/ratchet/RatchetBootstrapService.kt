@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.encryption.EncryptionApi
@@ -54,6 +55,7 @@ private const val UPLOADED_FLAG_PREFS = "ratchet_bootstrap"
 private const val UPLOADED_FLAG_PREFIX = "uploaded_"
 private const val UPLOADED_GENERATION_PREFIX = "uploaded_generation_"
 private const val BUNDLE_UPLOAD_GENERATION = 5
+private val lane_report_waits_ms = listOf(5_000L, 60_000L, 600_000L)
 
 @Singleton
 class RatchetBootstrapService @Inject constructor(
@@ -72,6 +74,11 @@ class RatchetBootstrapService @Inject constructor(
 ) {
 
     private val in_flight = AtomicBoolean(false)
+    private val report_lock = kotlinx.coroutines.sync.Mutex()
+    private val lane_report_queued = AtomicBoolean(false)
+    internal var lane_report_scope = CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
+    )
     internal val registration_backup = RegistrationBackupCheck()
 
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
@@ -386,13 +393,47 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
+    private fun report_changed_lane_version() {
+        if (!lane_report_queued.compareAndSet(false, true)) return
+        lane_report_scope.launch {
+            lane_report_queued.set(false)
+            try {
+                send_changed_lane_version()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                debug_log("lane version report threw: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private suspend fun send_changed_lane_version() {
+        val user_id = session_key_store.get_user_id() ?: return
+        withContext(PublishOwner(user_id, owner_source::current)) {
+            for (wait_ms in lane_report_waits_ms) {
+                delay(wait_ms)
+                require_publish_owner()
+                val identity_public = session_key_store.get_ratchet_identity_public_b64()
+                    ?.takeIf { it.isNotBlank() } ?: return@withContext
+                val pq_public = session_key_store.get_ratchet_pq_identity_public()
+                    ?.takeIf { local_pq_identity_ready(session_key_store.get_ratchet_pq_identity_secret(), it) }
+                    ?: return@withContext
+                val lane_version = report_capability(user_id, identity_public, pq_public, force = false, lane_change = true)
+                if (lane_version != 0 && capability_reporter.last_lane_version(user_id) == lane_version) return@withContext
+            }
+        }
+    }
+
     private suspend fun report_capability(
         user_id: String,
         identity_public_b64: String,
         pq_public: String,
         force: Boolean,
-    ) {
+        lane_change: Boolean = false,
+    ): Int = report_lock.withLock {
+        lane_key_store?.get()?.on_version_change(::report_changed_lane_version)
         val lane_version = readable_lane_version(identity_public_b64)
+        if (lane_change && lane_version == 0) return@withLock 0
         val capability = try {
             capability_reporter.report_if_due(
                 user_id,
@@ -420,6 +461,7 @@ class RatchetBootstrapService @Inject constructor(
                     "pq_attested=${capability.pq_identity_attested}",
             )
         }
+        lane_version
     }
 
     private sealed class OwnBundleRead {

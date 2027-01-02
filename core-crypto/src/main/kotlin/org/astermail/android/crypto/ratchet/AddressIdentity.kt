@@ -302,7 +302,7 @@ object AddressIdentity {
                 address_form = form,
             )
         } else {
-            return null
+            null
         }
         synchronized(key_set_cache) {
             if (key_set_cache.size >= KEY_SET_CACHE_LIMIT) key_set_cache.clear()
@@ -315,17 +315,25 @@ object AddressIdentity {
         current: AddressKeySource?,
         previous: List<AddressKeySource>,
         address: String,
+        keep_without_pq: Boolean = false,
     ): List<AddressKeySet> {
         val forms = entry_forms(address)
         if (forms.isEmpty()) return emptyList()
         val sources = listOfNotNull(current) + previous
         val sets = mutableListOf<AddressKeySet>()
+        val without_pq = mutableListOf<AddressKeySet>()
         for (source in sources) {
             for (form in forms) {
-                derive_key_set(source, form)?.let { sets.add(it) }
+                val derived = derive_key_set(source, form)
+                if (derived != null) {
+                    sets.add(derived)
+                } else if (keep_without_pq) {
+                    derive_key_set(source.copy(pq_identity_secret = null, pq_identity_seed = null), form)
+                        ?.let { without_pq.add(it) }
+                }
             }
         }
-        return sets
+        return sets + without_pq
     }
 
     fun is_own_address_identity_key(

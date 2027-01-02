@@ -298,6 +298,20 @@ class AddressIdentityVectorsTest {
     }
 
     @Test
+    fun a_failed_derivation_is_remembered() {
+        AddressIdentity.clear_cache()
+        val cache = AddressIdentity::class.java.getDeclaredField("key_set_cache")
+            .also { it.isAccessible = true }
+            .get(AddressIdentity) as Map<*, *>
+        val source = current_source().copy(signed_prekey_jwk = "{}")
+        assertEquals(null, AddressIdentity.derive_key_set(source, vectors.getString("address")))
+        assertEquals(listOf(null), cache.values.toList())
+        assertEquals(null, AddressIdentity.derive_key_set(source, vectors.getString("address")))
+        assertEquals(1, cache.size)
+        AddressIdentity.clear_cache()
+    }
+
+    @Test
     fun owner_binding_text_matches_web_vectors() {
         val kem = java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 0x01 })
         val spk = java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 0x02 })
