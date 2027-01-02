@@ -110,7 +110,7 @@ class PendingDeletionViewModel @Inject constructor(
         if (is_signing_out) return
         is_signing_out = true
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { auth_repository.logout() }
+            runCatching { auth_repository.logout_keeping_contact_records() }
             val switched_account = auth_repository.is_signed_in.value
             _state.value = UiState(visible = false)
             is_signing_out = false

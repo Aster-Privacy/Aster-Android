@@ -4065,6 +4065,7 @@
     <string name="route_change_confirm">Ohne Verschlüsselung senden</string>
     <string name="route_change_notice">Auf diesem Gerät ist für %1$s ein Eintrag zur Ende-zu-Ende-Verschlüsselung gespeichert, aber der Server meldet jetzt eine Adresse außerhalb von Aster. Klären Sie das über einen anderen Kanal mit der Empfängerin oder dem Empfänger, bevor Sie senden.</string>
     <string name="recipient_lookup_unavailable">Es konnte nicht bestätigt werden, wie die Nachricht an %1$s zugestellt wird. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+    <string name="recipient_key_unconfirmed">Der Verschlüsselungsschlüssel für %1$s konnte nicht geprüft werden, daher wurde die Nachricht nicht gesendet. Versuchen Sie es später erneut. Wenn das weiterhin passiert, verwenden Sie eine andere Adresse dieser Person.</string>
     <string name="draft_send_options_review">Lege das Passwort oder den Ablauf vor dem Senden neu fest oder entferne sie.</string>
     <string name="draft_password_protected">Passwortgeschützt</string>
     <string name="conversation_stack">Gestapelte Konversationen</string>

@@ -4032,6 +4032,7 @@
     <string name="route_change_confirm">不加密发送</string>
     <string name="route_change_notice">此设备上有 %1$s 的端到端加密记录，但服务器现在报告该地址不属于 Aster。发送前请通过其他渠道与收件人确认。</string>
     <string name="recipient_lookup_unavailable">无法确认如何将邮件投递给 %1$s。请检查网络连接后重试。</string>
+    <string name="recipient_key_unconfirmed">无法检查 %1$s 的加密密钥，因此邮件未发送。请稍后重试。如果问题持续存在，请使用此人的其他地址。</string>
     <string name="draft_send_options_review">发送前，请重新设置密码或有效期，或将其移除。</string>
     <string name="draft_password_protected">受密码保护</string>
     <string name="conversation_stack">堆叠会话</string>

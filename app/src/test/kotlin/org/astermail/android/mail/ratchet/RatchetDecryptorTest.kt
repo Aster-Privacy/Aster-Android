@@ -3271,6 +3271,63 @@ class RatchetDecryptorTest {
         assertEquals(1, saved.size)
     }
 
+    private suspend fun open_after_sessions_are_erased(from_server: Boolean) {
+        val fixture = build_fixture()
+        val opening = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")),
+        )
+        val next = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, DoubleRatchet.encrypt(fixture.sender_state, "second message")),
+        )
+        val before = mutableListOf<RatchetState>()
+        chain_decryptor(fixture, stateful_store(before), real_pin_store(), mockk(relaxed = true), escrow_returning(null))
+            .try_decrypt(opening, listOf(recipient_email), sender_email, "msg_first")
+        val records = pin_values.toMap()
+        assertTrue(records.isNotEmpty())
+
+        val after = mutableListOf<RatchetState>()
+        val pins = real_pin_store()
+        val cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
+        coEvery { syncer.fetch_from_server(any()) } answers {
+            if (from_server) deep_copy(before.last()) else null
+        }
+        coEvery { syncer.sync(any(), any()) } returns true
+        val session_key_store = SessionKeyStore(null).also { seed_session_key_store(it, fixture.receiver_keys) }
+        val decryptor = new_decryptor(
+            stateful_store(after),
+            session_key_store,
+            directory_publishing(RatchetCrypto.b64_encode(fixture.sender_identity_raw)),
+            syncer,
+            mockk(relaxed = true),
+            cache,
+            pins,
+            escrow_returning(null),
+        )
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(opening, listOf(recipient_email), sender_email, "msg_first"))
+        assertEquals("second message", decryptor.try_decrypt(next, listOf(recipient_email), sender_email, "msg_next"))
+        assertEquals(emptyList<IdentityChange>(), pins.unacknowledged_changes.value)
+        coVerify(exactly = 1) { cache.put("msg_next", "second message", any(), false, any()) }
+        verify(exactly = 0) { cache.mark_downgraded(any()) }
+        assertEquals(
+            RATCHET_UNDECRYPTABLE_SENTINEL,
+            decryptor.try_decrypt(opening, listOf(recipient_email), sender_email, "msg_copy"),
+        )
+    }
+
+    @Test
+    fun `kept contact records open mail without a warning once the server returns the session`() = runTest {
+        open_after_sessions_are_erased(from_server = true)
+    }
+
+    @Test
+    fun `kept contact records open mail without a warning when no session comes back`() = runTest {
+        open_after_sessions_are_erased(from_server = false)
+    }
+
     @Test
     fun `a sender that starts over after a session start message is seen again still replaces the session`() = runTest {
         val fixture = build_fixture()

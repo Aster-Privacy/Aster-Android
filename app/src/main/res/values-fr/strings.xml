@@ -4119,6 +4119,7 @@
     <string name="route_change_confirm">Envoyer sans chiffrement</string>
     <string name="route_change_notice">Cet appareil possède un enregistrement de chiffrement de bout en bout pour %1$s, mais le serveur signale maintenant une adresse extérieure à Aster. Vérifiez avec le destinataire par un autre canal avant d’envoyer.</string>
     <string name="recipient_lookup_unavailable">Impossible de confirmer comment distribuer le message à %1$s. Vérifiez votre connexion et réessayez.</string>
+    <string name="recipient_key_unconfirmed">Impossible de vérifier la clé de chiffrement de %1$s, le message n\'a donc pas été envoyé. Réessayez plus tard. Si cela se reproduit, utilisez une autre adresse de cette personne.</string>
     <string name="draft_send_options_review">Avant d’envoyer, définissez à nouveau le mot de passe ou l’expiration, ou retirez-les.</string>
     <string name="draft_password_protected">Protégé par mot de passe</string>
     <string name="conversation_stack">Conversations empilées</string>

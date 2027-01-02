@@ -4064,6 +4064,7 @@
     <string name="route_change_confirm">Zonder versleuteling verzenden</string>
     <string name="route_change_notice">Dit apparaat heeft een record voor end-to-end-versleuteling voor %1$s, maar de server meldt nu een adres buiten Aster. Controleer dit via een ander kanaal bij de ontvanger voordat je verzendt.</string>
     <string name="recipient_lookup_unavailable">Kan niet bevestigen hoe het bericht bij %1$s moet worden bezorgd. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="recipient_key_unconfirmed">Kan de versleutelingssleutel van %1$s niet controleren, dus het bericht is niet verzonden. Probeer het later opnieuw. Gebruik een ander adres van deze persoon als dit blijft gebeuren.</string>
     <string name="draft_send_options_review">Stel het wachtwoord of de vervaldatum opnieuw in, of verwijder ze, voordat je verzendt.</string>
     <string name="draft_password_protected">Beveiligd met wachtwoord</string>
     <string name="conversation_stack">Gestapelde gesprekken</string>

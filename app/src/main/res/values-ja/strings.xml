@@ -4039,6 +4039,7 @@
     <string name="route_change_confirm">暗号化せずに送信</string>
     <string name="route_change_notice">このデバイスには %1$s のエンドツーエンド暗号化の記録がありますが、サーバーは現在 Aster 外のアドレスと報告しています。送信する前に、別の手段で受信者に確認してください。</string>
     <string name="recipient_lookup_unavailable">%1$s への配信方法を確認できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="recipient_key_unconfirmed">%1$s の暗号化キーを確認できなかったため、メッセージは送信されませんでした。しばらくしてからもう一度お試しください。問題が続く場合は、この相手の別のアドレスを使用してください。</string>
     <string name="draft_send_options_review">送信する前に、パスワードまたは有効期限を再設定するか、削除してください。</string>
     <string name="draft_password_protected">パスワード保護</string>
     <string name="conversation_stack">スレッドを重ねて表示</string>

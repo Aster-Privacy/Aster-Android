@@ -4090,6 +4090,7 @@
     <string name="route_change_confirm">Enviar sem criptografia</string>
     <string name="route_change_notice">Este dispositivo tem um registro de criptografia de ponta a ponta para %1$s, mas o servidor agora informa um endereço fora do Aster. Confirme com o destinatário por outro canal antes de enviar.</string>
     <string name="recipient_lookup_unavailable">Não foi possível confirmar como entregar a mensagem para %1$s. Verifique sua conexão e tente novamente.</string>
+    <string name="recipient_key_unconfirmed">Não foi possível verificar a chave de criptografia de %1$s, então a mensagem não foi enviada. Tente novamente mais tarde. Se isso continuar acontecendo, use outro endereço dessa pessoa.</string>
     <string name="draft_send_options_review">Antes de enviar, defina novamente a senha ou a expiração, ou remova-as.</string>
     <string name="draft_password_protected">Protegido por senha</string>
     <string name="conversation_stack">Conversas empilhadas</string>

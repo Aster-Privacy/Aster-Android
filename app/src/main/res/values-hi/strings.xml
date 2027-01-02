@@ -3956,6 +3956,7 @@
     <string name="route_change_confirm">एन्क्रिप्शन के बिना भेजें</string>
     <string name="route_change_notice">इस डिवाइस पर %1$s का एंड-टू-एंड एन्क्रिप्शन रिकॉर्ड है, लेकिन सर्वर अब इस पते को Aster से बाहर का बता रहा है। भेजने से पहले किसी दूसरे माध्यम से प्राप्तकर्ता से पुष्टि करें।</string>
     <string name="recipient_lookup_unavailable">%1$s तक संदेश पहुंचाने का तरीका पक्का नहीं हो सका। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
+    <string name="recipient_key_unconfirmed">%1$s की एन्क्रिप्शन कुंजी की जांच नहीं हो सकी, इसलिए संदेश नहीं भेजा गया। बाद में फिर कोशिश करें। अगर ऐसा बार-बार हो, तो इस व्यक्ति का कोई दूसरा पता इस्तेमाल करें।</string>
     <string name="draft_send_options_review">भेजने से पहले पासवर्ड या समाप्ति फिर से सेट करें, या उसे हटाएँ।</string>
     <string name="draft_password_protected">पासवर्ड से सुरक्षित</string>
     <string name="conversation_stack">स्टैक की गई बातचीत</string>

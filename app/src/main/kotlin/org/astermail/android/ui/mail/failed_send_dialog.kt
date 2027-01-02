@@ -88,6 +88,10 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                 R.string.outbox_failed_reason_key_unconfirmed,
                 open_failed_send.held_recipients.ifEmpty { open_failed_send.recipients }.joinToString(", "),
             )
+            org.astermail.android.mail.SendFailureReason.KEY_MISSING -> stringResource(
+                R.string.recipient_key_unconfirmed,
+                open_failed_send.held_recipients.ifEmpty { open_failed_send.recipients }.joinToString(", "),
+            )
             org.astermail.android.mail.SendFailureReason.COMPARISON_REQUIRED -> stringResource(
                 R.string.outbox_failed_reason_compare,
                 open_failed_send.held_recipients.ifEmpty { open_failed_send.recipients }.joinToString(", "),

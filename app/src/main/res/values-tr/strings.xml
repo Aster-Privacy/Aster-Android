@@ -4064,6 +4064,7 @@
     <string name="route_change_confirm">Şifreleme olmadan gönder</string>
     <string name="route_change_notice">Bu cihazda %1$s için bir uçtan uca şifreleme kaydı var, ancak sunucu artık adresin Aster dışında olduğunu bildiriyor. Göndermeden önce alıcıyla başka bir kanaldan doğrulayın.</string>
     <string name="recipient_lookup_unavailable">%1$s için teslim yöntemi doğrulanamadı. Bağlantınızı denetleyip yeniden deneyin.</string>
+    <string name="recipient_key_unconfirmed">%1$s için şifreleme anahtarı denetlenemedi, bu nedenle ileti gönderilmedi. Daha sonra yeniden deneyin. Bu sorun sürerse bu kişinin başka bir adresini kullanın.</string>
     <string name="draft_send_options_review">Göndermeden önce parolayı veya sona erme süresini yeniden ayarlayın ya da kaldırın.</string>
     <string name="draft_password_protected">Parola korumalı</string>
     <string name="conversation_stack">Yığılmış sohbetler</string>

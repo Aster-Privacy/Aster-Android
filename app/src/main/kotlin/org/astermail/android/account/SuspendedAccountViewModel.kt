@@ -103,7 +103,7 @@ class SuspendedAccountViewModel @Inject constructor(
         if (_state.value.is_signing_out) return
         _state.value = _state.value.copy(is_signing_out = true)
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { auth_repository.logout() }
+            runCatching { auth_repository.logout_keeping_contact_records() }
             val switched_account = auth_repository.is_signed_in.value
             _state.value = UiState()
             withContext(Dispatchers.Main) { on_done(switched_account) }
