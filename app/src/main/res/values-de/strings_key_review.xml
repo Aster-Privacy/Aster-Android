@@ -7,5 +7,5 @@
     <string name="key_review_first_files_title">Dateien zum ersten Mal senden</string>
     <string name="key_review_first_files_message">Sie haben von diesem Gerät aus noch keine Dateien an %1$s gesendet. Um zuerst den Verschlüsselungsschlüssel zu prüfen, vergleichen Sie den Fingerabdruck auf anderem Weg mit der Person. Sie können auch ohne Vergleich fortfahren.</string>
     <string name="key_review_earlier_contact_title">Schlüssel prüfen, bevor Sie Dateien senden</string>
-    <string name="key_review_earlier_contact_message">Um den Verschlüsselungsschlüssel für %1$s zu prüfen, vergleichen Sie den Fingerabdruck auf anderem Weg mit der Person. Sie können auch ohne Vergleich fortfahren. Aster Mail fragt dies einmal für jeden Kontakt, den Sie vor diesem Update hatten.</string>
+    <string name="key_review_earlier_contact_message">Um den Verschlüsselungsschlüssel für %1$s zu prüfen, vergleichen Sie den Fingerabdruck auf anderem Weg mit der Person. Sie können auch ohne Vergleich fortfahren. Aster Mail fragt dies möglicherweise einmal für einen Kontakt, den Sie vor diesem Update hatten.</string>
 </resources>

@@ -7,5 +7,5 @@
     <string name="key_review_first_files_title">إرسال ملفات للمرة الأولى</string>
     <string name="key_review_first_files_message">لم ترسل ملفات إلى %1$s من هذا الجهاز من قبل. للتحقق من مفتاح التشفير أولاً، قارن البصمة مع هذا الشخص بطريقة أخرى. يمكنك أيضًا المتابعة دون مقارنة.</string>
     <string name="key_review_earlier_contact_title">تحقق من المفتاح قبل إرسال الملفات</string>
-    <string name="key_review_earlier_contact_message">للتحقق من مفتاح التشفير الخاص بـ %1$s، قارن البصمة مع هذا الشخص بطريقة أخرى. يمكنك أيضًا المتابعة دون مقارنة. يطلب Aster Mail ذلك مرة واحدة لكل جهة اتصال كانت لديك قبل هذا التحديث.</string>
+    <string name="key_review_earlier_contact_message">للتحقق من مفتاح التشفير الخاص بـ %1$s، قارن البصمة مع هذا الشخص بطريقة أخرى. يمكنك أيضًا المتابعة دون مقارنة. قد يطلب Aster Mail ذلك مرة واحدة لجهة اتصال كانت لديك قبل هذا التحديث.</string>
 </resources>

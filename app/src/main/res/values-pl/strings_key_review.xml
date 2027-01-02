@@ -7,5 +7,5 @@
     <string name="key_review_first_files_title">Pierwsze wysyłanie plików</string>
     <string name="key_review_first_files_message">Z tego urządzenia nie wysłano jeszcze plików do %1$s. Aby najpierw sprawdzić klucz szyfrowania, porównaj odcisk klucza z tą osobą w inny sposób. Możesz też kontynuować bez porównywania.</string>
     <string name="key_review_earlier_contact_title">Sprawdź klucz przed wysłaniem plików</string>
-    <string name="key_review_earlier_contact_message">Aby sprawdzić klucz szyfrowania dla %1$s, porównaj odcisk klucza z tą osobą w inny sposób. Możesz też kontynuować bez porównywania. Aster Mail pyta o to raz dla każdego kontaktu sprzed tej aktualizacji.</string>
+    <string name="key_review_earlier_contact_message">Aby sprawdzić klucz szyfrowania dla %1$s, porównaj odcisk klucza z tą osobą w inny sposób. Możesz też kontynuować bez porównywania. Aster Mail może zapytać o to raz dla kontaktu sprzed tej aktualizacji.</string>
 </resources>

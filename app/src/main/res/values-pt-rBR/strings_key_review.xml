@@ -7,5 +7,5 @@
     <string name="key_review_first_files_title">Primeiro envio de arquivos</string>
     <string name="key_review_first_files_message">Você ainda não enviou arquivos para %1$s deste dispositivo. Para verificar a chave de criptografia antes, compare a impressão digital com essa pessoa por outro meio. Você também pode continuar sem comparar.</string>
     <string name="key_review_earlier_contact_title">Verifique a chave antes de enviar arquivos</string>
-    <string name="key_review_earlier_contact_message">Para verificar a chave de criptografia de %1$s, compare a impressão digital com essa pessoa por outro meio. Você também pode continuar sem comparar. O Aster Mail pergunta isso uma vez para cada contato que você tinha antes desta atualização.</string>
+    <string name="key_review_earlier_contact_message">Para verificar a chave de criptografia de %1$s, compare a impressão digital com essa pessoa por outro meio. Você também pode continuar sem comparar. O Aster Mail pode perguntar isso uma vez para um contato que você tinha antes desta atualização.</string>
 </resources>
