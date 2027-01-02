@@ -6,4 +6,6 @@
     <string name="key_review_confirm">Considera attendibile la chiave</string>
     <string name="key_review_first_files_title">Primo invio di file</string>
     <string name="key_review_first_files_message">Non hai ancora inviato file a %1$s da questo dispositivo. Per controllare prima la chiave di crittografia, confronta l\'impronta con questa persona in un altro modo. Puoi anche continuare senza confrontarla.</string>
+    <string name="key_review_earlier_contact_title">Controlla la chiave prima di inviare file</string>
+    <string name="key_review_earlier_contact_message">Per controllare la chiave di crittografia di %1$s, confronta l\'impronta con questa persona in un altro modo. Puoi anche continuare senza confrontarla. Aster Mail lo chiede una sola volta per ogni contatto che avevi prima di questo aggiornamento.</string>
 </resources>

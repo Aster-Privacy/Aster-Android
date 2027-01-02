@@ -56,10 +56,12 @@ class RecipientKeyUnconfirmedException(
     recipient: String,
 ) : RecipientKeyUntrustedException(recipient, "recipient key is not confirmed")
 
+enum class AccountKeyReviewKind { UNCONFIRMED, FIRST_FILE, EARLIER_CONTACT }
+
 class AccountKeyReviewException(
     recipient: String,
     val fingerprint: String,
-    val is_first_file: Boolean = false,
+    val kind: AccountKeyReviewKind = AccountKeyReviewKind.UNCONFIRMED,
 ) : RecipientKeyUntrustedException(recipient, "recipient account key awaits a review")
 
 class RecipientComparisonRequiredException(

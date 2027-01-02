@@ -6,4 +6,6 @@
     <string name="key_review_confirm">Confiar na chave</string>
     <string name="key_review_first_files_title">Primeiro envio de ficheiros</string>
     <string name="key_review_first_files_message">Ainda não enviou ficheiros para %1$s a partir deste dispositivo. Para verificar primeiro a chave de encriptação, compare a impressão digital com essa pessoa por outro meio. Também pode continuar sem comparar.</string>
+    <string name="key_review_earlier_contact_title">Verifique a chave antes de enviar ficheiros</string>
+    <string name="key_review_earlier_contact_message">Para verificar a chave de encriptação de %1$s, compare a impressão digital com essa pessoa por outro meio. Também pode continuar sem comparar. O Aster Mail pergunta isto uma vez para cada contacto que tinha antes desta atualização.</string>
 </resources>

@@ -6,4 +6,6 @@
     <string name="key_review_confirm">Anahtara güven</string>
     <string name="key_review_first_files_title">İlk kez dosya gönderme</string>
     <string name="key_review_first_files_message">Bu cihazdan %1$s adresine daha önce dosya göndermediniz. Önce şifreleme anahtarını kontrol etmek için parmak izini bu kişiyle başka bir yoldan karşılaştırın. Karşılaştırmadan da devam edebilirsiniz.</string>
+    <string name="key_review_earlier_contact_title">Dosya göndermeden önce anahtarı kontrol edin</string>
+    <string name="key_review_earlier_contact_message">%1$s için şifreleme anahtarını kontrol etmek üzere parmak izini bu kişiyle başka bir yoldan karşılaştırın. Karşılaştırmadan da devam edebilirsiniz. Aster Mail bunu, bu güncellemeden önceki her kişi için bir kez sorar.</string>
 </resources>

@@ -6,4 +6,6 @@
     <string name="key_review_confirm">Trust key</string>
     <string name="key_review_first_files_title">Sending files for the first time</string>
     <string name="key_review_first_files_message">You haven\'t sent files to %1$s from this device before. To check their encryption key first, compare the fingerprint with them another way. You can also continue without comparing.</string>
+    <string name="key_review_earlier_contact_title">Check the key before you send files</string>
+    <string name="key_review_earlier_contact_message">To check the encryption key for %1$s, compare the fingerprint with them another way. You can also continue without comparing. Aster Mail asks this once for each contact you had before this update.</string>
 </resources>

@@ -37,6 +37,7 @@ import org.astermail.android.mail.FailedSendNotice
 import org.astermail.android.mail.MailViewModel
 import org.astermail.android.mail.MailRepository
 import org.astermail.android.mail.SendFailureReason
+import org.astermail.android.mail.ratchet.AccountKeyReviewKind
 import org.astermail.android.mail.safety.SafetyNumberRepository
 import org.astermail.android.ui.mail.failed_send_dialog
 import org.astermail.android.ui.safety.SafetyNumberDeps
@@ -81,7 +82,7 @@ class KeyReviewDialogTest {
         every { mail_vm.failed_send_notice } returns MutableStateFlow(notice())
     }
 
-    private fun notice(is_first_file: Boolean = false) =
+    private fun notice(kind: AccountKeyReviewKind = AccountKeyReviewKind.UNCONFIRMED) =
         FailedSendNotice(
             id = "send_1",
             subject = "Lunch on Friday",
@@ -91,7 +92,7 @@ class KeyReviewDialogTest {
             held_recipients = listOf(contact),
             review_fingerprint = fingerprint,
             account = "user_1",
-            is_first_file = is_first_file,
+            review_kind = kind,
         )
 
     private fun show(dark: Boolean = false) {
@@ -127,11 +128,23 @@ class KeyReviewDialogTest {
 
     @Test
     fun `a first file is shown as a first check`() {
-        every { mail_vm.failed_send_notice } returns MutableStateFlow(notice(is_first_file = true))
+        every { mail_vm.failed_send_notice } returns MutableStateFlow(notice(AccountKeyReviewKind.FIRST_FILE))
         show()
         compose.onNodeWithText("Sending files for the first time").assertIsDisplayed()
         compose.onNodeWithText("You haven't sent files to $contact", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Encryption key not confirmed").assertDoesNotExist()
+        compose.onNodeWithText("Trust key").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a contact from before the update is shown a neutral check`() {
+        every { mail_vm.failed_send_notice } returns MutableStateFlow(notice(AccountKeyReviewKind.EARLIER_CONTACT))
+        show()
+        compose.onNodeWithText("Check the key before you send files").assertIsDisplayed()
+        compose.onNodeWithText("To check the encryption key for $contact", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("88B0 A8A6 1C2D", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Encryption key not confirmed").assertDoesNotExist()
+        compose.onNodeWithText("Sending files for the first time").assertDoesNotExist()
         compose.onNodeWithText("Trust key").assertIsDisplayed()
     }
 }

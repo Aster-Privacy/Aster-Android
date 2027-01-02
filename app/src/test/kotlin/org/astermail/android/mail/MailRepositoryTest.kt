@@ -8874,7 +8874,7 @@ class MailRepositoryTest {
                     repo.reconcile_pending_sends()
                     val notice = repo.failed_send_notice.value!!
                     assertEquals(SendFailureReason.KEY_REVIEW, notice.reason)
-                    assertTrue(id, notice.is_first_file)
+                    assertEquals(id, org.astermail.android.mail.ratchet.AccountKeyReviewKind.FIRST_FILE, notice.review_kind)
                     assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
                     repo.retry_failed_send(id)
                     assertEquals(PendingSendOutcome.SENT, repo.run_pending_send(id))

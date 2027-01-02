@@ -99,7 +99,8 @@ data class invite_key_review(
     val account: String,
     val contact: String,
     val fingerprint: String,
-    val is_first_file: Boolean = false,
+    val kind: org.astermail.android.mail.ratchet.AccountKeyReviewKind =
+        org.astermail.android.mail.ratchet.AccountKeyReviewKind.UNCONFIRMED,
 )
 
 data class invite_card_state(
@@ -563,7 +564,7 @@ class invite_card_view_model @Inject constructor(
                             account,
                             review.recipient.orEmpty(),
                             review.fingerprint,
-                            review.is_first_file,
+                            review.kind,
                         ),
                     )
                 }

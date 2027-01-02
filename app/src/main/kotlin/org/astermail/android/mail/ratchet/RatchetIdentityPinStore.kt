@@ -833,23 +833,30 @@ class RatchetIdentityPinStore @Inject constructor(
 
     private fun mail_origin(scope: String, contact: PinContact, owner_fingerprint: String): String = when {
         saved_account_key(scope, contact) != null || is_owner_confirmed(scope, contact, owner_fingerprint) -> sent_origin_value
-        read_boolean(scope, "$sent_to_prefix${contact.id}") -> earlier_origin_value
+        read_boolean(scope, "$sent_to_prefix${contact.id}") -> reply_origin_value
         else -> mail_origin_value
     }
 
-    fun is_first_file(email: String, owner_fingerprint: String): Boolean {
-        val contact = contact_of(email) ?: return false
+    fun file_review_kind(email: String, owner_fingerprint: String): AccountKeyReviewKind {
+        val contact = contact_of(email) ?: return AccountKeyReviewKind.UNCONFIRMED
         return runCatching {
             val scope = refresh_scope()
-            val saved = read_owner_entry(scope, contact).values + listOfNotNull(saved_account_key(scope, contact))
+            val owner = read_owner_entry(scope, contact)
+            val saved = owner.values + listOfNotNull(saved_account_key(scope, contact))
             val late = contact_marker(scope, owner_late_prefix, contact)
             val origin = owner_origin(scope, contact)
-            saved.all { it.equals(owner_fingerprint.trim(), ignoreCase = true) } &&
-                named_owner(scope, contact) == null &&
-                late != sent_marker_value &&
-                (late == received_marker_value || origin == mail_origin_value ||
-                    (origin == sent_origin_value && !read_boolean(scope, "$sent_to_prefix${contact.id}")))
-        }.getOrDefault(false)
+            val is_same_key = saved.all { it.equals(owner_fingerprint.trim(), ignoreCase = true) }
+            when {
+                !is_same_key || named_owner(scope, contact) != null || late == sent_marker_value ->
+                    AccountKeyReviewKind.UNCONFIRMED
+                origin == earlier_origin_value && owner.state == SavedKeyState.FOUND ->
+                    AccountKeyReviewKind.EARLIER_CONTACT
+                late == received_marker_value || origin == mail_origin_value ||
+                    (origin == sent_origin_value && !read_boolean(scope, "$sent_to_prefix${contact.id}")) ->
+                    AccountKeyReviewKind.FIRST_FILE
+                else -> AccountKeyReviewKind.UNCONFIRMED
+            }
+        }.getOrDefault(AccountKeyReviewKind.UNCONFIRMED)
     }
 
     private fun key_standing(
@@ -2747,6 +2754,7 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val sent_origin_value = "sent"
         private const val mail_origin_value = "mail"
         private const val earlier_origin_value = "earlier"
+        private const val reply_origin_value = "reply"
         private val reviewed_late_markers = setOf(sent_marker_value, received_marker_value)
         private val encrypted_record_prefixes = listOf(
             hosted_contact_prefix,

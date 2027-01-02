@@ -614,8 +614,10 @@ class RatchetOwnerKeyPinTest {
             store.mark_sent_to(contact, null)
 
             assertEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
-            if (name != "no key") assertTrue(name, store.is_first_file(contact, "aaaa"))
-            assertFalse(name, name != "no key" && store.is_first_file(contact, "BBBB"))
+            if (name != "no key") assertEquals(name, AccountKeyReviewKind.FIRST_FILE, store.file_review_kind(contact, "aaaa"))
+            if (name != "no key") {
+                assertEquals(name, AccountKeyReviewKind.UNCONFIRMED, store.file_review_kind(contact, "BBBB"))
+            }
             assertTrue(name, store.approve_account_key("user_1", contact, "AAAA"))
             assertEquals(name, AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
             store.settle_account_key("user_1", contact, "AAAA")
@@ -642,7 +644,7 @@ class RatchetOwnerKeyPinTest {
         store.check_sender_key(contact, "AAAA", 1L)
         store.mark_late_account_key(contact, was_known = true)
         assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "AAAA"))
-        assertFalse(store.is_first_file(contact, "AAAA"))
+        assertEquals(AccountKeyReviewKind.UNCONFIRMED, store.file_review_kind(contact, "AAAA"))
     }
 
     @Test
@@ -674,7 +676,13 @@ class RatchetOwnerKeyPinTest {
                     store.mark_sent_to(contact, "AAAA")
                 }
                 assertEquals(name, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
-                assertEquals(name, name.startsWith("signed"), store.is_first_file(contact, "AAAA"))
+                val kind = when (name) {
+                    "earlier version" -> AccountKeyReviewKind.EARLIER_CONTACT
+                    "reply after a failed lookup" -> AccountKeyReviewKind.UNCONFIRMED
+                    else -> AccountKeyReviewKind.FIRST_FILE
+                }
+                assertEquals(name, kind, store.file_review_kind(contact, "aaaa"))
+                assertEquals(name, AccountKeyReviewKind.UNCONFIRMED, store.file_review_kind(contact, "BBBB"))
                 if (name == "signed mail only") assertEquals(AccountKeyStanding.SAVED, standing("AAAA"))
                 assertTrue(name, store.approve_account_key("user_1", contact, "AAAA"))
                 assertEquals(name, AccountKeyStanding.APPROVED, store.file_key_standing(contact, "AAAA"))
@@ -691,7 +699,19 @@ class RatchetOwnerKeyPinTest {
         store.check_sender_key(contact, "AAAA", 1L)
         assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key(contact, "BBBB", 2L))
         assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
-        assertFalse(store.is_first_file(contact, "BBBB"))
+        assertEquals(AccountKeyReviewKind.UNCONFIRMED, store.file_review_kind(contact, "BBBB"))
+    }
+
+    @Test
+    fun `a message naming another key is shown as unconfirmed when an earlier version saved the key`() = runTest {
+        sign_in()
+        store.pin_owner_key_if_absent(contact, "AAAA")
+        values.keys.filter { it.contains("ownerorigin_") }.forEach { values.remove(it) }
+        store.remember_sender_identity(contact, first_identity)
+        assertEquals(AccountKeyReviewKind.EARLIER_CONTACT, store.file_review_kind(contact, "AAAA"))
+        store.record_owner_evidence(contact, first_identity, "bbbb")
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+        assertEquals(AccountKeyReviewKind.UNCONFIRMED, store.file_review_kind(contact, "AAAA"))
     }
 
     @Test

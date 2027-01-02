@@ -6,4 +6,6 @@
     <string name="key_review_confirm">Faire confiance à la clé</string>
     <string name="key_review_first_files_title">Premier envoi de fichiers</string>
     <string name="key_review_first_files_message">Vous n\'avez pas encore envoyé de fichiers à %1$s depuis cet appareil. Pour vérifier d\'abord la clé de chiffrement, comparez l\'empreinte avec cette personne par un autre moyen. Vous pouvez aussi continuer sans comparer.</string>
+    <string name="key_review_earlier_contact_title">Vérifiez la clé avant d\'envoyer des fichiers</string>
+    <string name="key_review_earlier_contact_message">Pour vérifier la clé de chiffrement de %1$s, comparez l\'empreinte avec cette personne par un autre moyen. Vous pouvez aussi continuer sans comparer. Aster Mail pose cette question une seule fois pour chaque contact que vous aviez avant cette mise à jour.</string>
 </resources>

@@ -3249,10 +3249,10 @@ class MailRepository @Inject constructor(
             held_recipients = held_recipients,
             review_fingerprint = review_fingerprint,
             account = row.account_id,
-            is_first_file = !review_fingerprint.isNullOrBlank() &&
-                row.attachments_json.orEmpty().length > 2 &&
-                held_recipients.firstOrNull()
-                    ?.let { identity_pins_provider?.get()?.is_first_file(it, review_fingerprint) } == true,
+            review_kind = held_recipients.firstOrNull()
+                ?.takeIf { !review_fingerprint.isNullOrBlank() && row.attachments_json.orEmpty().length > 2 }
+                ?.let { identity_pins_provider?.get()?.file_review_kind(it, review_fingerprint.orEmpty()) }
+                ?: org.astermail.android.mail.ratchet.AccountKeyReviewKind.UNCONFIRMED,
         )
     }
 
@@ -10084,7 +10084,7 @@ class MailRepository @Inject constructor(
                     org.astermail.android.mail.ratchet.AccountKeyReviewException(
                         recipient,
                         served,
-                        pins.is_first_file(recipient, served),
+                        pins.file_review_kind(recipient, served),
                     ),
                 )
             org.astermail.android.mail.ratchet.AccountKeyStanding.APPROVED ->
@@ -10102,7 +10102,7 @@ class MailRepository @Inject constructor(
         cause: org.astermail.android.mail.ratchet.AccountKeyReviewException,
     ) = IllegalStateException(
         context.getString(
-            if (cause.is_first_file) R.string.key_review_first_files_message else R.string.key_review_message,
+            org.astermail.android.ui.mail.key_review_message(cause.kind),
             cause.recipient.orEmpty(),
         ),
         cause,
@@ -12307,7 +12307,8 @@ data class FailedSendNotice(
     val held_recipients: List<String> = emptyList(),
     val review_fingerprint: String? = null,
     val account: String? = null,
-    val is_first_file: Boolean = false,
+    val review_kind: org.astermail.android.mail.ratchet.AccountKeyReviewKind =
+        org.astermail.android.mail.ratchet.AccountKeyReviewKind.UNCONFIRMED,
 )
 
 private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean): Boolean {

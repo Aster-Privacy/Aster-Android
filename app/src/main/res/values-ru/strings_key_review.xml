@@ -6,4 +6,6 @@
     <string name="key_review_confirm">Доверять ключу</string>
     <string name="key_review_first_files_title">Первая отправка файлов</string>
     <string name="key_review_first_files_message">С этого устройства вы еще не отправляли файлы %1$s. Чтобы сначала проверить ключ шифрования, сверьте отпечаток с этим человеком другим способом. Можно продолжить и без сверки.</string>
+    <string name="key_review_earlier_contact_title">Проверьте ключ перед отправкой файлов</string>
+    <string name="key_review_earlier_contact_message">Чтобы проверить ключ шифрования для %1$s, сверьте отпечаток с этим человеком другим способом. Можно продолжить и без сверки. Aster Mail спрашивает об этом один раз для каждого контакта, который был у вас до этого обновления.</string>
 </resources>

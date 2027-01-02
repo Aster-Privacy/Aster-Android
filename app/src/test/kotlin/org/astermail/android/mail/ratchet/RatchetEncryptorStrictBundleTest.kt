@@ -1155,7 +1155,9 @@ class RatchetEncryptorStrictBundleTest {
                 if (wrote_first) AccountKeyStanding.UNPROVEN else AccountKeyStanding.SAVED,
                 identity_pins.file_key_standing(recipient_email, served),
             )
-            if (wrote_first) assertTrue(identity_pins.is_first_file(recipient_email, served))
+            if (wrote_first) {
+                assertEquals(AccountKeyReviewKind.FIRST_FILE, identity_pins.file_review_kind(recipient_email, served))
+            }
         }
         io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
     }

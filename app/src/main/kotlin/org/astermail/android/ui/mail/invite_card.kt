@@ -353,8 +353,8 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
         state.key_review?.let { review ->
             org.astermail.android.design.components.AsterDialog(
                 on_dismiss = vm::close_key_review,
-                title = stringResource(key_review_title(review.is_first_file)),
-                message = key_review_text(review.contact, review.fingerprint, review.is_first_file),
+                title = stringResource(key_review_title(review.kind)),
+                message = key_review_text(review.contact, review.fingerprint, review.kind),
                 footer = {
                     org.astermail.android.design.components.AsterDialogOutlineButton(
                         label = stringResource(R.string.cancel),
