@@ -218,7 +218,7 @@ fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retain
         bytes -= entry_bytes(last)
         dropped.add(0, last)
     }
-    return keep_dropped_pq_secrets(kept, dropped)
+    return kept + entries_with_missing_secrets(kept, dropped)
 }
 
 private fun same_signed_prekey(a: JSONObject, b: JSONObject): Boolean {

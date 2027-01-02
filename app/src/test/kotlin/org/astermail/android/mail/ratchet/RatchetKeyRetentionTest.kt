@@ -163,16 +163,19 @@ class RatchetKeyRetentionTest {
     }
 
     @Test
-    fun `merge caps a history that exceeds the byte budget`() {
-        val many = JSONArray()
-        repeat(max_retained_ratchet_key_sets + 20) {
-            many.put(JSONObject().put("ratchet_identity_key", "id_$it").put("ratchet_pq_identity_key", "x".repeat(10 * 1024)))
-        }
-        val kept = JSONArray(merge_retained_ratchet_keys(many.toString()))
-        assertTrue(kept.length() >= max_retained_ratchet_key_sets)
-        assertTrue(kept.length() < max_retained_ratchet_key_sets + 20)
-        assertTrue(kept.toString().length <= ratchet_history_max_bytes + kept.length())
-        assertEquals("id_0", kept.getJSONObject(0).getString("ratchet_identity_key"))
+    fun `a history over the byte budget drops only repeated keys`() {
+        val padding = "x".repeat(20 * 1024)
+        fun entry(identity: Int, prekey: String) = JSONObject()
+            .put("ratchet_identity_key", "id_$identity")
+            .put("ratchet_signed_prekey", prekey)
+            .put("ratchet_signed_prekey_public", padding)
+        val count = max_retained_ratchet_key_sets + 20
+        val distinct = (0 until count).map { entry(it, "spk_$it") }
+        val repeated = entry(0, "spk_1")
+
+        val kept = cap_retained_ratchet_keys(distinct + repeated)
+        assertEquals((0 until count).map { "id_$it" }, kept.map { it.getString("ratchet_identity_key") })
+        assertEquals((0 until count).map { "spk_$it" }, kept.map { it.getString("ratchet_signed_prekey") })
     }
 
     private fun pq_entry(identity: String, secret: ByteArray, public_key: ByteArray): JSONObject = JSONObject()
@@ -193,7 +196,7 @@ class RatchetKeyRetentionTest {
                 (1..max_retained_ratchet_key_sets).map {
                     JSONObject().put("ratchet_identity_key", "id_$it").put("ratchet_signed_prekey", "x".repeat(20 * 1024))
                 } +
-                pq_entry("id_last", last, pair.public_key)
+                pq_entry("id_first", last, pair.public_key)
             return cap_retained_ratchet_keys(entries).mapNotNull {
                 it.optString("ratchet_pq_identity_key", "").takeIf(String::isNotBlank)
             }
@@ -281,7 +284,7 @@ class RatchetKeyRetentionTest {
             )
         }
         val kept = entries_of(JSONArray(merge_retained_ratchet_keys(many.toString())))
-        assertTrue(kept.count { it.has("ratchet_identity_key") } < count)
+        assertEquals(count, kept.count { it.has("ratchet_identity_key") })
         assertEquals((0 until count).map { "pq_$it" }, kept.map { it.getString("ratchet_pq_identity_key") })
     }
 
