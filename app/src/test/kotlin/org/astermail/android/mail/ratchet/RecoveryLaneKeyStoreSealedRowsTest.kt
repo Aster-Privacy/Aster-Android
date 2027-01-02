@@ -83,6 +83,7 @@ class RecoveryLaneKeyStoreSealedRowsTest {
         return RecoveryLaneKeyStore(api, session).also {
             it.use_clock { now }
             it.use_server_vault { null }
+            for (case in cases) it.note_address_rows_tried(it.begin_address_round(), case.public)
         }
     }
 
@@ -396,6 +397,119 @@ class RecoveryLaneKeyStoreSealedRowsTest {
         advanceTimeBy(900_000L)
         runCurrent()
         assertEquals(listOf(3, 2, 3), sent)
+    }
+
+    private fun recheck(service: RatchetBootstrapService, at_ms: Long) {
+        RatchetBootstrapService::class.java
+            .getDeclaredMethod("recheck_lane_version", String::class.java, Long::class.javaPrimitiveType)
+            .also { it.isAccessible = true }
+            .invoke(service, "user-a", at_ms)
+    }
+
+    @Test
+    fun `a row that became readable raises the version without being opened`() = runTest {
+        val account = cases.first { it.form == null }
+        val address = cases.first { it.form != null }
+        val pq_public = checkNotNull(verified_pq_public(expand_pq_identity_secret(account.seed)))
+        every { session.get_ratchet_pq_identity_public() } returns pq_public
+        hold(with_other_pair(account))
+        val store = serve(identity_sealed_row(account))
+        coEvery { api.fetch_own_lane_keys(address.public) } returns listOf(address.row)
+        assertNull(store.open(address))
+        val sent = mutableListOf<Int?>()
+        val service = reporting_service(store, sent)
+        withContext(PublishOwner("user-a") { "user-a" }) {
+            call_private_suspend(service, "report_capability", "user-a", account.public, pq_public, false, false)
+        }
+        assertEquals(listOf(2), sent)
+
+        hold(account.vault())
+        recheck(service, now)
+        advanceTimeBy(900_000L)
+        runCurrent()
+        assertEquals(listOf(2, 3), sent)
+        coVerify(exactly = 1) { api.fetch_own_lane_keys(address.public) }
+    }
+
+    @Test
+    fun `a report that failed three times is sent again at the next check`() = runTest {
+        val account = cases.first { it.form == null }
+        val pq_public = checkNotNull(verified_pq_public(expand_pq_identity_secret(account.seed)))
+        every { session.get_ratchet_pq_identity_public() } returns pq_public
+        hold(account.vault())
+        val store = serve(identity_sealed_row(account))
+        val sent = mutableListOf<Int?>()
+        val service = reporting_service(store, sent)
+        var is_offline = true
+        coEvery { api.report_envelope_capability(any()) } answers {
+            sent.add(firstArg<ReportEnvelopeCapabilityRequest>().recovery_lane_version)
+            if (is_offline) null else EnvelopeCapabilityResponse(success = true)
+        }
+        withContext(PublishOwner("user-a") { "user-a" }) {
+            call_private_suspend(service, "report_capability", "user-a", account.public, pq_public, false, false)
+        }
+        recheck(service, now)
+        advanceTimeBy(900_000L)
+        runCurrent()
+        assertEquals(listOf(3, 3, 3, 3), sent)
+
+        is_offline = false
+        recheck(service, now + 599_999L)
+        advanceTimeBy(900_000L)
+        runCurrent()
+        assertEquals(4, sent.size)
+        recheck(service, now + 600_000L)
+        advanceTimeBy(900_000L)
+        runCurrent()
+        assertEquals(listOf(3, 3, 3, 3, 3), sent)
+        recheck(service, now + 1_200_000L)
+        advanceTimeBy(900_000L)
+        runCurrent()
+        assertEquals(5, sent.size)
+    }
+
+    @Test
+    fun `the version stays at two until the address rows were tried`() = runTest {
+        val account = cases.first { it.form == null }
+        hold(account.vault())
+        val store = serve(identity_sealed_row(account))
+        assertEquals(3, store.readable_version(account.jwk, account.public))
+        val earlier = store.begin_address_round()
+        RecoveryLaneKeyStore.clear()
+        assertEquals(2, store.readable_version(account.jwk, account.public))
+        assertFalse(store.is_version_known(account.public))
+        store.note_address_rows_tried(earlier, account.public)
+        assertEquals(2, store.readable_version(account.jwk, account.public))
+        store.note_address_rows_tried(store.begin_address_round(), account.public)
+        assertEquals(3, store.readable_version(account.jwk, account.public))
+    }
+
+    @Test
+    fun `an unknown version is not reported as a change`() = runTest {
+        val sent = mutableListOf<Int?>()
+        coEvery { api.report_envelope_capability(any()) } answers {
+            sent.add(firstArg<ReportEnvelopeCapabilityRequest>().recovery_lane_version)
+            EnvelopeCapabilityResponse(success = true)
+        }
+        val reporter = EnvelopeCapabilityReporter(
+            SharedPrefsEnvelopeCapabilityStore(saved_reports()),
+            api,
+            now_ms = { now },
+        )
+        suspend fun report(version: Int, is_known: Boolean) = reporter.report_if_due(
+            "user-a",
+            null,
+            recovery_lane_version = version,
+            is_lane_version_known = is_known,
+        )
+        report(3, true)
+        report(2, false)
+        now += EnvelopeCapabilityReporter.REPORT_INTERVAL_MS
+        report(2, false)
+        assertEquals(listOf(3), sent)
+        now += EnvelopeCapabilityReporter.UNKNOWN_VERSION_WAIT_MS
+        report(2, false)
+        assertEquals(listOf(3, 2), sent)
     }
 
     @Test

@@ -1322,6 +1322,7 @@
     <string name="recover_data_code_description">Pour déverrouiller les e-mails antérieurs à une réinitialisation du mot de passe, saisissez l\'un des codes de récupération que vous avez enregistrés avant la réinitialisation.</string>
     <string name="recover_data_code_no_match">Ce code n\'a déverrouillé aucune donnée. Saisissez un code que vous avez enregistré avant la réinitialisation.</string>
     <string name="recover_data_partial">Une partie de vos anciens e-mails est déverrouillée. Pour déverrouiller le reste, saisissez votre ancien mot de passe.</string>
+    <string name="recover_data_no_room">Une partie de vos anciennes données est déverrouillée. Votre compte n\'a pas assez de place pour vos autres anciennes clés. Elles restent enregistrées, mais verrouillées.</string>
     <string name="recover_data_rate_limited">Trop de tentatives. Patientez 30 minutes, puis réessayez.</string>
     <plurals name="password_change_sent_mail_locked">
         <item quantity="one">Votre mot de passe a changé. %1$d messages envoyés ont été chiffrés avec un ancien mot de passe et restent verrouillés. Pour les déverrouiller, touchez Récupérer les données dans la bannière en haut de votre boîte de réception.</item>

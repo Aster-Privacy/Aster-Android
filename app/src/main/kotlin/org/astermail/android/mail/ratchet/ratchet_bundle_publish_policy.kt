@@ -124,6 +124,29 @@ fun ratchet_bootstrap_retry_delay_ms(attempt: Int): Long {
     return (RATCHET_BOOTSTRAP_BASE_DELAY_MS shl exponent).coerceAtMost(RATCHET_BOOTSTRAP_MAX_DELAY_MS)
 }
 
+const val RATCHET_REPAIR_WAIT_MS: Long = 10L * 60 * 1000
+
+class RepairWait {
+    private data class Refused(val user_id: String, val vault_nonce: String?, val at_ms: Long)
+
+    @Volatile private var refused: Refused? = null
+
+    fun start(user_id: String, vault_nonce: String?, now_ms: Long) {
+        refused = Refused(user_id, vault_nonce, now_ms)
+    }
+
+    fun clear() {
+        refused = null
+    }
+
+    fun is_waiting(user_id: String, vault_nonce: String?, now_ms: Long): Boolean {
+        val last = refused ?: return false
+        return last.user_id == user_id &&
+            last.vault_nonce == vault_nonce &&
+            now_ms - last.at_ms in 0 until RATCHET_REPAIR_WAIT_MS
+    }
+}
+
 const val RATCHET_BOOTSTRAP_BASE_DELAY_MS: Long = 5_000L
 const val RATCHET_BOOTSTRAP_MAX_DELAY_MS: Long = 5L * 60 * 1000
 const val RATCHET_BOOTSTRAP_FOREGROUND_DEBOUNCE_MS: Long = 30_000L

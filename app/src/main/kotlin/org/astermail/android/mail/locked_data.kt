@@ -252,6 +252,7 @@ data class LockedDataRecovery(
     val failed: Boolean = false,
     val incomplete: Int = 0,
     val rate_limited: Boolean = false,
+    val no_room: Boolean = false,
 )
 
 fun locked_data_signature(
@@ -327,7 +328,7 @@ class LockedDataService internal constructor(
     private val list_inactive_key_set_ids: suspend () -> List<String>?,
     private val locked_counts: LockedSentMailCounts,
     private val current_passphrase: () -> ByteArray?,
-    private val restore_inactive_key_sets: suspend (String) -> Int,
+    private val restore_inactive_key_sets: suspend (String) -> CodeRestoreResult,
     private val recover_with_conversion: suspend (String, String) -> AccountDataConversionSummary?,
     private val reseal_sent_mail: suspend (ByteArray, ByteArray) -> SentMailResealSummary,
     private val on_changed: () -> Unit,
@@ -400,6 +401,7 @@ class LockedDataService internal constructor(
         var restored = 0
         var recovered = 0
         var failed = false
+        var no_room = false
 
         try {
             restored += repair_vault_pgp_keys(password)
@@ -410,7 +412,9 @@ class LockedDataService internal constructor(
         }
 
         try {
-            restored += restore_inactive_key_sets(password)
+            val result = restore_inactive_key_sets(password)
+            restored += result.restored
+            no_room = result.no_room
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -430,7 +434,7 @@ class LockedDataService internal constructor(
         runCatching { forget_imported_probe(account_id) }
         if (restored > 0 || recovered > 0) runCatching { sightings.clear(account_id) }
         runCatching { on_changed() }
-        return LockedDataRecovery(restored, recovered, failed)
+        return LockedDataRecovery(restored, recovered, failed, no_room = no_room)
     }
 
     suspend fun recover_locked_data_with_code(account_id: String, code: String): LockedDataRecovery {
@@ -440,10 +444,12 @@ class LockedDataService internal constructor(
         var incomplete = 0
         var failed = false
         var rate_limited = false
+        var no_room = false
         try {
             val result = restore_inactive_key_sets_with_code(code)
             restored = result.restored
             incomplete = result.incomplete
+            no_room = result.no_room
             failed = restored == 0 && incomplete > 0
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -463,6 +469,7 @@ class LockedDataService internal constructor(
             failed = failed,
             incomplete = incomplete,
             rate_limited = rate_limited,
+            no_room = no_room,
         )
     }
 

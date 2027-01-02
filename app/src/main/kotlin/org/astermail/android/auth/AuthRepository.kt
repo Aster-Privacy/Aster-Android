@@ -2270,7 +2270,7 @@ class AuthRepository @Inject constructor(
                     ),
                 )
 
-                org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)
+                org.astermail.android.mail.ratchet.fold_fitting_local_ratchet_keys_into_vault(vault_obj, session_key_store)
                 val vault_key_fingerprints = org.astermail.android.mail.ratchet.collect_vault_key_fingerprints(vault_obj)
                 val history_reader = org.astermail.android.mail.ratchet.PqSecretReader()
                 val absorbed_history_digests = absorbed_history_rows_field(covered_history_rows) { row ->
@@ -2856,14 +2856,14 @@ class AuthRepository @Inject constructor(
         )
     }
 
-    suspend fun restore_inactive_key_sets(old_password: String): Int {
+    suspend fun restore_inactive_key_sets(old_password: String): CodeRestoreResult {
         val sets = runCatching { recovery_api.list_inactive_key_sets().inactive_key_sets }
             .getOrDefault(emptyList())
-        if (sets.isEmpty()) return 0
+        if (sets.isEmpty()) return CodeRestoreResult()
 
-        val user_id = session_key_store.get_user_id() ?: return 0
-        val stored_vault = session_key_store.get_encrypted_vault() ?: return 0
-        val passphrase = session_key_store.get_passphrase() ?: return 0
+        val user_id = session_key_store.get_user_id() ?: return CodeRestoreResult()
+        val stored_vault = session_key_store.get_encrypted_vault() ?: return CodeRestoreResult()
+        val passphrase = session_key_store.get_passphrase() ?: return CodeRestoreResult()
 
         try {
             val vault_plain = runCatching {
@@ -2873,16 +2873,16 @@ class AuthRepository @Inject constructor(
                     passphrase,
                     session_key_store.get_vault_kdf_iterations(),
                 ).plaintext
-            }.getOrNull() ?: return 0
+            }.getOrNull() ?: return CodeRestoreResult()
             val vault_obj = runCatching {
                 org.json.JSONObject(String(vault_plain, Charsets.UTF_8))
             }.getOrNull()
             vault_plain.fill(0)
-            if (vault_obj == null) return 0
+            if (vault_obj == null) return CodeRestoreResult()
 
             val old_password_bytes = old_password.toByteArray(Charsets.UTF_8)
             val recovered_keks = mutableListOf<String>()
-            val recovered_ratchet = mutableListOf<org.json.JSONObject>()
+            val recovered_ratchet = mutableListOf<List<org.json.JSONObject>>()
             val unlocked = mutableListOf<String>()
             val old_vaults = mutableListOf<org.json.JSONObject>()
 
@@ -2920,7 +2920,7 @@ class AuthRepository @Inject constructor(
                             }.getOrDefault(emptyList())
                         },
                     )
-                    recovered_ratchet.addAll(retain_previous_ratchet_keys(old_vault))
+                    recovered_ratchet.add(archived_ratchet_keys(old_vault))
                     unlocked.add(set.id)
                     old_vaults.add(old_vault)
                 }
@@ -2928,7 +2928,7 @@ class AuthRepository @Inject constructor(
                 old_password_bytes.fill(0)
             }
 
-            if (unlocked.isEmpty()) return 0
+            if (unlocked.isEmpty()) return CodeRestoreResult()
 
             val old_password_chars = old_password.toCharArray()
             val current_chars = passphrase_chars(passphrase)
@@ -2944,18 +2944,21 @@ class AuthRepository @Inject constructor(
                 vault_obj = vault_obj,
                 identity_keys = identity_keys,
                 recovered_keks = recovered_keks,
-                recovered_ratchet = recovered_ratchet,
+                recovered_ratchet = newest_sets_first(recovered_ratchet),
                 base_encrypted_vault = stored_vault.first,
                 old_vaults = old_vaults,
             )
-            if (!committed.written || committed.dropped_any) return 0
+            if (!committed.written) return CodeRestoreResult()
+            if (committed.dropped_any) {
+                return CodeRestoreResult(unlocked.size, unlocked.size, no_room = committed.dropped_ratchet_keys > 0)
+            }
 
             val absorbed = unlocked.filterIndexed { index, _ -> identity_keys.absorbed.getOrElse(index) { false } }
             absorbed.forEach { id ->
                 runCatching { recovery_api.consume_inactive_key_set(ConsumeInactiveKeySetRequest(id)) }
             }
 
-            return absorbed.size
+            return CodeRestoreResult(restored = absorbed.size)
         } finally {
             passphrase.fill(0)
         }
@@ -3003,7 +3006,7 @@ class AuthRepository @Inject constructor(
             if (vault_obj == null) return CodeRestoreResult()
 
             val recovered_keks = mutableListOf<String>()
-            val recovered_ratchet = mutableListOf<org.json.JSONObject>()
+            val recovered_ratchet = mutableListOf<List<org.json.JSONObject>>()
             val opened = mutableListOf<String>()
             val password_bound = mutableListOf<Boolean>()
             val old_vaults = mutableListOf<org.json.JSONObject>()
@@ -3025,7 +3028,7 @@ class AuthRepository @Inject constructor(
                 unlocked_keys.putAll(read_unlocked_keys(backup))
                 val old_vault = strip_backup_fields(backup)
                 recovered_keks.addAll(harvest_storage_keks(old_vault))
-                recovered_ratchet.addAll(retain_previous_ratchet_keys(old_vault))
+                recovered_ratchet.add(archived_ratchet_keys(old_vault))
                 opened.add(key_set.inactive_vault_id)
                 password_bound.add(!carries_master_key(old_vault))
                 old_vaults.add(old_vault)
@@ -3050,7 +3053,7 @@ class AuthRepository @Inject constructor(
                 vault_obj = vault_obj,
                 identity_keys = identity_keys,
                 recovered_keks = recovered_keks,
-                recovered_ratchet = recovered_ratchet,
+                recovered_ratchet = newest_sets_first(recovered_ratchet),
                 base_encrypted_vault = stored_vault.first,
                 old_vaults = old_vaults,
             )
@@ -3067,7 +3070,11 @@ class AuthRepository @Inject constructor(
                 runCatching { recovery_api.consume_inactive_key_set(ConsumeInactiveKeySetRequest(id)) }
             }
 
-            return CodeRestoreResult(restored = opened.size, incomplete = opened.size - absorbed.size)
+            return CodeRestoreResult(
+                restored = opened.size,
+                incomplete = opened.size - absorbed.size,
+                no_room = committed.dropped_ratchet_keys > 0,
+            )
         } finally {
             passphrase.fill(0)
         }
@@ -3095,6 +3102,7 @@ class AuthRepository @Inject constructor(
                 return@update org.astermail.android.crypto.storage_rotation.VaultEdit.ABORT
             }
             val vault = draft.vault
+            val before = vault.toString()
             val keks = merge_legacy_keks_reporting(
                 vault.optJSONArray("legacy_keks"),
                 recovered_keks,
@@ -3112,7 +3120,11 @@ class AuthRepository @Inject constructor(
             org.astermail.android.crypto.storage_rotation.merge_unswept_server_known_keks(vault, old_vaults)
             merged_keks = keks
             merged_ratchet = ratchet
-            org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
+            if (ratchet.dropped > 0 && vault.toString() == before) {
+                org.astermail.android.crypto.storage_rotation.VaultEdit.UNCHANGED
+            } else {
+                org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
+            }
         }
         return when (outcome) {
             is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written -> {
@@ -3130,6 +3142,12 @@ class AuthRepository @Inject constructor(
                     dropped_ratchet_keys = ratchet.dropped,
                 )
             }
+            is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Unchanged ->
+                RecoveredKeyCommitResult(
+                    written = true,
+                    dropped_keks = merged_keks?.dropped ?: 0,
+                    dropped_ratchet_keys = merged_ratchet?.dropped ?: 0,
+                )
             is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Failed ->
                 if (outcome.reason == "encrypt_failed" || outcome.reason == "roundtrip_failed") {
                     RECOVERED_KEYS_ROUNDTRIP_FAILED
@@ -4663,8 +4681,8 @@ class AuthRepository @Inject constructor(
                 vault_updates.with_passphrase(passphrase).replace_through(
                     edit = { draft ->
                         if (fold_local_keys) {
-                            org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(
-                                draft.vault,
+                            org.astermail.android.mail.ratchet.fold_fitting_local_ratchet_keys_into_vault(
+                                draft,
                                 session_key_store,
                             )
                         }

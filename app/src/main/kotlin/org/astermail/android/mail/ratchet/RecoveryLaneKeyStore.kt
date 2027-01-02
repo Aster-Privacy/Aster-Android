@@ -59,7 +59,7 @@ class RecoveryLaneKeyStore @Inject constructor(
 
     private class CachedSecrets(val secrets: LaneStorageSecrets?, val fetched_at: Long)
 
-    private class UnreadableRow(val identity_public: String, val address_form: String?)
+    private class UnreadableRow(val identity_public: String, val address_form: String?, val row: OwnLaneKeyRow)
 
     private class CachedRows(val rows: List<OwnLaneKeyRow>, val fetched_at: Long)
 
@@ -111,6 +111,49 @@ class RecoveryLaneKeyStore @Inject constructor(
         val account_jwk = session_key_store?.get_ratchet_identity_jwk()
         val account_public = session_key_store?.get_ratchet_identity_public_b64()
         return synchronized(lock) { unreadable.values.any { holds_back_version(it, account_jwk, account_public) } }
+    }
+
+    fun reopen_unreadable_rows() {
+        val session = session_key_store ?: return
+        val run = current_run()
+        val rows = synchronized(lock) { unreadable.values.toList() }
+        if (rows.isEmpty()) return
+        val account_jwk = session.get_ratchet_identity_jwk()
+        val account_public = session.get_ratchet_identity_public_b64()
+        val secrets = LaneStorageSecrets.of_session(session)
+        for (row in rows.filter { holds_back_version(it, account_jwk, account_public) }) {
+            val identity_jwk = if (row.address_form == null) {
+                account_jwk
+            } else {
+                runCatching { AddressIdentity.derive_sender_identity(account_jwk, row.address_form) }.getOrNull()?.identity_jwk
+            } ?: continue
+            val own = OwnLaneIdentity(identity_jwk, row.identity_public, row.address_form)
+            val opened = runCatching { open_with_secrets(own, row.row, secrets, run) }.getOrNull() ?: continue
+            opened.wipe()
+            synchronized(lock) {
+                if (run != account_run) return
+                unreadable.remove(row_id(row.row))
+                missed_rows.remove(row_id(row.row))
+            }
+        }
+        note_version_change()
+    }
+
+    fun were_rows_tried(identity_public: String): Boolean = synchronized(lock) { identity_public in tried_identities }
+
+    fun begin_address_round(): Int = current_run()
+
+    fun note_address_rows_tried(round: Int, account_public: String) {
+        val listener = synchronized(lock) {
+            if (round != account_run || !tried_accounts.add(account_public)) return
+            version_listener
+        }
+        listener?.invoke()
+    }
+
+    fun is_version_known(identity_public: String): Boolean {
+        if (verified_pq_public(session_key_store?.get_ratchet_pq_identity_secret()) == null || holds_unreadable_row()) return true
+        return synchronized(lock) { identity_public in tried_accounts }
     }
 
     private fun note_version_change() {
@@ -194,7 +237,7 @@ class RecoveryLaneKeyStore @Inject constructor(
         synchronized(lock) {
             if (run != account_run) return secret
             if (secret == null) {
-                unreadable[row_id(row)] = UnreadableRow(own.identity_public, own.address_form)
+                unreadable[row_id(row)] = UnreadableRow(own.identity_public, own.address_form, row)
             } else {
                 unreadable.remove(row_id(row))
                 missed_rows.remove(row_id(row))
@@ -312,6 +355,7 @@ class RecoveryLaneKeyStore @Inject constructor(
         val run = current_run()
         val newest = usable_own_keys(load_own_rows(identity_public, true, run), own, run)
             .maxOfOrNull { it.not_after } ?: 0L
+        synchronized(lock) { if (run == account_run) tried_identities.add(identity_public) }
         if (newest - RecoveryLaneKey.LIFETIME_SECONDS + RecoveryLaneKey.ROTATE_AFTER_SECONDS > now) return false
         val built = RecoveryLaneKey.generate(identity_jwk, identity_public, now)
         return try {
@@ -333,7 +377,9 @@ class RecoveryLaneKeyStore @Inject constructor(
                 RecoveryLaneKey.verify_signature(it.record, identity_public) != null
         }
         val readable = usable_own_keys(sealed_rows, OwnLaneIdentity(identity_jwk, identity_public, null), run)
-        val opens_every_row = readable.size == sealed_rows.size && !holds_unreadable_row()
+        reopen_unreadable_rows()
+        val opens_every_row = readable.size == sealed_rows.size && !holds_unreadable_row() &&
+            synchronized(lock) { identity_public in tried_accounts }
         return if (opens_every_row) RecoveryLaneKey.SEALED_STORAGE_VERSION else RecoveryLaneKeyed.VERSION
     }
 
@@ -363,6 +409,8 @@ class RecoveryLaneKeyStore @Inject constructor(
         private val unopened = HashSet<String>()
         private val unreadable = HashMap<String, UnreadableRow>()
         private val missed_rows = HashMap<String, Long>()
+        private val tried_identities = HashSet<String>()
+        private val tried_accounts = HashSet<String>()
         private var deleted_forms: Set<String> = emptySet()
         private var version_held_back = false
         private var version_listener: (() -> Unit)? = null
@@ -385,6 +433,8 @@ class RecoveryLaneKeyStore @Inject constructor(
                 unopened.clear()
                 unreadable.clear()
                 missed_rows.clear()
+                tried_identities.clear()
+                tried_accounts.clear()
                 deleted_forms = emptySet()
                 version_held_back = false
                 reloaded = null

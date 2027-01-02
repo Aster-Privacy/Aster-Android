@@ -28,11 +28,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.encryption.EncryptionApi
 import org.astermail.android.api.keys.CurrentVaultResult
@@ -56,6 +58,11 @@ private const val UPLOADED_FLAG_PREFIX = "uploaded_"
 private const val UPLOADED_GENERATION_PREFIX = "uploaded_generation_"
 private const val BUNDLE_UPLOAD_GENERATION = 5
 private val lane_report_waits_ms = listOf(5_000L, 60_000L, 600_000L)
+private const val LANE_RECHECK_WAIT_MS = 600_000L
+
+enum class KeySetSave { SAVED, REFUSED, UNREACHABLE, FAILED }
+
+private const val KEY_SET_SAVE_WAIT_MS = 15_000L
 
 @Singleton
 class RatchetBootstrapService @Inject constructor(
@@ -73,9 +80,15 @@ class RatchetBootstrapService @Inject constructor(
     private val auth_repository: dagger.Lazy<org.astermail.android.auth.AuthRepository>? = null,
 ) {
 
-    private val in_flight = AtomicBoolean(false)
+    private val run_lock = kotlinx.coroutines.sync.Mutex()
     private val report_lock = kotlinx.coroutines.sync.Mutex()
     private val lane_report_queued = AtomicBoolean(false)
+
+    @Volatile
+    private var unsent_lane_report_user: String? = null
+
+    @Volatile
+    private var last_lane_recheck_at_ms: Long = 0L
     internal var lane_report_scope = CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
     )
@@ -180,6 +193,7 @@ class RatchetBootstrapService @Inject constructor(
     private var retry_job: Job? = null
     private var retry_user_id: String? = null
     private var last_scheduled_at_ms: Long = 0L
+    private val repair_wait = RepairWait()
 
     fun is_bundle_confirmed(user_id: String): Boolean = confirmed_user_ids.contains(user_id)
 
@@ -190,11 +204,16 @@ class RatchetBootstrapService @Inject constructor(
         now_ms: () -> Long = { System.currentTimeMillis() },
     ) {
         val user_id = session_key_store.get_user_id() ?: return
-        if (is_bundle_confirmed(user_id)) return
+        if (is_bundle_confirmed(user_id)) {
+            recheck_lane_version(user_id, now_ms())
+            return
+        }
         synchronized(retry_job_lock) {
             val same_user = retry_user_id == user_id
             if (same_user && retry_job?.isActive == true) return
             val now = now_ms()
+            if (bypass_debounce) repair_wait.clear()
+            if (repair_wait.is_waiting(user_id, stored_vault_nonce(), now)) return
             if (same_user &&
                 !bypass_debounce &&
                 now - last_scheduled_at_ms in 0 until RATCHET_BOOTSTRAP_FOREGROUND_DEBOUNCE_MS
@@ -221,14 +240,27 @@ class RatchetBootstrapService @Inject constructor(
             debug_log("bootstrap attempt $attempt outcome=$outcome")
             if (outcome == RatchetBootstrapOutcome.OwnerChanged) return
             if (outcome.bundle_confirmed || !is_foreground()) return
+            if (repair_wait.is_waiting(user_id, stored_vault_nonce(), System.currentTimeMillis())) return
             delay(ratchet_bootstrap_retry_delay_ms(attempt))
             attempt += 1
             if (!is_foreground()) return
         }
     }
 
+    private fun stored_vault_nonce(): String? = session_key_store.get_encrypted_vault()?.second
+
+    private fun note_repair_outcome(outcome: VaultUpdateOutcome) {
+        val user_id = session_key_store.get_user_id() ?: return
+        if (outcome is VaultUpdateOutcome.Failed && outcome.reason == key_history_full) {
+            repair_wait.start(user_id, stored_vault_nonce(), System.currentTimeMillis())
+            debug_log("the key history is full, so the repair waits")
+        } else {
+            repair_wait.clear()
+        }
+    }
+
     suspend fun bootstrap_if_needed(): RatchetBootstrapOutcome {
-        if (!in_flight.compareAndSet(false, true)) {
+        if (!run_lock.tryLock()) {
             debug_log("skipped: already in flight")
             return RatchetBootstrapOutcome.InFlight
         }
@@ -242,7 +274,46 @@ class RatchetBootstrapService @Inject constructor(
                 RatchetBootstrapOutcome.OwnerChanged
             }
         } finally {
-            in_flight.set(false)
+            run_lock.unlock()
+        }
+    }
+
+    suspend fun save_current_key_set(): KeySetSave {
+        var is_locked = false
+        return try {
+            withTimeoutOrNull(KEY_SET_SAVE_WAIT_MS) {
+                run_lock.lock()
+                is_locked = true
+            }
+            if (!is_locked) return KeySetSave.UNREACHABLE
+            withContext(Dispatchers.Default) {
+                with_publish_owner(owner_source) { save_key_set_locked() }
+            }
+        } finally {
+            if (is_locked) run_lock.unlock()
+        }
+    }
+
+    private suspend fun save_key_set_locked(): KeySetSave {
+        require_publish_owner()
+        val user_id = session_key_store.get_user_id() ?: return KeySetSave.UNREACHABLE
+        if (session_key_store.key_recovery_pending()) return KeySetSave.UNREACHABLE
+        if (!has_passphrase()) return KeySetSave.REFUSED
+        if (repair_wait.is_waiting(user_id, stored_vault_nonce(), System.currentTimeMillis())) return KeySetSave.REFUSED
+        when (read_server_vault()) {
+            ServerVaultRead.ADOPTED -> Unit
+            ServerVaultRead.UNAVAILABLE -> return KeySetSave.UNREACHABLE
+            ServerVaultRead.MISSING, ServerVaultRead.UNREADABLE -> return KeySetSave.REFUSED
+        }
+        reconcile_session_keys_with_vault()
+        return when (val outcome = persist_ratchet_identity().outcome) {
+            is VaultUpdateOutcome.Written, is VaultUpdateOutcome.Unchanged -> KeySetSave.SAVED
+            is VaultUpdateOutcome.Failed -> when (outcome.reason) {
+                key_history_full -> KeySetSave.REFUSED
+                "vault_unavailable" -> KeySetSave.UNREACHABLE
+                else -> KeySetSave.FAILED
+            }
+            else -> KeySetSave.FAILED
         }
     }
 
@@ -393,6 +464,14 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
+    private fun recheck_lane_version(user_id: String, now: Long) {
+        val store = lane_key_store?.get() ?: return
+        lane_report_scope.launch { runCatching { store.reopen_unreadable_rows() } }
+        if (unsent_lane_report_user != user_id || now - last_lane_recheck_at_ms in 0 until LANE_RECHECK_WAIT_MS) return
+        last_lane_recheck_at_ms = now
+        report_changed_lane_version()
+    }
+
     private fun report_changed_lane_version() {
         if (!lane_report_queued.compareAndSet(false, true)) return
         lane_report_scope.launch {
@@ -419,7 +498,7 @@ class RatchetBootstrapService @Inject constructor(
                     ?.takeIf { local_pq_identity_ready(session_key_store.get_ratchet_pq_identity_secret(), it) }
                     ?: return@withContext
                 val lane_version = report_capability(user_id, identity_public, pq_public, force = false, lane_change = true)
-                if (lane_version != 0 && capability_reporter.last_lane_version(user_id) == lane_version) return@withContext
+                if (lane_version != 0 && unsent_lane_report_user == null) return@withContext
             }
         }
     }
@@ -433,7 +512,11 @@ class RatchetBootstrapService @Inject constructor(
     ): Int = report_lock.withLock {
         lane_key_store?.get()?.on_version_change(::report_changed_lane_version)
         val lane_version = readable_lane_version(identity_public_b64)
-        if (lane_change && lane_version == 0) return@withLock 0
+        val is_known = lane_version != 0 && lane_key_store?.get()?.is_version_known(identity_public_b64) != false
+        if (lane_change && !is_known) {
+            unsent_lane_report_user = user_id.takeIf { lane_version == 0 }
+            return@withLock lane_version
+        }
         val capability = try {
             capability_reporter.report_if_due(
                 user_id,
@@ -444,6 +527,7 @@ class RatchetBootstrapService @Inject constructor(
                 ec_one_time_prekey_store.storage_available(),
                 jwt_session_id(token_store.refresh_token) ?: jwt_session_id(token_store.access_token),
                 lane_version,
+                is_known || lane_version == 0,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -454,6 +538,8 @@ class RatchetBootstrapService @Inject constructor(
         if (capability?.success == true) {
             registration_backup.reported(user_id, session_key_store.get_user_id())
         }
+        val is_sent = lane_version != 0 && (!is_known || capability_reporter.last_lane_version(user_id) == lane_version)
+        unsent_lane_report_user = user_id.takeIf { !is_sent }
         if (capability != null) {
             debug_log(
                 "envelope capability reported: min=${capability.min_supported_marker} " +
@@ -496,15 +582,31 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
-    private suspend fun sync_vault_with_server(): Boolean {
-        val owner = session_key_store.get_user_id() ?: return false
+    private enum class ServerVaultRead { ADOPTED, MISSING, UNAVAILABLE, UNREADABLE }
+
+    private suspend fun sync_vault_with_server(): Boolean = when (read_server_vault()) {
+        ServerVaultRead.ADOPTED, ServerVaultRead.MISSING -> true
+        ServerVaultRead.UNAVAILABLE, ServerVaultRead.UNREADABLE -> false
+    }
+
+    private suspend fun read_server_vault(): ServerVaultRead {
+        val owner = session_key_store.get_user_id() ?: return ServerVaultRead.UNAVAILABLE
         val result = runCatching { keys_api.fetch_current_vault() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .getOrDefault(CurrentVaultResult.Unavailable)
         return when (result) {
-            is CurrentVaultResult.Available -> adopt_server_vault(owner, result.encrypted_vault, result.vault_nonce, result.vault_kdf_iterations, result.vault_recovered_write_count)
-            CurrentVaultResult.Missing -> true
-            CurrentVaultResult.Unavailable -> false
+            is CurrentVaultResult.Available -> {
+                val is_adopted = adopt_server_vault(
+                    owner,
+                    result.encrypted_vault,
+                    result.vault_nonce,
+                    result.vault_kdf_iterations,
+                    result.vault_recovered_write_count,
+                )
+                if (is_adopted) ServerVaultRead.ADOPTED else ServerVaultRead.UNREADABLE
+            }
+            CurrentVaultResult.Missing -> ServerVaultRead.MISSING
+            CurrentVaultResult.Unavailable -> ServerVaultRead.UNAVAILABLE
         }
     }
 
@@ -878,16 +980,23 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
-    private suspend fun persist_ratchet_identity_to_vault_if_needed(): Boolean {
-        val identity_jwk = session_key_store.get_ratchet_identity_jwk() ?: return false
-        val local_spk_jwk = session_key_store.get_ratchet_signed_prekey_jwk() ?: return false
-        val local_spk_pub = session_key_store.get_ratchet_signed_prekey_public_b64() ?: return false
-        if (!has_passphrase()) return false
+    private class IdentityPersist(val outcome: VaultUpdateOutcome?, val is_changed: Boolean)
+
+    internal suspend fun persist_ratchet_identity_to_vault_if_needed(): Boolean =
+        persist_ratchet_identity().is_changed
+
+    private suspend fun persist_ratchet_identity(): IdentityPersist {
+        val not_tried = IdentityPersist(null, false)
+        val identity_jwk = session_key_store.get_ratchet_identity_jwk() ?: return not_tried
+        val local_spk_jwk = session_key_store.get_ratchet_signed_prekey_jwk() ?: return not_tried
+        val local_spk_pub = session_key_store.get_ratchet_signed_prekey_public_b64() ?: return not_tried
+        if (!has_passphrase()) return not_tried
 
         var adopted_prekey: VaultSignedPrekey? = null
         var generated: GeneratedPqIdentity? = null
         val outcome = vault_updates.update_identity(vault_updates.session()) { draft ->
             val vault_json = draft.vault
+            draft.device_key_set = local_ratchet_key_entry(session_key_store)
             adopted_prekey = null
             generated = null
             val vault_identity_jwk = vault_json.optString("ratchet_identity_key", "")
@@ -901,7 +1010,7 @@ class RatchetBootstrapService @Inject constructor(
             val prekey = vault_signed_prekey_to_adopt(vault_json, session_key_store)
             adopted_prekey = prekey
             if (prekey != null) {
-                fold_local_ratchet_keys_into_vault(vault_json, session_key_store)
+                fold_fitting_local_ratchet_keys_into_vault(draft, session_key_store)
             }
             val spk_jwk = prekey?.jwk ?: local_spk_jwk
             val spk_pub = prekey?.public_b64 ?: local_spk_pub
@@ -934,15 +1043,16 @@ class RatchetBootstrapService @Inject constructor(
                 ?.let { vault_json.put("ratchet_identity_public", base64_encode(it)) }
             VaultEdit.CHANGED
         }
+        note_repair_outcome(outcome)
 
         val prekey = adopted_prekey
         val fresh_pq = generated
-        return when (outcome) {
+        val is_changed = when (outcome) {
             is VaultUpdateOutcome.Unchanged ->
                 prekey != null && adopt_vault_signed_prekey(session_key_store, prekey)
             is VaultUpdateOutcome.Written -> {
                 val prekey_adopted = prekey != null && adopt_vault_signed_prekey(session_key_store, prekey)
-                if (fresh_pq == null) return prekey_adopted
+                if (fresh_pq == null) return IdentityPersist(outcome, prekey_adopted)
                 retain_local_ratchet_keys(session_key_store, null, null, fresh_pq.public_b64)
                 session_key_store.put_ratchet_pq_identity(fresh_pq.secret_b64, fresh_pq.public_b64)
                 debug_log("generated pq identity for user ${session_key_store.get_user_id()}")
@@ -950,6 +1060,7 @@ class RatchetBootstrapService @Inject constructor(
             }
             else -> false
         }
+        return IdentityPersist(outcome, is_changed)
     }
 
     private data class GeneratedPqIdentity(val secret_b64: String, val public_b64: String)

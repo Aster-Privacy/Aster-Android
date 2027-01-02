@@ -117,6 +117,7 @@ class EnvelopeCapabilityReporter(
         one_time_prekeys_readable: Boolean = false,
         session_id: String? = null,
         recovery_lane_version: Int = 0,
+        is_lane_version_known: Boolean = true,
     ): EnvelopeCapabilityResponse? {
         if (user_id.isBlank()) return null
 
@@ -139,10 +140,11 @@ class EnvelopeCapabilityReporter(
             last.ratchet_sync_version == RATCHET_SYNC_VERSION &&
             last.recovery_backup_version == RECOVERY_BACKUP_VERSION &&
             last.session_tag == session_tag &&
-            last.recovery_lane_version == recovery_lane_version &&
+            (last.recovery_lane_version == recovery_lane_version ||
+                (!is_lane_version_known && last.recovery_lane_version > 0)) &&
             last.stored_field_version == STORED_FIELD_VERSION &&
             (last.x3dh_max_version.takeIf { it > 0 } ?: X3DH_MAX_VERSION) == x3dh_max_version &&
-            now - last.at_ms in 0 until REPORT_INTERVAL_MS
+            now - last.at_ms in 0 until REPORT_INTERVAL_MS + (if (is_lane_version_known) 0L else UNKNOWN_VERSION_WAIT_MS)
         ) {
             return null
         }
@@ -236,6 +238,7 @@ class EnvelopeCapabilityReporter(
         const val ADDRESS_IDENTITY_VERSION: Int = AddressIdentityDirectory.ADDRESS_IDENTITY_VERSION
         const val PLATFORM: String = "android"
         const val REPORT_INTERVAL_MS: Long = 7L * 24 * 60 * 60 * 1000
+        const val UNKNOWN_VERSION_WAIT_MS: Long = 24L * 60 * 60 * 1000
         private const val IDENTITY_POINT_LEN: Int = 65
         private const val UNCOMPRESSED_POINT_TAG: Byte = 0x04
         private const val ML_KEM_768_PUBLIC_KEY_LEN: Int = 1184

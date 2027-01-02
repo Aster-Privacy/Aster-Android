@@ -163,16 +163,43 @@ class RatchetKeyRetentionTest {
     }
 
     @Test
-    fun `merge caps a history that exceeds the byte budget`() {
-        val many = JSONArray()
-        repeat(max_retained_ratchet_key_sets + 20) {
-            many.put(JSONObject().put("ratchet_identity_key", "id_$it").put("ratchet_pq_identity_key", "x".repeat(10 * 1024)))
+    fun `a history over the byte budget drops only repeated keys`() {
+        val padding = "x".repeat(20 * 1024)
+        fun entry(identity: Int, prekey: String) = JSONObject()
+            .put("ratchet_identity_key", "id_$identity")
+            .put("ratchet_signed_prekey", prekey)
+            .put("ratchet_signed_prekey_public", padding)
+        val count = max_retained_ratchet_key_sets + 20
+        val distinct = (0 until count).map { entry(it, "spk_$it") }
+        val repeated = entry(0, "spk_1")
+
+        val kept = cap_retained_ratchet_keys(distinct + repeated)
+        assertEquals((0 until count).map { "id_$it" }, kept.map { it.getString("ratchet_identity_key") })
+        assertEquals((0 until count).map { "spk_$it" }, kept.map { it.getString("ratchet_signed_prekey") })
+    }
+
+    @Test
+    fun `a replaced set and the sets of two devices all stay next to a full history`() {
+        fun sets(name: String, count: Int) = JSONArray().also { list ->
+            repeat(count) {
+                list.put(
+                    JSONObject()
+                        .put("ratchet_identity_key", "${name}_$it")
+                        .put("ratchet_signed_prekey", "${name}_spk_$it".padEnd(5500, '.')),
+                )
+            }
         }
-        val kept = JSONArray(merge_retained_ratchet_keys(many.toString()))
-        assertTrue(kept.length() >= max_retained_ratchet_key_sets)
-        assertTrue(kept.length() < max_retained_ratchet_key_sets + 20)
-        assertTrue(kept.toString().length <= ratchet_history_max_bytes + kept.length())
-        assertEquals("id_0", kept.getJSONObject(0).getString("ratchet_identity_key"))
+        val held = sets("held", 87)
+        val merged = merge_retained_ratchet_keys(
+            sets("replaced", 1).toString(),
+            sets("device", 2).toString(),
+            held.toString(),
+        )
+        val entries = JSONArray(merged)
+        val names = (0 until entries.length()).map { entries.getJSONObject(it).getString("ratchet_identity_key") }
+
+        assertEquals(listOf("replaced_0", "device_0", "device_1") + (0 until 87).map { "held_$it" }, names)
+        assertEquals(merged, merge_retained_ratchet_keys(merged, held.toString()))
     }
 
     private fun pq_entry(identity: String, secret: ByteArray, public_key: ByteArray): JSONObject = JSONObject()
@@ -193,7 +220,7 @@ class RatchetKeyRetentionTest {
                 (1..max_retained_ratchet_key_sets).map {
                     JSONObject().put("ratchet_identity_key", "id_$it").put("ratchet_signed_prekey", "x".repeat(20 * 1024))
                 } +
-                pq_entry("id_last", last, pair.public_key)
+                pq_entry("id_first", last, pair.public_key)
             return cap_retained_ratchet_keys(entries).mapNotNull {
                 it.optString("ratchet_pq_identity_key", "").takeIf(String::isNotBlank)
             }
@@ -281,7 +308,7 @@ class RatchetKeyRetentionTest {
             )
         }
         val kept = entries_of(JSONArray(merge_retained_ratchet_keys(many.toString())))
-        assertTrue(kept.count { it.has("ratchet_identity_key") } < count)
+        assertEquals(count, kept.count { it.has("ratchet_identity_key") })
         assertEquals((0 until count).map { "pq_$it" }, kept.map { it.getString("ratchet_pq_identity_key") })
     }
 
@@ -510,11 +537,53 @@ class RatchetKeyRetentionTest {
 
     @Test
     fun `receiver key set tags tell signed prekeys of one identity apart`() {
-        val first = receiver_key_set_tag("id_public", "id_jwk", "spk_a_public")
-        val second = receiver_key_set_tag("id_public", "id_jwk", "spk_b_public")
+        val first = receiver_key_set_tag("id_public", "id_jwk", "spk_a_public", "spk_jwk")
+        val second = receiver_key_set_tag("id_public", "id_jwk", "spk_b_public", "spk_jwk")
         assertFalse(first == second)
-        assertEquals(first, receiver_key_set_tag("id_public", "other_jwk", "spk_a_public"))
-        assertEquals(receiver_key_set_tag("", "id_jwk", "spk"), receiver_key_set_tag("", "id_jwk", "spk"))
+        assertEquals(first, receiver_key_set_tag("id_public", "id_jwk", "spk_a_public", "spk_jwk"))
+    }
+
+    @Test
+    fun `receiver key set tags tell two copies with other private keys apart`() {
+        val first = receiver_key_set_tag("id_public", "id_jwk", "spk_public", "spk_jwk")
+        assertFalse(first == receiver_key_set_tag("id_public", "other_jwk", "spk_public", "spk_jwk"))
+        assertFalse(first == receiver_key_set_tag("id_public", "id_jwk", "spk_public", "other_jwk"))
+    }
+
+    @Test
+    fun `two copies with other private keys settle on the same history in either order`() {
+        val good = JSONObject()
+            .put("ratchet_identity_key", "id_jwk")
+            .put("ratchet_identity_public", "id_public")
+            .put("ratchet_signed_prekey", "spk_jwk")
+            .put("ratchet_signed_prekey_public", "spk_public")
+        fun texts(merged: String?) = entries_of(JSONArray(merged)).map { it.toString() }
+        for (field in listOf("ratchet_identity_key", "ratchet_signed_prekey")) {
+            val other = JSONObject(good.toString()).put(field, "other_jwk")
+            val ours = JSONArray().put(good).toString()
+            val theirs = JSONArray().put(other).toString()
+            val merged = merge_retained_ratchet_keys(ours, theirs)
+
+            assertEquals(2, texts(merged).size)
+            assertEquals(texts(merged).toSet(), texts(merge_retained_ratchet_keys(theirs, ours)).toSet())
+            assertEquals(texts(merged), texts(merge_retained_ratchet_keys(merged, merged)))
+            assertEquals(texts(merged), texts(merge_retained_ratchet_keys(merged, theirs)))
+            assertEquals(texts(merged), texts(merge_retained_ratchet_keys(merged, ours)))
+        }
+    }
+
+    @Test
+    fun `a long history never trims either copy of a private key`() {
+        fun entry(name: String, jwk: String) = JSONObject()
+            .put("ratchet_identity_key", jwk)
+            .put("ratchet_identity_public", name)
+            .put("ratchet_signed_prekey", "$name-spk")
+            .put("ratchet_signed_prekey_public", "$name-spk-public")
+        val held = (0 until 120).map { entry("held-$it", "held-$it".padEnd(5500, '.')) }
+        val copies = listOf(entry("shared", "other"), entry("shared", "good"))
+        val kept = cap_retained_ratchet_keys(held + copies).map { it.toString() }
+
+        assertTrue(kept.containsAll(copies.map { it.toString() }))
     }
 
     @Test
@@ -587,6 +656,58 @@ class RatchetKeyRetentionTest {
         val kept = vault.getJSONArray("ratchet_previous_keys")
         assertEquals(max_retained_ratchet_key_sets + 1, kept.length())
         assertEquals("id_local", kept.getJSONObject(0).getString("ratchet_identity_key"))
+    }
+
+    @Test
+    fun `a merge keeps a set that has only a signed prekey`() {
+        val unnamed = JSONObject().put("ratchet_signed_prekey", "spk_alone")
+        val vault = JSONArray().put(JSONObject().put("ratchet_identity_key", "id_a").put("ratchet_signed_prekey", "spk_a")).put(unnamed)
+        val merged = merge_retained_ratchet_keys(vault.toString(), JSONArray().put(unnamed).toString())
+        val kept = entries_of(JSONArray(merged)).map { it.getString("ratchet_signed_prekey") }
+        assertEquals(listOf("spk_a", "spk_alone"), kept)
+        assertEquals(merged, merge_retained_ratchet_keys(merged, vault.toString()))
+    }
+
+    private fun large_entries(name: String, count: Int): List<JSONObject> = (0 until count).map {
+        JSONObject()
+            .put("ratchet_identity_key", "${name}_$it".padEnd(5500, '.'))
+            .put("ratchet_identity_public", "${name}_$it")
+    }
+
+    @Test
+    fun `a password change adds the device sets that fit next to every vault set`() {
+        fun names(vault: JSONObject) = entries_of(vault.optJSONArray("ratchet_previous_keys"))
+            .map { it.optString("ratchet_identity_public") }
+        fun bytes(vault: JSONObject) = vault.toString().toByteArray(Charsets.UTF_8).size
+
+        for ((held, expected) in listOf(5 to 20, 100 to 32, 140 to 0)) {
+            val count = if (held == 5) 20 else 150
+            val store = SessionKeyStore(null)
+            store.put_ratchet_previous_keys(JSONArray(large_entries("device", count)).toString())
+            val vault = JSONObject()
+                .put("ratchet_identity_key", "id_vault")
+                .put("ratchet_previous_keys", JSONArray(large_entries("held", held)))
+            val before = bytes(vault)
+            fold_fitting_local_ratchet_keys_into_vault(vault, store)
+
+            val kept = names(vault)
+            assertEquals((0 until held).map { "held_$it" }, kept.filter { it.startsWith("held_") })
+            val added = kept.filter { it.startsWith("device_") }
+            assertEquals((0 until added.size).map { "device_$it" }, added)
+            assertTrue("$held held, ${added.size} added", kotlin.math.abs(added.size - expected) <= 1)
+            assertTrue(bytes(vault) <= maxOf(before, vault_max_bytes))
+        }
+    }
+
+    @Test
+    fun `a password change keeps the local set when the device history does not fit`() {
+        val store = store_with("id_local", "spk_local")
+        store.put_ratchet_previous_keys(JSONArray(large_entries("device", 150)).toString())
+        val vault = JSONObject().put("ratchet_identity_key", "id_vault")
+        fold_fitting_local_ratchet_keys_into_vault(vault, store)
+        val kept = entries_of(vault.getJSONArray("ratchet_previous_keys"))
+        assertEquals("id_local", kept.first().getString("ratchet_identity_key"))
+        assertTrue(kept.size in 2..149)
     }
 
     @Test

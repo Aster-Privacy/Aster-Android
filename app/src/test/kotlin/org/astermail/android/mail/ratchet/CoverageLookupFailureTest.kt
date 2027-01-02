@@ -60,7 +60,7 @@ class CoverageLookupFailureTest {
     fun setup() {
         stub_android_base64()
         every { session_key_store.get_ratchet_identity_public_b64() } returns "sender-identity"
-        coEvery { directory.resolve_sender_identity(sender_email) } returns
+        coEvery { directory.check_sender_identity(sender_email) } returns
             DerivedAddressKey("sender-jwk", "sender-identity")
         coEvery { state_store.load(any()) } returns null
     }

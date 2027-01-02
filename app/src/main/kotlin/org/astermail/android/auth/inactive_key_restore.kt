@@ -24,6 +24,9 @@ package org.astermail.android.auth
 
 import java.util.Base64
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.mail.ratchet.entries_with_missing_secrets
+import org.astermail.android.mail.ratchet.fits_ratchet_history
+import org.astermail.android.mail.ratchet.stored_key_entry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -143,6 +146,14 @@ fun retain_previous_ratchet_keys(vault: JSONObject): List<JSONObject> {
     return retained
 }
 
+fun archived_ratchet_keys(vault: JSONObject): List<JSONObject> {
+    val retained = retain_previous_ratchet_keys(vault)
+    return entries_with_missing_secrets(retained, listOf(stored_key_entry(vault))) + retained
+}
+
+fun newest_sets_first(groups: List<List<JSONObject>>): List<JSONObject> =
+    (0 until (groups.maxOfOrNull { it.size } ?: 0)).flatMap { index -> groups.mapNotNull { it.getOrNull(index) } }
+
 class MergedRatchetKeys(val keys: JSONArray, val dropped: Int)
 
 fun merge_previous_ratchet_keys(existing: JSONArray?, recovered: List<JSONObject>): JSONArray =
@@ -156,6 +167,23 @@ private fun ratchet_entry_identity(entry: JSONObject): String? {
         .ifBlank { text("ratchet_pq_identity_seed") }
     if (identity.isBlank() && pq.isBlank()) return null
     return listOf(identity, text("ratchet_signed_prekey_public"), pq).joinToString("|")
+}
+
+private fun is_unnamed_key_set(entry: JSONObject): Boolean =
+    ratchet_entry_identity(entry) == null && entry.optString("ratchet_signed_prekey", "").isNotBlank()
+
+private fun entries_to_add(held: List<JSONObject>, entries: List<JSONObject>): List<JSONObject> {
+    val named = entries.filter { ratchet_entry_identity(it) != null }
+    val missing = entries_with_missing_secrets(held, named)
+    val seen = held.mapNotNull(::ratchet_entry_identity).toMutableSet()
+    return named.filter { entry ->
+        ratchet_entry_identity(entry)?.let(seen::add) == true || missing.any { it === entry }
+    }
+}
+
+private fun previous_key_sets(vault: JSONObject): List<JSONObject> {
+    val array = vault.optJSONArray("ratchet_previous_keys") ?: return emptyList()
+    return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
 }
 
 fun holds_recovered_keys(stored: JSONObject?, written: JSONObject): Boolean {
@@ -176,6 +204,7 @@ fun holds_recovered_keys(stored: JSONObject?, written: JSONObject): Boolean {
     val unswept = org.astermail.android.crypto.storage_rotation.UNSWEPT_SERVER_KNOWN_KEKS_FIELD
     return listOf("previous_keys", "legacy_identity_keys", unswept).all { texts(stored, it).containsAll(texts(written, it)) } &&
         ratchets(stored).containsAll(ratchets(written)) &&
+        entries_with_missing_secrets(previous_key_sets(stored) + stored, previous_key_sets(written)).isEmpty() &&
         keks(stored, set_aside).containsAll(keks(written, set_aside)) &&
         stored_keks.containsAll(keks(written, "legacy_keks"))
 }
@@ -184,18 +213,15 @@ fun merge_previous_ratchet_keys_reporting(
     existing: JSONArray?,
     recovered: List<JSONObject>,
 ): MergedRatchetKeys {
-    val merged = JSONArray()
-    val seen = mutableSetOf<String>()
+    val held = (0 until (existing?.length() ?: 0)).mapNotNull { existing?.optJSONObject(it) }
+    val merged = (entries_to_add(emptyList(), held) + held.filter(::is_unnamed_key_set)).toMutableList()
+    val added = entries_to_add(merged, recovered)
+    val unnamed = entries_with_missing_secrets(merged, recovered.filter(::is_unnamed_key_set)).size
+    if (fits_ratchet_history(merged + added)) return MergedRatchetKeys(JSONArray(merged + added), unnamed)
 
-    fun absorb(entry: JSONObject?) {
-        val identity = entry?.let(::ratchet_entry_identity) ?: return
-        if (seen.add(identity)) merged.put(entry)
+    var dropped = unnamed
+    for (entry in added) {
+        if (fits_ratchet_history(merged + entry)) merged.add(entry) else dropped += 1
     }
-
-    if (existing != null) {
-        for (i in 0 until existing.length()) absorb(existing.optJSONObject(i))
-    }
-    for (entry in recovered) absorb(entry)
-
-    return MergedRatchetKeys(merged, 0)
+    return MergedRatchetKeys(JSONArray(merged), dropped)
 }

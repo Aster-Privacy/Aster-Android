@@ -40,6 +40,7 @@ class VaultKeyRelockFailed : IllegalStateException("a vault key could not be loc
 data class CodeRestoreResult(
     val restored: Int = 0,
     val incomplete: Int = 0,
+    val no_room: Boolean = false,
 )
 
 fun strip_backup_fields(vault: JSONObject): JSONObject {
