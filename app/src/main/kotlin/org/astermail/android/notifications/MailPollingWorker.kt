@@ -53,6 +53,7 @@ import org.astermail.android.R
 import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.billing.BillingApiImpl
+import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailApiImpl
 import org.astermail.android.mail.MailRepository
 import org.astermail.android.storage.TokenStore
@@ -138,7 +139,7 @@ class MailPollingWorker(
             return Result.retry()
         }
         val result = try {
-            poll_and_notify(context, prefs, MailApiImpl(client))
+            poll_and_notify(context, prefs, MailApiImpl(client), notifier)
         } catch (_: ApiError.UnauthorizedError) {
             val presented = token_store.refresh_token
             val dead = refresher != null && DeadSessionGate.confirm_dead(
@@ -186,55 +187,6 @@ class MailPollingWorker(
                 subscription.plan.name,
             )
         }
-    }
-
-    private suspend fun poll_and_notify(
-        context: Context,
-        prefs: android.content.SharedPreferences,
-        mail_api: MailApiImpl,
-    ): Result {
-        val stats = try {
-            kotlinx.coroutines.withTimeout(20_000L) { mail_api.get_stats() }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (unauthorized: ApiError.UnauthorizedError) {
-            throw unauthorized
-        } catch (_: Throwable) {
-            return Result.retry()
-        }
-        val new_unread = stats.unread
-        val new_notifiable = stats.notifiable ?: stats.inbox
-        if (new_unread == 0) cancel_notification_ids(context, setOf(NOTIFICATION_ID))
-
-        val has_baseline = prefs.contains(KEY_CACHED_UNREAD)
-        val cached_unread = prefs.getInt(KEY_CACHED_UNREAD, new_unread)
-        val cached_notifiable = prefs.getInt(KEY_CACHED_NOTIFIABLE, new_notifiable)
-
-        val unread_arrivals = new_unread - cached_unread
-        val notifiable_arrivals = new_notifiable - cached_notifiable
-        val arrived = maxOf(unread_arrivals, notifiable_arrivals)
-
-        val has_pending_new_mail = has_baseline && arrived > 0
-        val suppressed_by_quiet_hours = has_pending_new_mail && is_quiet_hours_now(context)
-        var deferred = false
-        if (has_pending_new_mail && !suppressed_by_quiet_hours) {
-            deferred = !notifier.notify_for_new_mail(arrived, inbox_arrivals = unread_arrivals)
-            if (!deferred) {
-                prefs.edit().putInt(KEY_LAST_NOTIFIED_COUNT, new_unread).apply()
-            }
-        }
-
-        val editor = prefs.edit()
-        if (!suppressed_by_quiet_hours && !deferred) {
-            editor.putInt(KEY_CACHED_UNREAD, new_unread)
-            editor.putInt(KEY_CACHED_NOTIFIABLE, new_notifiable)
-            editor.putLong(KEY_BASELINE_MS, System.currentTimeMillis())
-        } else if (new_notifiable < cached_notifiable) {
-            editor.putInt(KEY_CACHED_NOTIFIABLE, new_notifiable)
-        }
-        editor.apply()
-        schedule_next(context)
-        return Result.success()
     }
 
     private fun show_notification(unread_count: Int) {
@@ -1341,6 +1293,70 @@ class MailPollingWorker(
                 ExistingPeriodicWorkPolicy.KEEP,
                 backup,
             )
+        }
+
+        internal suspend fun poll_and_notify(
+            context: Context,
+            prefs: android.content.SharedPreferences,
+            mail_api: MailApi,
+            notifier: Notifier,
+        ): Result {
+            val stats = try {
+                kotlinx.coroutines.withTimeout(20_000L) { mail_api.get_stats() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (unauthorized: ApiError.UnauthorizedError) {
+                throw unauthorized
+            } catch (_: Throwable) {
+                return Result.retry()
+            }
+            val new_unread = stats.unread
+            val new_notifiable = stats.notifiable ?: stats.inbox
+            if (new_unread == 0) cancel_notification_ids(context, setOf(NOTIFICATION_ID))
+
+            val has_baseline = prefs.contains(KEY_CACHED_UNREAD)
+            val cached_unread = prefs.getInt(KEY_CACHED_UNREAD, new_unread)
+            val cached_notifiable = prefs.getInt(KEY_CACHED_NOTIFIABLE, new_notifiable)
+
+            val unread_arrivals = new_unread - cached_unread
+            val notifiable_arrivals = new_notifiable - cached_notifiable
+            val arrived = maxOf(unread_arrivals, notifiable_arrivals)
+
+            val has_pending_new_mail = has_baseline && arrived > 0
+            val suppressed_by_quiet_hours = has_pending_new_mail && is_quiet_hours_now(context)
+            var deferred = false
+            if (has_pending_new_mail && !suppressed_by_quiet_hours) {
+                deferred = !notifier.notify_for_new_mail(arrived, inbox_arrivals = unread_arrivals)
+                if (!deferred) {
+                    prefs.edit().putInt(KEY_LAST_NOTIFIED_COUNT, new_unread).apply()
+                }
+            }
+
+            val editor = prefs.edit()
+            if (!suppressed_by_quiet_hours && !deferred) {
+                editor.putInt(KEY_CACHED_UNREAD, new_unread)
+                editor.putInt(KEY_CACHED_NOTIFIABLE, new_notifiable)
+                editor.putLong(KEY_BASELINE_MS, System.currentTimeMillis())
+            } else if (new_notifiable < cached_notifiable) {
+                editor.putInt(KEY_CACHED_NOTIFIABLE, new_notifiable)
+            }
+            editor.apply()
+            schedule_next(context)
+            return Result.success()
+        }
+
+        suspend fun check_missed(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return true
+            val token_store = TokenStore(context)
+            if (token_store.access_token == null) return true
+            if (DeadSessionGate.is_paused(prefs, token_store.refresh_token)) return true
+            return poll_and_notify(
+                context,
+                prefs,
+                MailApiImpl(shared_api_client(context.applicationContext)),
+                Notifier(context),
+            ) == Result.success()
         }
 
         suspend fun notify_now(
