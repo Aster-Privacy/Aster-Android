@@ -100,7 +100,9 @@ class LocalStorageKeys(
 
 enum class VaultEdit { CHANGED, UNCHANGED, ABORT }
 
-class VaultDraft(val vault: JSONObject, val snapshot: ServerVaultSnapshot)
+class VaultDraft(val vault: JSONObject, val snapshot: ServerVaultSnapshot) {
+    var device_key_set: JSONObject? = null
+}
 
 sealed class VaultUpdateOutcome {
     class Written(val vault: JSONObject, val sealed: SealedVault) : VaultUpdateOutcome()
@@ -402,12 +404,15 @@ class VaultUpdater(
         val server = decrypt_snapshot(snapshot) ?: return@withLock VaultUpdateOutcome.Failed("vault_unreadable")
         if (rolled_back(server)) return@withLock VaultUpdateOutcome.Failed(VAULT_ROLLED_BACK)
         val next = JSONObject(server.toString())
-        when (edit(VaultDraft(next, snapshot))) {
+        val draft = VaultDraft(next, snapshot)
+        when (edit(draft)) {
             VaultEdit.ABORT -> return@withLock VaultUpdateOutcome.Aborted
             VaultEdit.UNCHANGED -> return@withLock VaultUpdateOutcome.Unchanged(server)
             VaultEdit.CHANGED -> Unit
         }
-        if (outgrows_ratchet_history(next, server)) return@withLock VaultUpdateOutcome.Failed(key_history_full)
+        if (outgrows_ratchet_history(next, server, draft.device_key_set)) {
+            return@withLock VaultUpdateOutcome.Failed(key_history_full)
+        }
         preserve_vault_fields(server, next, local_keys(), false, now())
         stamp(next, server)
         val sealed = seal_for_send(next, snapshot.vault_kdf_iterations)
@@ -434,7 +439,8 @@ class VaultUpdater(
             val server = decrypt_snapshot(snapshot) ?: return VaultUpdateOutcome.Failed("vault_unreadable")
             if (rolled_back(server)) return VaultUpdateOutcome.Failed(VAULT_ROLLED_BACK)
             val next = JSONObject(server.toString())
-            when (edit(VaultDraft(next, snapshot))) {
+            val draft = VaultDraft(next, snapshot)
+            when (edit(draft)) {
                 VaultEdit.ABORT -> return VaultUpdateOutcome.Aborted
                 VaultEdit.UNCHANGED -> {
                     require_publish_owner()
@@ -454,7 +460,9 @@ class VaultUpdater(
             if (allow_storage_key_change && snapshot.vault_sha256 == null) {
                 return VaultUpdateOutcome.Failed(VAULT_CAS_UNSUPPORTED)
             }
-            if (outgrows_ratchet_history(next, server)) return VaultUpdateOutcome.Failed(key_history_full)
+            if (outgrows_ratchet_history(next, server, draft.device_key_set)) {
+                return VaultUpdateOutcome.Failed(key_history_full)
+            }
             preserve_vault_fields(server, next, local_keys(), allow_storage_key_change, now())
             stamp(next, server)
             val iterations = target_iterations(snapshot, allow_storage_key_change)

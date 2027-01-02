@@ -22,6 +22,7 @@
 package org.astermail.android.crypto.storage_rotation
 
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import java.security.MessageDigest
@@ -703,5 +704,42 @@ class VaultUpdaterTest {
         assertFalse(absorb_retired_marker(store, vault))
         assertFalse(store.legacy_storage_keys_retired())
         assertTrue(vault_lacks_retired_marker(vault, listOf(retired_hash(13))))
+    }
+
+    private fun device_store(history: Int): SessionKeyStore = SessionKeyStore(null).also { store ->
+        store.put_ratchet_keys("device_key", "device_current", "device_prekey", "device_prekey_public")
+        store.put_ratchet_previous_keys(large_key_sets("device", history).toString())
+    }
+
+    private fun backup_service(store: SessionKeyStore) =
+        StorageRekeyService(mockk(relaxed = true), mockk(relaxed = true), store)
+
+    @Test
+    fun a_backup_refresh_saves_the_device_sets_that_fit() = runBlocking {
+        for ((held, all_fit) in listOf(5 to true, 20 to false, 90 to false)) {
+            val history = if (all_fit) 10 else 150
+            val store = device_store(history)
+            val server = StoredVaultServer(JSONObject().put("ratchet_previous_keys", large_key_sets("held", held)))
+
+            backup_service(store).merge_local_ratchet_keys(server.updater("user-1"))
+
+            val saved = saved_set_names(server.vault)
+            val added = saved.count { it.startsWith("device_") && it != "device_current" }
+            assertEquals(1, server.puts)
+            assertTrue(saved.containsAll(key_set_names("held", held) + "device_current"))
+            assertEquals(all_fit, added == history)
+            if (held == 90) assertEquals(0, added) else assertTrue(added > 0)
+            assertEquals(history, JSONArray(store.get_ratchet_previous_keys_json()).length())
+        }
+    }
+
+    @Test
+    fun a_backup_refresh_leaves_a_vault_without_room_as_it_is() = runBlocking {
+        val server = StoredVaultServer(JSONObject().put("ratchet_previous_keys", large_key_sets("held", 140)))
+
+        backup_service(device_store(3)).merge_local_ratchet_keys(server.updater("user-1"))
+
+        assertEquals(0, server.puts)
+        assertEquals(key_set_names("held", 140), saved_set_names(server.vault))
     }
 }

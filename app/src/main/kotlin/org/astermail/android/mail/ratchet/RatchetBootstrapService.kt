@@ -919,7 +919,7 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
-    private suspend fun persist_ratchet_identity_to_vault_if_needed(): Boolean {
+    internal suspend fun persist_ratchet_identity_to_vault_if_needed(): Boolean {
         val identity_jwk = session_key_store.get_ratchet_identity_jwk() ?: return false
         val local_spk_jwk = session_key_store.get_ratchet_signed_prekey_jwk() ?: return false
         val local_spk_pub = session_key_store.get_ratchet_signed_prekey_public_b64() ?: return false
@@ -929,6 +929,7 @@ class RatchetBootstrapService @Inject constructor(
         var generated: GeneratedPqIdentity? = null
         val outcome = vault_updates.update_identity(vault_updates.session()) { draft ->
             val vault_json = draft.vault
+            draft.device_key_set = local_ratchet_key_entry(session_key_store)
             adopted_prekey = null
             generated = null
             val vault_identity_jwk = vault_json.optString("ratchet_identity_key", "")
@@ -942,7 +943,7 @@ class RatchetBootstrapService @Inject constructor(
             val prekey = vault_signed_prekey_to_adopt(vault_json, session_key_store)
             adopted_prekey = prekey
             if (prekey != null) {
-                fold_local_ratchet_keys_into_vault(vault_json, session_key_store)
+                fold_fitting_local_ratchet_keys_into_vault(draft, session_key_store)
             }
             val spk_jwk = prekey?.jwk ?: local_spk_jwk
             val spk_pub = prekey?.public_b64 ?: local_spk_pub

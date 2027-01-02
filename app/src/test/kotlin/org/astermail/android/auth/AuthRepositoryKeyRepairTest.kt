@@ -208,13 +208,15 @@ class AuthRepositoryKeyRepairTest {
 
     @Volatile private var after_write: (() -> MockResponse)? = null
 
-    private fun restore_old_key_set(): Pair<Int, RecoveryApi> = runBlocking {
+    private fun restore_old_key_set(
+        old_vault: JSONObject = JSONObject(),
+    ): Pair<Int, RecoveryApi> = runBlocking {
         val old_passphrase = "older test passphrase"
         val old_key = PgpKeyGenerator.generate("Old", "old@example.com", old_passphrase.toCharArray()).armored_private_key
         val old_codec = SessionVaultCodec(store) { old_passphrase.toByteArray(Charsets.UTF_8) }
         val old = checkNotNull(
             old_codec.encrypt_at(
-                JSONObject().put("identity_key", old_key).put("data_kek", java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 3 })),
+                old_vault.put("identity_key", old_key).put("data_kek", java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 3 })),
                 VaultKdf.DEFAULT_ITERATIONS,
             ),
         )
@@ -238,6 +240,15 @@ class AuthRepositoryKeyRepairTest {
 
         assertEquals(1, restored)
         coVerify(exactly = 1) { recovery_api.consume_inactive_key_set(any()) }
+    }
+
+    @Test
+    fun a_restored_key_set_brings_back_an_incomplete_current_set() {
+        val (restored, _) = restore_old_key_set(JSONObject().put("ratchet_identity_key", "alone"))
+
+        assertEquals(1, restored)
+        val saved = server_vault().getJSONArray("ratchet_previous_keys")
+        assertEquals("alone", saved.getJSONObject(0).getString("ratchet_identity_key"))
     }
 
     @Test

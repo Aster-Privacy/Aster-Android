@@ -34,9 +34,19 @@ import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.CryptoNative
+import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.crypto.storage_rotation.StoredVaultServer
+import org.astermail.android.crypto.storage_rotation.VaultDraft
+import org.astermail.android.crypto.storage_rotation.VaultEdit
+import org.astermail.android.crypto.storage_rotation.VaultUpdates
+import org.astermail.android.crypto.storage_rotation.key_set_names
+import org.astermail.android.crypto.storage_rotation.large_key_sets
+import org.astermail.android.crypto.storage_rotation.saved_set_names
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.TokenStore
+import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -86,13 +96,16 @@ class RatchetBootstrapRecoveryTest {
         return encoder.encodeToString(envelope.encrypted_vault) to encoder.encodeToString(envelope.vault_nonce)
     }
 
-    private fun service(): RatchetBootstrapService = RatchetBootstrapService(
-        session_key_store,
+    private fun service(
+        store: SessionKeyStore = session_key_store,
+        updates: VaultUpdates = mockk(relaxed = true),
+    ): RatchetBootstrapService = RatchetBootstrapService(
+        store,
         ratchet_api,
         keys_api,
         mockk(relaxed = true),
         mockk(relaxed = true),
-        mockk(relaxed = true),
+        updates,
         mockk(relaxed = true),
         token_store,
     )
@@ -131,5 +144,51 @@ class RatchetBootstrapRecoveryTest {
         coEvery { ratchet_api.fetch_own_ratchet_identity(any(), any()) } returns OwnRatchetIdentityLookup.NotFound
         service().bootstrap_if_needed()
         verify_generated(1)
+    }
+
+    @Test
+    fun a_newer_signed_prekey_is_adopted_next_to_a_long_key_history() = runTest {
+        for (held in listOf(5, 90, 140)) {
+            val identity = RatchetCrypto.generate_p256_keypair()
+            val local_prekey = RatchetCrypto.generate_p256_keypair()
+            val newer_prekey = RatchetCrypto.generate_p256_keypair()
+            val identity_jwk = RatchetCrypto.p256_private_to_jwk(identity.private_key)
+            val identity_public = RatchetCrypto.b64_encode(identity.public_raw)
+            val newer_public = RatchetCrypto.b64_encode(newer_prekey.public_raw)
+            val store = SessionKeyStore(null)
+            store.put_user_id("user-a")
+            store.put_passphrase(vault_phrase.toByteArray(Charsets.UTF_8))
+            store.put_ratchet_keys(
+                identity_jwk,
+                identity_public,
+                RatchetCrypto.p256_private_to_jwk(local_prekey.private_key),
+                RatchetCrypto.b64_encode(local_prekey.public_raw),
+            )
+            store.put_ratchet_pq_identity("local_pq", "local_pq_public")
+            store.put_ratchet_previous_keys(large_key_sets("device", 150).toString())
+            val server = StoredVaultServer(
+                JSONObject()
+                    .put("ratchet_identity_key", identity_jwk)
+                    .put("ratchet_identity_public", identity_public)
+                    .put("ratchet_signed_prekey", RatchetCrypto.p256_private_to_jwk(newer_prekey.private_key))
+                    .put("ratchet_signed_prekey_public", newer_public)
+                    .put("ratchet_previous_keys", large_key_sets("held", held)),
+            )
+            val updater = server.updater("user-a")
+            val updates = mockk<VaultUpdates>()
+            every { updates.session() } returns updater
+            coEvery { updates.update_identity(any(), any()) } coAnswers {
+                updater.update(edit = secondArg<suspend (VaultDraft) -> VaultEdit>())
+            }
+
+            assertTrue(service(store, updates).persist_ratchet_identity_to_vault_if_needed())
+
+            val saved = saved_set_names(server.vault)
+            assertEquals(1, server.puts)
+            assertEquals(newer_public, store.get_ratchet_signed_prekey_public_b64())
+            assertTrue(saved.containsAll(key_set_names("held", held)))
+            assertEquals(held < 140, identity_public in saved)
+            assertTrue(store.get_ratchet_previous_keys_json().orEmpty().contains("local_pq_public"))
+        }
     }
 }

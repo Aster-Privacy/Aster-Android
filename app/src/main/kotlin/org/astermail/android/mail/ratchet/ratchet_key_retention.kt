@@ -21,6 +21,7 @@
 package org.astermail.android.mail.ratchet
 
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.crypto.storage_rotation.VaultDraft
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -219,13 +220,14 @@ private fun ratchet_history_of(vault: JSONObject): List<JSONObject> {
     return (0 until stored.length()).mapNotNull { stored.optJSONObject(it) }
 }
 
-fun outgrows_ratchet_history(next: JSONObject, server: JSONObject): Boolean {
+fun outgrows_ratchet_history(next: JSONObject, server: JSONObject, device_key_set: JSONObject? = null): Boolean {
     val entries = ratchet_history_of(next)
     val held = ratchet_history_of(server)
     if (fits_ratchet_history(entries)) return false
     if (entries.sumOf { entry_bytes(it) } <= held.sumOf { entry_bytes(it) }) return false
-    if (entries_with_missing_secrets(held + stored_key_entry(server), entries).isNotEmpty()) return true
-    return next.toString().toByteArray(Charsets.UTF_8).size > vault_max_bytes
+    val allowed = held + stored_key_entry(server) + listOfNotNull(device_key_set)
+    if (entries_with_missing_secrets(allowed, entries).isNotEmpty()) return true
+    return vault_bytes(next) > vault_max_bytes
 }
 
 fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retained_ratchet_key_sets): List<JSONObject> {
@@ -325,7 +327,7 @@ private fun merge_into_vault_previous_keys(vault_json: JSONObject, newest: JSONO
     vault_json.put("ratchet_previous_keys", JSONArray(merged))
 }
 
-private fun local_ratchet_key_entry(session_key_store: SessionKeyStore): JSONObject? {
+fun local_ratchet_key_entry(session_key_store: SessionKeyStore): JSONObject? {
     val local_identity = session_key_store.get_ratchet_identity_jwk()?.takeIf { it.isNotBlank() }
     val local_spk = session_key_store.get_ratchet_signed_prekey_jwk()?.takeIf { it.isNotBlank() }
     val local_pq_secret = session_key_store.get_ratchet_pq_identity_secret()?.takeIf { it.isNotBlank() }
@@ -372,24 +374,47 @@ fun fold_local_ratchet_keys_into_vault(vault_json: JSONObject, session_key_store
 
 private fun vault_bytes(vault: JSONObject): Int = vault.toString().toByteArray(Charsets.UTF_8).size
 
-fun fold_fitting_local_ratchet_keys_into_vault(vault_json: JSONObject, session_key_store: SessionKeyStore) {
+fun fold_fitting_local_ratchet_keys_into_vault(draft: VaultDraft, session_key_store: SessionKeyStore) {
+    draft.device_key_set = local_ratchet_key_entry(session_key_store)
+    fold_fitting_local_ratchet_keys_into_vault(draft.vault, session_key_store, is_history_limited = true)
+}
+
+fun fold_fitting_local_ratchet_keys_into_vault(
+    vault_json: JSONObject,
+    session_key_store: SessionKeyStore,
+    is_history_limited: Boolean = false,
+) {
+    val current = local_ratchet_key_entry(session_key_store)
     val complete = JSONObject(vault_json.toString())
     fold_local_ratchet_keys_into_vault(complete, session_key_store)
-    if (vault_bytes(complete) <= vault_max_bytes) {
+    val is_complete = if (is_history_limited) {
+        !outgrows_ratchet_history(complete, vault_json, current)
+    } else {
+        vault_bytes(complete) <= vault_max_bytes
+    }
+    if (is_complete) {
         complete.optJSONArray("ratchet_previous_keys")?.let { vault_json.put("ratchet_previous_keys", it) }
         return
     }
     val held = ratchet_history_of(vault_json)
     val previous = session_key_store.get_ratchet_previous_keys_json()?.let { runCatching { JSONArray(it) }.getOrNull() }
-    val local = listOfNotNull(local_ratchet_key_entry(session_key_store)) +
+    val local = listOfNotNull(current) +
         (0 until (previous?.length() ?: 0)).mapNotNull { previous?.optJSONObject(it) }
-    vault_json.put("ratchet_previous_keys", JSONArray(held))
-    var bytes = vault_bytes(vault_json)
-    val added = entries_with_missing_secrets(held + stored_key_entry(vault_json), local).filter { entry ->
+    var bytes = vault_bytes(JSONObject(vault_json.toString()).put("ratchet_previous_keys", JSONArray(held)))
+    val kept = held.toMutableList()
+    for (entry in entries_with_missing_secrets(held + stored_key_entry(vault_json), local)) {
         val needed = vault_bytes(entry) + 1
-        (bytes + needed <= vault_max_bytes).also { fits -> if (fits) bytes += needed }
+        val is_small = bytes + needed <= vault_max_bytes
+        val is_kept = if (is_history_limited) {
+            fits_ratchet_history(kept + entry) || (entry === current && is_small)
+        } else {
+            is_small
+        }
+        if (!is_kept) continue
+        kept.add(entry)
+        bytes += needed
     }
-    vault_json.put("ratchet_previous_keys", JSONArray(held + added))
+    if (kept.size > held.size) vault_json.put("ratchet_previous_keys", JSONArray(kept))
 }
 
 fun retain_local_ratchet_keys(
@@ -479,7 +504,11 @@ fun retain_local_pq_identity_in_vault(vault_json: JSONObject, session_key_store:
         ?.trim()
         ?.takeIf { it.isNotBlank() }
         ?.let { entry.put("ratchet_pq_identity_public", it) }
-    merge_into_vault_previous_keys(vault_json, entry)
+    val extended = JSONObject(vault_json.toString())
+    merge_into_vault_previous_keys(extended, entry)
+    val is_small = vault_bytes(extended) <= maxOf(vault_max_bytes, vault_bytes(vault_json))
+    if (!is_small && !fits_ratchet_history(ratchet_history_of(extended))) return
+    vault_json.put("ratchet_previous_keys", extended.getJSONArray("ratchet_previous_keys"))
 }
 
 fun vault_holds_ratchet_keys(

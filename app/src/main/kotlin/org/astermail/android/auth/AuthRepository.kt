@@ -4681,8 +4681,8 @@ class AuthRepository @Inject constructor(
                 vault_updates.with_passphrase(passphrase).replace_through(
                     edit = { draft ->
                         if (fold_local_keys) {
-                            org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(
-                                draft.vault,
+                            org.astermail.android.mail.ratchet.fold_fitting_local_ratchet_keys_into_vault(
+                                draft,
                                 session_key_store,
                             )
                         }
