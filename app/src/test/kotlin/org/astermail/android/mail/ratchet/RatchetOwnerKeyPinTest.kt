@@ -844,8 +844,8 @@ class RatchetOwnerKeyPinTest {
     @Test
     fun `a saved key waits for one approval before it seals text once a message names another`() = runTest {
         sign_in()
-        store.remember_sender_identity(contact, first_identity)
         store.pin_owner_key_if_absent(contact, "AAAA")
+        store.remember_sender_identity(contact, first_identity)
         assertEquals(AccountKeyStanding.SAVED, standing())
         store.record_owner_evidence(contact, first_identity, "bbbb")
         assertEquals(AccountKeyStanding.UNPROVEN, standing())
