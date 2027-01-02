@@ -265,11 +265,11 @@ fun recipient_lookup_username(address: String): String {
 fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
     remembered_x3dh_version >= HandshakeV5.VERSION
 
-enum class AccountKeyStanding { PROVEN, APPROVED, UNPROVEN }
+enum class AccountKeyStanding { PROVEN, APPROVED, FIRST_CONTACT, SAVED_EARLIER, UNPROVEN }
 
 suspend fun require_usable_account_key(pins: RatchetIdentityPinStore, recipient: String, served: String?) {
     when (pins.account_key_standing(recipient, served.orEmpty())) {
-        AccountKeyStanding.PROVEN -> Unit
+        AccountKeyStanding.PROVEN, AccountKeyStanding.FIRST_CONTACT, AccountKeyStanding.SAVED_EARLIER -> Unit
         AccountKeyStanding.APPROVED -> note_account_key_use(recipient, served.orEmpty())
         AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient, served.orEmpty())
     }
@@ -284,23 +284,12 @@ suspend fun attachment_key_verdict(
     known_contact: Boolean,
 ): AttachmentKeyVerdict {
     val owner_pin = pins.owner_key_pin(recipient)?.takeIf { it.isNotBlank() }
-    val expected = owner_pin ?: pins.attachment_key_pin(recipient)?.takeIf { it.isNotBlank() }
-    if (expected == null) {
-        if (known_contact) return AttachmentKeyVerdict.UNCONFIRMED
-        if (pins.requires_comparison(recipient, account_key_only = true)) {
-            return AttachmentKeyVerdict.COMPARISON_REQUIRED
-        }
-        served?.let { pins.save_attachment_key_if_absent(recipient, it) }
-        return AttachmentKeyVerdict.ALLOWED
+    if (owner_pin != null && !owner_key_trusted(owner_pin, served)) return AttachmentKeyVerdict.CHANGED
+    val is_expected = known_contact || !pins.attachment_key_pin(recipient).isNullOrBlank()
+    if (served == null && is_expected) return AttachmentKeyVerdict.UNCONFIRMED
+    return if (pins.requires_comparison(recipient, account_key_only = true)) {
+        AttachmentKeyVerdict.COMPARISON_REQUIRED
+    } else {
+        AttachmentKeyVerdict.ALLOWED
     }
-    if (owner_key_trusted(expected, served)) {
-        return if (pins.requires_comparison(recipient, account_key_only = true)) {
-            AttachmentKeyVerdict.COMPARISON_REQUIRED
-        } else {
-            AttachmentKeyVerdict.ALLOWED
-        }
-    }
-    if (owner_pin != null) return AttachmentKeyVerdict.CHANGED
-    val is_open = served != null && pins.account_key_standing(recipient, served) == AccountKeyStanding.UNPROVEN
-    return if (is_open) AttachmentKeyVerdict.ALLOWED else AttachmentKeyVerdict.UNCONFIRMED
 }

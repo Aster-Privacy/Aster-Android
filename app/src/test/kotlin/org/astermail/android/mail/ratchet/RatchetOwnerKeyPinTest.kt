@@ -537,18 +537,39 @@ class RatchetOwnerKeyPinTest {
     @Test
     fun `a contact never heard from keeps first use`() = runTest {
         sign_in()
+        assertEquals(AccountKeyStanding.FIRST_CONTACT, standing())
+        assertTrue(store.opens_account_key_use(contact, was_known = false))
+        store.mark_sent_to(contact, "aaaa", is_first_contact = true)
+        assertEquals(AccountKeyStanding.FIRST_CONTACT, standing())
+        assertEquals(AccountKeyStanding.UNPROVEN, standing("BBBB"))
         store.check_sender_key(contact, "AAAA", 1L)
-        assertEquals(AccountKeyStanding.PROVEN, standing())
+        assertEquals(AccountKeyStanding.SAVED_EARLIER, standing())
         assertFalse(store.hold_unconfirmed_account_key(contact))
     }
 
     @Test
-    fun `keys saved before this version stay trusted`() = runTest {
+    fun `a key known before any was saved stays unproven`() = runTest {
+        sign_in()
+        assertFalse(store.opens_account_key_use(contact, was_known = true))
+        store.pin_owner_key_if_absent(contact, "AAAA")
+        store.mark_sent_to(contact, "AAAA", is_first_contact = false)
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+        assertFalse(store.opens_account_key_use(contact, was_known = false))
+        assertTrue(store.approve_account_key("user_1", contact, "aaaa"))
+        assertEquals(AccountKeyStanding.APPROVED, standing())
+        store.settle_account_key("user_1", contact, "AAAA")
+        assertEquals(AccountKeyStanding.PROVEN, standing())
+        assertEquals(AccountKeyStanding.UNPROVEN, standing("BBBB"))
+    }
+
+    @Test
+    fun `keys saved before this version are neither held nor proven`() = runTest {
         sign_in()
         store.pin_owner_key_if_absent(contact, "AAAA")
         store.remember_sender_identity(contact, first_identity)
         assertFalse(store.hold_unconfirmed_account_key(contact))
-        assertEquals(AccountKeyStanding.PROVEN, standing())
+        assertFalse(store.opens_account_key_use(contact, was_known = true))
+        assertEquals(AccountKeyStanding.SAVED_EARLIER, standing("aaaa"))
     }
 
     @Test

@@ -346,13 +346,14 @@ class RatchetIdentityContactHistoryTest {
             String::class.java,
             String::class.java,
             PrekeyBundleResponse::class.java,
+            Boolean::class.javaPrimitiveType,
             Continuation::class.java,
         )
         method.isAccessible = true
         val encryptor = send_encryptor()
         val rejected = runCatching {
             suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
-                method.invoke(encryptor, own_conversation, peer_alias, entry, cont)
+                method.invoke(encryptor, own_conversation, peer_alias, entry, false, cont)
             }
         }
         assertTrue(rejected.isFailure)

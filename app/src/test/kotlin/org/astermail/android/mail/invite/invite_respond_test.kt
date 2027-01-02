@@ -58,11 +58,11 @@ class invite_respond_test {
     @Test
     fun a_held_reply_shows_only_the_comparison() {
         val failed = invite_toast_kind.reply_send_failed
-        assertNull(shown_invite_toast(failed, reply_limited = false, asks_to_compare = true))
-        assertNull(shown_invite_toast(failed, reply_limited = true, asks_to_compare = false))
-        assertEquals(failed, shown_invite_toast(failed, reply_limited = false, asks_to_compare = false))
+        assertNull(shown_invite_toast(failed, reply_limited = false, asks_first = true))
+        assertNull(shown_invite_toast(failed, reply_limited = true, asks_first = false))
+        assertEquals(failed, shown_invite_toast(failed, reply_limited = false, asks_first = false))
         val saved = invite_toast_kind.calendar_failed
-        assertEquals(saved, shown_invite_toast(saved, reply_limited = false, asks_to_compare = true))
+        assertEquals(saved, shown_invite_toast(saved, reply_limited = false, asks_first = true))
     }
 
     @Test

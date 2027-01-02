@@ -95,6 +95,8 @@ data class invite_identity_context(
     val identities_incomplete: Boolean = false,
 )
 
+data class invite_key_review(val account: String, val contact: String, val fingerprint: String)
+
 data class invite_card_state(
     val load: invite_load_state = invite_load_state.idle,
     val email_id: String = "",
@@ -113,6 +115,7 @@ data class invite_card_state(
     @StringRes val reply_note: Int? = null,
     val pending_response: String? = null,
     val compare_contact: String? = null,
+    val key_review: invite_key_review? = null,
     val routing_token: String? = null,
     val recipients: List<String> = emptyList(),
     val chosen_sender: String? = null,
@@ -175,9 +178,9 @@ private fun invite_toast_message(kind: invite_toast_kind): Int = when (kind) {
 internal fun shown_invite_toast(
     kind: invite_toast_kind?,
     reply_limited: Boolean,
-    asks_to_compare: Boolean,
+    asks_first: Boolean,
 ): invite_toast_kind? =
-    kind?.takeUnless { it == invite_toast_kind.reply_send_failed && (reply_limited || asks_to_compare) }
+    kind?.takeUnless { it == invite_toast_kind.reply_send_failed && (reply_limited || asks_first) }
 
 internal fun invite_reply_failure_text(context: Context, failure: Throwable, fallback: String): String {
     val causes = generateSequence(failure) { it.cause }.take(8).toList()
@@ -438,6 +441,27 @@ class invite_card_view_model @Inject constructor(
         _state.update { it.copy(compare_contact = null) }
     }
 
+    fun close_key_review() {
+        _state.update { it.copy(key_review = null) }
+    }
+
+    fun approve_reviewed_key() {
+        val review = _state.value.key_review ?: return
+        val response = compared_response ?: return
+        val token = generation
+        close_key_review()
+        viewModelScope.launch {
+            val approved = mail_repository.approve_account_key(review.account, review.contact, review.fingerprint)
+            if (token != generation) return@launch
+            if (!approved) {
+                app_toast.show(context.getString(R.string.send_key_check_failed))
+                return@launch
+            }
+            compared_response = null
+            respond(response, confirmed = true)
+        }
+    }
+
     fun retry_compared_reply() {
         val response = compared_response ?: return
         compared_response = null
@@ -483,6 +507,7 @@ class invite_card_view_model @Inject constructor(
             calendar_ok = current.calendar_ok,
         )
         val target = answer_target(message)
+        val account = account_id()
         viewModelScope.launch {
             val remember: suspend (String) -> Unit = { response ->
                 invite_guard { withContext(Dispatchers.IO) { answers.write(target, response, message.sequence) } }
@@ -517,12 +542,19 @@ class invite_card_view_model @Inject constructor(
             }
             val contact = org.astermail.android.mail.comparison_contact_of(outcome.failure)
                 ?.takeIf { token == generation }
-            shown_invite_toast(outcome.toast, reply_limited, contact != null)
+            val review = org.astermail.android.mail.key_review_of(outcome.failure)
+                ?.takeIf { token == generation && it.fingerprint.isNotBlank() && !it.recipient.isNullOrBlank() }
+            shown_invite_toast(outcome.toast, reply_limited, contact != null || review != null)
                 ?.let { toast(it, outcome.failure) }
             reply_limited = false
             if (contact != null) {
                 compared_response = next
                 _state.update { it.copy(compare_contact = contact) }
+            } else if (review != null) {
+                compared_response = next
+                _state.update {
+                    it.copy(key_review = invite_key_review(account, review.recipient.orEmpty(), review.fingerprint))
+                }
             }
         }
     }

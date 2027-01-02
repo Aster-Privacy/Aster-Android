@@ -2300,6 +2300,7 @@ class MailRepository @Inject constructor(
             delete_outbox_attachments(pending_id)
             return pending_id
         }
+        draft_id?.takeIf { it.isNotBlank() }?.let { drop_send_held_for_review(it, pending_id) }
         runCatching { UndoSendWorker.enqueue(context, pending_id, delay_ms, owner_id) }
         return pending_id
     }
@@ -3336,6 +3337,13 @@ class MailRepository @Inject constructor(
         },
         block,
     )
+
+    private suspend fun drop_send_held_for_review(draft_id: String, kept_id: String) {
+        owned_failed_rows().orEmpty()
+            .filter { it.id != kept_id && it.draft_id == draft_id }
+            .filter { stored_failure_reason(it.id) == SendFailureReason.KEY_REVIEW }
+            .forEach { discard_failed_send(it.id) }
+    }
 
     suspend fun discard_failed_send(pending_id: String) {
         val row = runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull()
@@ -10017,7 +10025,8 @@ class MailRepository @Inject constructor(
         recipients: List<String>,
         sender_email: String? = null,
         known_recipients: Set<String> = emptySet(),
-    ): List<String> = fetch_recipient_file_keys(recipients, sender_email, known_recipients, emptyMap()).map { it.armored }
+        body_versions: Map<String, Int> = emptyMap(),
+    ): List<String> = fetch_recipient_file_keys(recipients, sender_email, known_recipients, body_versions).map { it.armored }
 
     private suspend fun fetch_recipient_file_keys(
         recipients: List<String>,
@@ -10067,7 +10076,11 @@ class MailRepository @Inject constructor(
         val pins = identity_pins_provider?.get() ?: return false
         val served = org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served_key).orEmpty()
         return when (pins.account_key_standing(recipient, served)) {
-            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN -> false
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN,
+            org.astermail.android.mail.ratchet.AccountKeyStanding.FIRST_CONTACT,
+            -> false
+            org.astermail.android.mail.ratchet.AccountKeyStanding.SAVED_EARLIER ->
+                org.astermail.android.mail.ratchet.body_lists_files(body_versions, recipient)
             org.astermail.android.mail.ratchet.AccountKeyStanding.APPROVED -> {
                 org.astermail.android.mail.ratchet.note_account_key_use(recipient, served)
                 false
