@@ -3879,7 +3879,7 @@
     <string name="recovery_previous_password_incorrect">Этот пароль не разблокирует ваши ключи шифрования. Проверьте его и повторите попытку.</string>
     <string name="recovery_previous_password_forgot">Не помню</string>
     <string name="recovery_previous_password_use">Ввести прежний пароль</string>
-    <string name="recovery_previous_password_skipped_warning">Пароль будет сброшен, а ключи шифрования сохранятся, но останутся заблокированными прежним паролем. Почту нельзя будет прочитать, пока вы не введёте этот пароль в баннере «Восстановить данные».</string>
+    <string name="recovery_previous_password_skipped_warning">Вы получите новый ключ шифрования и сможете читать письма, которые придут с этого момента. Прежние письма останутся заблокированными, пока вы не выберете «Восстановить данные» и не введёте предыдущий пароль.</string>
     <string name="custom_color">Свой цвет</string>
     <string name="color_brightness">Яркость</string>
     <string name="hex_color">Цвет в HEX</string>
@@ -4079,7 +4079,7 @@
     <string name="error_recovery_backup_unusable">С помощью этой резервной копии нельзя восстановить учетную запись. Попробуйте другой способ восстановления или обратитесь в службу поддержки.</string>
     <string name="error_recovery_backup_other_account">Эта резервная копия для восстановления принадлежит другой учетной записи. Проверьте адрес электронной почты и введите код восстановления для этой учетной записи.</string>
     <string name="recovery_codes_only_way">Aster не видит ваш пароль и не может читать вашу почту. Если вы забудете пароль, эти коды понадобятся для восстановления аккаунта.</string>
-    <string name="review_keys_left_locked">Ключи шифрования сохранены, но всё ещё заблокированы прежним паролем. Чтобы читать почту, выберите «Восстановить данные» в баннере и введите этот пароль.</string>
+    <string name="review_keys_left_locked">У вашего аккаунта новый ключ шифрования. Чтобы прочитать прежние письма, выберите «Восстановить данные» в баннере и введите предыдущий пароль.</string>
     <string name="date_headers">Заголовки по датам</string>
     <string name="date_headers_description">Группирует письма под заголовками «Сегодня», «Вчера», «Прошлая неделя» и т. д. Каждую группу можно свернуть по её заголовку.</string>
     <string name="show_label_unread_count">Показывать число непрочитанных у меток</string>

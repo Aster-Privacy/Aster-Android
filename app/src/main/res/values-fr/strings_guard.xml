@@ -87,7 +87,7 @@
     <string name="guard_veto_error">Impossible d\'arrêter le secours. Réessayez, ou connectez-vous sur un appareil approuvé pour l\'arrêter.</string>
     <string name="guard_rescue_banner">Quelqu\'un a lancé un secours qui désactive Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Arrêter le secours</string>
-    <string name="guard_wait_body">Ouvrez Aster sur un appareil où Aster Guard est activé, comme le navigateur ou l\'app de bureau que vous avez utilisés pour l\'activer. Ouvrez-y la demande et saisissez ce nombre pour l\'approuver.</string>
+    <string name="guard_wait_body">Ouvrez Aster Mail sur votre téléphone ou un autre appareil approuvé, puis saisissez ce nombre.</string>
     <string name="guard_wait_no_approver_title">Vérifiez cette connexion</string>
     <string name="guard_wait_no_approver_body">Aucun de vos appareils ne peut approuver cette connexion. Saisissez un code Aster Guard affiché sur l’un de vos appareils, ou utilisez votre code de secours.</string>
     <string name="guard_wait_expired">Cette demande a expiré. Pour continuer, reconnectez-vous.</string>
@@ -401,7 +401,6 @@
     <string name="guard_setup_phase_keys">Créer les clés</string>
     <string name="guard_setup_phase_confirm">Confirmer votre identité</string>
     <string name="guard_setup_phase_register">Enregistrer ce téléphone</string>
-    <string name="guard_wait_expires_at">Expire dans %1$s, à %2$s</string>
     <string name="guard_wait_paused_title">Les demandes de connexion sont en pause</string>
     <string name="guard_wait_paused">Pour protéger votre compte, Aster Guard a mis en pause les nouvelles demandes de connexion. Réessayez après %1$s.</string>
     <string name="guard_wait_sign_in_again">Se reconnecter</string>

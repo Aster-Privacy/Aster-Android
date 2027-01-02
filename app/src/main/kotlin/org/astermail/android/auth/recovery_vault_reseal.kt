@@ -116,6 +116,7 @@ class RecoveryUploadVault(
     val identity_locked: Boolean,
     val vault_generation: Long?,
     val backup_key_fingerprints: List<String>? = null,
+    val fresh_keys: RecoveryFreshKeys? = null,
 )
 
 class RecoveryBackupFields(val encrypted_data: String, val nonce: String, val salt: String)
@@ -128,14 +129,29 @@ fun recovery_upload_vault(
     server_write_count: Long?,
     binding: RecoveryBackupBinding? = null,
     format_v2: Boolean = false,
+    address: String = "",
 ): RecoveryUploadVault {
-    val reseal = reseal_recovery_vault(
+    val kept = reseal_recovery_vault(
         JSONObject(String(vault_bytes, Charsets.UTF_8)),
         codes,
         password,
         previous_password,
         server_write_count = server_write_count,
     )
+    val fresh_keys = if (kept.identity_locked && address.isNotEmpty()) {
+        replace_locked_identity(kept.vault, password, address)
+    } else {
+        null
+    }
+    val reseal = if (fresh_keys == null) {
+        kept
+    } else {
+        RecoveryVaultReseal(
+            vault = kept.vault,
+            backup = build_backup_vault(kept.vault, password),
+            identity_locked = true,
+        )
+    }
     val resealed = if (binding == null) reseal else stamp_recovered_vault(reseal, binding, format_v2)
     return RecoveryUploadVault(
         plain = resealed.vault.toString().toByteArray(Charsets.UTF_8),
@@ -145,6 +161,7 @@ fun recovery_upload_vault(
         vault_generation = vault_generation(resealed.vault).takeIf { it > 0 },
         backup_key_fingerprints =
             org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(resealed.backup),
+        fresh_keys = fresh_keys,
     )
 }
 
@@ -174,4 +191,8 @@ fun recovery_complete_request(
     vault_kdf_iterations = vault_kdf_iterations,
     vault_generation = vault.vault_generation,
     backup_key_fingerprints = vault.backup_key_fingerprints,
+    new_identity_key = vault.fresh_keys?.identity_key,
+    new_signed_prekey = vault.fresh_keys?.signed_prekey,
+    new_signed_prekey_signature = vault.fresh_keys?.signed_prekey_signature,
+    new_pgp_key = vault.fresh_keys?.pgp_key,
 )

@@ -22,6 +22,7 @@
 
 package org.astermail.android.auth
 
+import java.time.Instant
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.PasswordKdf
 import org.json.JSONArray
@@ -118,6 +119,8 @@ fun relock_vault_keys(
     lock: (String, CharArray) -> String = ::lock_unlocked_pgp_key,
 ): Map<String, String> {
     val relocked = linkedMapOf<String, String>()
+    val replaced = mutableListOf<String>()
+    val usable_ids = mutableSetOf<String>()
 
     fun relock(armored: String): String {
         val open = unlocked[armored] ?: return armored
@@ -127,6 +130,8 @@ fun relock_vault_keys(
             throw VaultKeyRelockFailed().apply { initCause(e) }
         }
         relocked[next] = open
+        usable_ids.add(pgp_key_identity(armored))
+        if (next != armored) replaced.add(armored)
         return next
     }
 
@@ -136,13 +141,27 @@ fun relock_vault_keys(
         if (next != identity) {
             vault.put("identity_key", next)
             vault.remove("identity_private_key")
+            vault.put(
+                "legacy_keks",
+                merge_legacy_keks(
+                    vault.optJSONArray("legacy_keks"),
+                    identity_derived_keks(identity),
+                    Instant.now().toString(),
+                ),
+            )
         }
     }
 
-    for (field in listOf("previous_keys", "legacy_identity_keys")) {
-        val keys = json_strings(vault.optJSONArray(field))
-        if (keys.isNotEmpty()) vault.put(field, JSONArray(keys.map(::relock)))
+    val previous = json_strings(vault.optJSONArray("previous_keys")).map(::relock).toMutableList()
+    val legacy = json_strings(vault.optJSONArray("legacy_identity_keys"))
+    for (armored in legacy) {
+        if (armored !in unlocked || pgp_key_identity(armored) in usable_ids) continue
+        previous.add(relock(armored))
     }
+    if (previous.isNotEmpty()) vault.put("previous_keys", JSONArray(previous))
+
+    val retained = unique_non_empty(legacy + replaced)
+    if (retained.isNotEmpty()) vault.put("legacy_identity_keys", JSONArray(retained))
 
     return relocked
 }

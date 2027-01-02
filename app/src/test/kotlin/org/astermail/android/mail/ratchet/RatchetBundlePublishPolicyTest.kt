@@ -162,4 +162,51 @@ class RatchetBundlePublishPolicyTest {
         assertFalse(RatchetBootstrapOutcome.Failed("rejected").bundle_confirmed)
         assertFalse(RatchetBootstrapOutcome.InFlight.bundle_confirmed)
     }
+
+    private fun encoded(bytes: ByteArray) = java.util.Base64.getEncoder().encodeToString(bytes)
+
+    @Test
+    fun a_bundle_signed_by_an_earlier_key_is_signed_again() {
+        val password = "a long test password".toCharArray()
+        val earlier = org.astermail.android.crypto.PgpKeyGenerator.generate("alice", "alice@example.test", password)
+        val current = org.astermail.android.crypto.PgpKeyGenerator.generate("alice", "alice@example.test", password)
+        val identity = encoded(ByteArray(65) { 4 })
+        val prekey = encoded(ByteArray(65) { 5 })
+        val pq = encoded(ByteArray(1184) { 6 })
+        fun bundle_signed_by(armored: String) = PublishedRatchetBundleView(
+            identity_public_b64 = identity,
+            signed_prekey_public_b64 = prekey,
+            pq_identity_public_b64 = pq,
+            signed_prekey_signature = encoded(
+                PrekeyBindingSigner.sign_cleartext(
+                    armored,
+                    password,
+                    PrekeyBindingSigner.canonical_binding_v2(identity, prekey, pq),
+                ).toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val previous = listOf(earlier.armored_private_key)
+
+        org.junit.Assert.assertTrue(
+            published_binding_signed_by_retired_key(
+                bundle_signed_by(earlier.armored_private_key),
+                current.armored_private_key,
+                previous,
+            ),
+        )
+        org.junit.Assert.assertFalse(
+            published_binding_signed_by_retired_key(
+                bundle_signed_by(current.armored_private_key),
+                current.armored_private_key,
+                previous,
+            ),
+        )
+        org.junit.Assert.assertFalse(
+            published_binding_signed_by_retired_key(
+                bundle_signed_by(earlier.armored_private_key),
+                current.armored_private_key,
+                emptyList(),
+            ),
+        )
+    }
 }

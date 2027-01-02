@@ -87,7 +87,7 @@
     <string name="guard_veto_error">रेस्क्यू रोका नहीं जा सका। फिर से कोशिश करें, या इसे रोकने के लिए किसी स्वीकृत डिवाइस पर साइन इन करें।</string>
     <string name="guard_rescue_banner">किसी ने एक रेस्क्यू शुरू किया है जो Aster Guard को बंद कर देता है।</string>
     <string name="guard_rescue_banner_stop">रेस्क्यू रोकें</string>
-    <string name="guard_wait_body">ऐसे डिवाइस पर Aster खोलें जिस पर Aster Guard चालू हो, जैसे वह ब्राउज़र या डेस्कटॉप ऐप जिससे आपने इसे चालू किया था। वहां अनुरोध खोलें और उसे मंज़ूरी देने के लिए यह संख्या डालें।</string>
+    <string name="guard_wait_body">अपने फ़ोन या किसी दूसरे स्वीकृत डिवाइस पर Aster Mail खोलें, फिर यह नंबर डालें।</string>
     <string name="guard_wait_no_approver_title">इस साइन-इन की पुष्टि करें</string>
     <string name="guard_wait_no_approver_body">आपका कोई भी डिवाइस इस साइन-इन को स्वीकृत नहीं कर सकता। अपने किसी डिवाइस पर Aster Guard से कोड डालें, या अपने रेस्क्यू कोड का इस्तेमाल करें।</string>
     <string name="guard_wait_expired">इस अनुरोध की समय-सीमा खत्म हो गई है। जारी रखने के लिए दोबारा साइन इन करें।</string>
@@ -392,7 +392,6 @@
     <string name="guard_setup_phase_keys">कुंजियां बनाएं</string>
     <string name="guard_setup_phase_confirm">पुष्टि करें कि यह आप हैं</string>
     <string name="guard_setup_phase_register">इस फ़ोन को रजिस्टर करें</string>
-    <string name="guard_wait_expires_at">%1$s में, %2$s पर समय सीमा खत्म होगी</string>
     <string name="guard_wait_paused_title">साइन-इन अनुरोध रोके गए हैं</string>
     <string name="guard_wait_paused">आपके खाते की सुरक्षा के लिए, Aster Guard ने नए साइन-इन अनुरोध रोक दिए हैं। %1$s के बाद फिर से कोशिश करें।</string>
     <string name="guard_wait_sign_in_again">फिर से साइन इन करें</string>

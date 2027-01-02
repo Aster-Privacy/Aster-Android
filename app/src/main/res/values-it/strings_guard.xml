@@ -86,7 +86,7 @@
     <string name="guard_veto_error">Impossibile fermare il soccorso. Riprova, oppure accedi su un dispositivo approvato per fermarlo.</string>
     <string name="guard_rescue_banner">Qualcuno ha avviato un soccorso che disattiva Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Ferma soccorso</string>
-    <string name="guard_wait_body">Apri Aster su un dispositivo su cui Aster Guard è attivo, come il browser o l\'app desktop che hai usato per attivarlo. Apri lì la richiesta e inserisci questo numero per approvarla.</string>
+    <string name="guard_wait_body">Apri Aster Mail sul telefono o su un altro dispositivo approvato, poi inserisci questo numero.</string>
     <string name="guard_wait_no_approver_title">Verifica questo accesso</string>
     <string name="guard_wait_no_approver_body">Nessuno dei tuoi dispositivi può approvare questo accesso. Inserisci un codice di Aster Guard da uno dei tuoi dispositivi oppure usa il tuo codice di soccorso.</string>
     <string name="guard_wait_expired">Questa richiesta è scaduta. Per continuare, accedi di nuovo.</string>
@@ -401,7 +401,6 @@
     <string name="guard_setup_phase_keys">Crea le chiavi</string>
     <string name="guard_setup_phase_confirm">Conferma la tua identità</string>
     <string name="guard_setup_phase_register">Registra questo telefono</string>
-    <string name="guard_wait_expires_at">Scade tra %1$s, alle %2$s</string>
     <string name="guard_wait_paused_title">Le richieste di accesso sono sospese</string>
     <string name="guard_wait_paused">Per proteggere il tuo account, Aster Guard ha sospeso le nuove richieste di accesso. Riprova dopo %1$s.</string>
     <string name="guard_wait_sign_in_again">Accedi di nuovo</string>

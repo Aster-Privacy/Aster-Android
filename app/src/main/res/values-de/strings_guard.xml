@@ -87,7 +87,7 @@
     <string name="guard_veto_error">Die Rettung konnte nicht gestoppt werden. Versuche es erneut, oder melde dich auf einem bestätigten Gerät an, um sie zu stoppen.</string>
     <string name="guard_rescue_banner">Jemand hat eine Rettung gestartet, die Aster Guard deaktiviert.</string>
     <string name="guard_rescue_banner_stop">Rettung stoppen</string>
-    <string name="guard_wait_body">Öffne Aster auf einem Gerät, auf dem Aster Guard aktiviert ist, etwa im Browser oder in der Desktop-App, mit der du es aktiviert hast. Öffne dort die Anfrage und gib diese Zahl ein, um sie zu bestätigen.</string>
+    <string name="guard_wait_body">Öffne Aster Mail auf deinem Smartphone oder einem anderen bestätigten Gerät und gib dort diese Zahl ein.</string>
     <string name="guard_wait_no_approver_title">Diese Anmeldung bestätigen</string>
     <string name="guard_wait_no_approver_body">Keines deiner Geräte kann diese Anmeldung bestätigen. Gib einen Code aus Aster Guard auf einem deiner Geräte ein oder verwende deinen Rettungscode.</string>
     <string name="guard_wait_expired">Diese Anfrage ist abgelaufen. Um fortzufahren, melden Sie sich erneut an.</string>
@@ -392,7 +392,6 @@
     <string name="guard_setup_phase_keys">Schlüssel erstellen</string>
     <string name="guard_setup_phase_confirm">Bestätigen, dass du es bist</string>
     <string name="guard_setup_phase_register">Dieses Telefon registrieren</string>
-    <string name="guard_wait_expires_at">Läuft in %1$s ab, um %2$s</string>
     <string name="guard_wait_paused_title">Anmeldeanfragen sind pausiert</string>
     <string name="guard_wait_paused">Zum Schutz deines Kontos hat Aster Guard neue Anmeldeanfragen pausiert. Versuche es nach %1$s erneut.</string>
     <string name="guard_wait_sign_in_again">Erneut anmelden</string>

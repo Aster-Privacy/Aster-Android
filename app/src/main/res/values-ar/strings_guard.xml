@@ -87,7 +87,7 @@
     <string name="guard_veto_error">تعذّر إيقاف الإنقاذ. حاول مرة أخرى، أو سجّل الدخول على جهاز معتمد لإيقافه.</string>
     <string name="guard_rescue_banner">بدأ شخص ما عملية إنقاذ توقف Aster Guard.</string>
     <string name="guard_rescue_banner_stop">إيقاف الإنقاذ</string>
-    <string name="guard_wait_body">افتح Aster على جهاز مفعّل عليه Aster Guard، مثل المتصفح أو تطبيق سطح المكتب الذي استخدمته لتفعيله. افتح الطلب هناك وأدخل هذا الرقم للموافقة عليه.</string>
+    <string name="guard_wait_body">افتح Aster Mail على هاتفك أو على جهاز آخر معتمد، ثم أدخل هذا الرقم.</string>
     <string name="guard_wait_no_approver_title">تحقق من تسجيل الدخول هذا</string>
     <string name="guard_wait_no_approver_body">لا يمكن لأي من أجهزتك الموافقة على تسجيل الدخول هذا. أدخل رمزًا من Aster Guard على أحد أجهزتك، أو استخدم رمز الإنقاذ.</string>
     <string name="guard_wait_expired">انتهت صلاحية هذا الطلب. للمتابعة، سجّل الدخول مرة أخرى.</string>
@@ -428,7 +428,6 @@
     <string name="guard_setup_phase_keys">إنشاء المفاتيح</string>
     <string name="guard_setup_phase_confirm">تأكيد هويتك</string>
     <string name="guard_setup_phase_register">تسجيل هذا الهاتف</string>
-    <string name="guard_wait_expires_at">تنتهي الصلاحية خلال %1$s، في %2$s</string>
     <string name="guard_wait_paused_title">طلبات تسجيل الدخول متوقفة مؤقتًا</string>
     <string name="guard_wait_paused">لحماية حسابك، أوقف Aster Guard طلبات تسجيل الدخول الجديدة مؤقتًا. حاول مرة أخرى بعد %1$s.</string>
     <string name="guard_wait_sign_in_again">سجّل الدخول مرة أخرى</string>

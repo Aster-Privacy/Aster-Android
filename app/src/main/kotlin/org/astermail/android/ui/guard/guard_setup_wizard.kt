@@ -464,7 +464,7 @@ fun guard_setup_screen(
             ) {
                 state.join_number?.let { number ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        guard_number_tiles(number, stringResource(R.string.guard_join_number_description, number.toString()))
+                        guard_number_text(number, stringResource(R.string.guard_join_number_description, number.toString()))
                     }
                 }
                 state.join_fingerprint?.let { guard_device_fingerprint(it) }

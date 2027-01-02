@@ -49,13 +49,14 @@ class StorageKeySourceTest {
     )
 
     private val vault_wrap = listOf(
-        Triple("auth/AuthRepository.kt", "PasswordKdf.derive_aes_key", 3),
+        Triple("auth/AuthRepository.kt", "PasswordKdf.derive_aes_key", 2),
         Triple("auth/AuthRepository.kt", "derive_pbkdf2_hash", 4),
         Triple("auth/AuthRepository.kt", "encrypt_vault_with_password", 3),
         Triple("auth/RecoveryViewModel.kt", "PasswordKdf.derive_aes_key", 2),
         Triple("auth/RecoveryViewModel.kt", "derive_pbkdf2_hash", 1),
         Triple("auth/RecoveryViewModel.kt", "encrypt_vault_with_password", 2),
         Triple("auth/backup_unlocked_keys.kt", "PasswordKdf.derive_aes_key", 1),
+        Triple("auth/recovery_identity_replace.kt", "PasswordKdf.derive_aes_key", 1),
         Triple("crypto/storage_rotation/storage_rekey_service.kt", "derive_pbkdf2_hash", 1),
         Triple("crypto/storage_rotation/storage_rekey_service.kt", "encrypt_vault_with_password", 1),
     )

@@ -3798,7 +3798,7 @@
     <string name="recovery_previous_password_incorrect">そのパスワードでは暗号鍵のロックを解除できません。確認してもう一度お試しください。</string>
     <string name="recovery_previous_password_forgot">覚えていません</string>
     <string name="recovery_previous_password_use">以前のパスワードを入力する</string>
-    <string name="recovery_previous_password_skipped_warning">パスワードはリセットされ、暗号鍵は保持されますが、以前のパスワードでロックされたままです。「データを復元」バナーからそのパスワードを入力するまで、メールは読めません。</string>
+    <string name="recovery_previous_password_skipped_warning">新しい暗号鍵が作成されるため、これから届くメールは読むことができます。以前のメールは、「データを復元」を選択して以前のパスワードを入力するまでロックされたままです。</string>
     <string name="custom_color">カスタムカラー</string>
     <string name="color_brightness">明るさ</string>
     <string name="hex_color">16進カラー</string>
@@ -3986,7 +3986,7 @@
     <string name="error_recovery_backup_unusable">このバックアップではアカウントを復元できません。別の復旧方法を試すか、サポートにお問い合わせください。</string>
     <string name="error_recovery_backup_other_account">この復旧バックアップは別のアカウントのものです。メールアドレスを確認してから、そのアカウントの復旧コードを入力してください。</string>
     <string name="recovery_codes_only_way">Aster はパスワードを見ることも、メールを読むこともできません。パスワードを忘れた場合、アカウントの復旧にはこれらのコードが必要です。</string>
-    <string name="review_keys_left_locked">暗号鍵は保持されていますが、以前のパスワードでロックされたままです。メールを読むには、バナーで「データを復元」を選択し、そのパスワードを入力してください。</string>
+    <string name="review_keys_left_locked">アカウントに新しい暗号鍵が設定されました。以前のメールを読むには、バナーの「データを復元」を選択し、以前のパスワードを入力してください。</string>
     <string name="date_headers">日付の見出し</string>
     <string name="date_headers_description">メールを「今日」「昨日」「先週」などの見出しでまとめます。見出しからグループを折りたためます。</string>
     <string name="show_label_unread_count">ラベルに未読数を表示</string>
