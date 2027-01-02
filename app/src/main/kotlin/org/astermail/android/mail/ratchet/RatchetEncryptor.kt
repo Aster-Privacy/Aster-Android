@@ -448,6 +448,9 @@ class RatchetEncryptor @Inject constructor(
         val unsigned_recipients = linkedMapOf<String, String?>()
         val unverified = mutableSetOf<String>()
         val downgraded = mutableSetOf<String>()
+        mark_known_recipients(sender_email, recipients.filter {
+            own_address_identity == null || AddressIdentity.normalize(it) != own_address
+        })
         for (recipient_email in recipients) {
             val required_identity = own_address_identity
                 ?.takeIf { AddressIdentity.normalize(recipient_email) == own_address }
@@ -664,12 +667,12 @@ class RatchetEncryptor @Inject constructor(
         true
     }
 
-    private suspend fun opens_account_key_use(
+    private suspend fun mark_late_account_key(
         conversation_id: String,
         recipient_email: String,
         has_session: Boolean,
-    ): Boolean = try {
-        identity_pins.opens_account_key_use(
+    ) = try {
+        identity_pins.mark_late_account_key(
             recipient_email,
             has_session || contact_identity_known(conversation_id, recipient_email),
         )
@@ -679,6 +682,13 @@ class RatchetEncryptor @Inject constructor(
         throw RecipientLookupUnavailableException(recipient_email, t)
     }
 
+    private suspend fun mark_known_recipients(sender_email: String, recipients: List<String>) {
+        for (recipient_email in recipients) {
+            val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
+            mark_late_account_key(conversation_id, recipient_email, state_store.is_saved(conversation_id))
+        }
+    }
+
     private fun late_owner_pin(conversation_id: String, recipient_email: String, resolved: ResolvedRecipientBundle): Boolean =
         resolved.owner_pin == OwnerPinStatus.FIRST && contact_identity_known(conversation_id, recipient_email)
 
@@ -686,7 +696,6 @@ class RatchetEncryptor @Inject constructor(
         conversation_id: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
-        is_first_use: Boolean,
     ) {
         if (bundle.kem_identity_key.isBlank()) {
             throw RatchetIdentityPinException(
@@ -717,10 +726,10 @@ class RatchetEncryptor @Inject constructor(
         }
         if (was_known) identity_pins.hold_unconfirmed_account_key(recipient_email)
         identity_pins.remember_account_only(recipient_email, null)
-        record_sent_contact(recipient_email, is_first_use)
+        record_sent_contact(recipient_email)
     }
 
-    private suspend fun record_sent_contact(recipient_email: String, is_first_use: Boolean) {
+    private suspend fun record_sent_contact(recipient_email: String) {
         try {
             if (identity_pins.was_sent_to(recipient_email)) return
             val fingerprint = if (identity_pins.owner_key_pin(recipient_email).isNullOrBlank()) {
@@ -728,7 +737,7 @@ class RatchetEncryptor @Inject constructor(
             } else {
                 null
             }
-            identity_pins.mark_sent_to(recipient_email, fingerprint, is_first_use)
+            identity_pins.mark_sent_to(recipient_email, fingerprint)
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (_: Throwable) {
@@ -979,7 +988,7 @@ class RatchetEncryptor @Inject constructor(
         val saved = identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
         if (!owner_key_trusted(saved, served)) return true
         return when (identity_pins.account_key_standing(recipient_email, served)) {
-            AccountKeyStanding.PROVEN, AccountKeyStanding.FIRST_CONTACT, AccountKeyStanding.SAVED_EARLIER ->
+            AccountKeyStanding.PROVEN, AccountKeyStanding.FIRST_CONTACT, AccountKeyStanding.SAVED ->
                 !identity_pins.is_account_only(recipient_email, served)
             AccountKeyStanding.APPROVED -> {
                 identity_pins.remember_account_only(recipient_email, served)
@@ -1007,13 +1016,12 @@ class RatchetEncryptor @Inject constructor(
         conversation_id: String,
         recipient_email: String,
         resolved: ResolvedRecipientBundle,
-        is_first_use: Boolean,
     ): Boolean {
         val bundle = resolved.bundle
         return when (resolved.trust) {
             DirectoryTrust.ACCOUNT -> {
                 val (covers, signed_at) = checked_prekey_binding(conversation_id, recipient_email, bundle)
-                verify_identity_pin(conversation_id, recipient_email, bundle, is_first_use)
+                verify_identity_pin(conversation_id, recipient_email, bundle)
                 require_current_bundle_keys(conversation_id, recipient_email, bundle, signed_at)
                 covers
             }
@@ -1033,7 +1041,7 @@ class RatchetEncryptor @Inject constructor(
                     throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
                 }
                 val (covers, signed_at) = checked_prekey_binding(conversation_id, recipient_email, bundle)
-                verify_identity_pin(conversation_id, recipient_email, bundle, is_first_use)
+                verify_identity_pin(conversation_id, recipient_email, bundle)
                 require_current_bundle_keys(conversation_id, recipient_email, bundle, signed_at)
                 covers
             }
@@ -1042,7 +1050,7 @@ class RatchetEncryptor @Inject constructor(
             DirectoryTrust.ENTRY -> {
                 if (resolved.owner_pin == null) require_pinned_owner(recipient_email)
                 val late_owner = late_owner_pin(conversation_id, recipient_email, resolved)
-                verify_identity_pin(conversation_id, recipient_email, bundle, is_first_use)
+                verify_identity_pin(conversation_id, recipient_email, bundle)
                 if (!late_owner && !address_directory.commit_owner_pin(recipient_email, resolved)) {
                     throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
                 }
@@ -1055,7 +1063,7 @@ class RatchetEncryptor @Inject constructor(
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
                 if (late_owner_pin(conversation_id, recipient_email, resolved)) {
-                    verify_identity_pin(conversation_id, recipient_email, bundle, is_first_use)
+                    verify_identity_pin(conversation_id, recipient_email, bundle)
                     return true
                 }
                 if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
@@ -1132,12 +1140,13 @@ class RatchetEncryptor @Inject constructor(
     ): RecipientEncryption? {
         require_owner(recipient_email)
         val loaded_state = state_store.load(conversation_id)
-        val is_first_use = required_identity == null &&
-            opens_account_key_use(
+        if (required_identity == null) {
+            mark_late_account_key(
                 conversation_id,
                 recipient_email,
                 loaded_state != null || state_store.is_saved(conversation_id),
             )
+        }
         var state = loaded_state
         if (state != null && state.bootstrap == null) {
             state = null
@@ -1279,7 +1288,7 @@ class RatchetEncryptor @Inject constructor(
                     throw RecipientEntryMissingException(recipient_email)
                 }
                 resolved_bundle = entry.bundle
-                signature_covers_pq_identity = verify_directory_bundle(conversation_id, recipient_email, entry, is_first_use)
+                signature_covers_pq_identity = verify_directory_bundle(conversation_id, recipient_email, entry)
                 if (awaits_key_review) {
                     identity_pins.mark_held_changes_match_saved_keys(recipient_email)
                     throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")

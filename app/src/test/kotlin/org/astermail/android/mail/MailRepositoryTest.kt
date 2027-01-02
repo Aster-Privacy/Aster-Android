@@ -245,6 +245,8 @@ class MailRepositoryTest {
         every { pins.is_external_route_held(any()) } answers { firstArg<String>() in held_routes }
         coEvery { pins.accept_external_route(any()) } answers { held_routes.remove(firstArg<String>()) }
         every { pins.owner_key_pin(any()) } answers { owner_pins[firstArg<String>()] }
+        every { pins.file_key_standing(any(), any()) } returns
+            org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN
         every { pins.account_key_standing(any(), any()) } returns
             org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN
         coEvery { pins.flag_owner_key_change(any(), any(), any()) } answers {
@@ -5820,11 +5822,15 @@ class MailRepositoryTest {
         return prefs
     }
 
-    private suspend fun attach_to_friend(versions: Map<String, Int> = emptyMap()): List<String> {
+    private suspend fun attach_to_friend(): List<String> {
         val recipients = listOf("friend@astermail.org")
         val known = repo.known_contacts_before_send(recipients, "me@astermail.org")
-        pins_override?.mark_sent_to(recipients.first())
-        return repo.fetch_internal_public_keys(recipients, "me@astermail.org", known, versions)
+        val served = keys_api.get_recipient_public_key("friend", recipients.first()).public_key
+        pins_override?.takeUnless { it.was_sent_to(recipients.first()) }?.mark_sent_to(
+            recipients.first(),
+            org.astermail.android.mail.ratchet.PrekeyBindingVerifier.owner_fingerprint(served),
+        )
+        return repo.fetch_internal_public_keys(recipients, "me@astermail.org", known)
     }
 
     @Test
@@ -5837,9 +5843,8 @@ class MailRepositoryTest {
         pins.record(conversation, "friend@astermail.org", their_identity, 1L)
         pins.remember_sender_identity("friend@astermail.org", their_identity)
 
-        val versions = mapOf("friend@astermail.org" to 3)
-        assertEquals(listOf(armored), attach_to_friend(versions))
-        assertEquals(listOf(armored), attach_to_friend(versions))
+        assertEquals(listOf(armored), attach_to_friend())
+        assertEquals(listOf(armored), attach_to_friend())
     }
 
     @Test
@@ -8778,6 +8783,8 @@ class MailRepositoryTest {
     private suspend fun known_from_mail(
         version: Int?,
         is_held: Boolean = true,
+        is_known: Boolean = true,
+        is_reached: Boolean = false,
     ): org.astermail.android.mail.ratchet.RatchetIdentityPinStore {
         val own = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
         every { session_key_store.get_identity_key() } returns own.armored_private_key
@@ -8791,8 +8798,9 @@ class MailRepositoryTest {
         pins_override = pins
         coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
             org.astermail.android.api.keys.PublicKeyResponse(username = "friend", public_key = friend_keys.armored_public_key)
-        pins.remember_sender_identity(friend, java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }))
-        if (is_held) pins.hold_unconfirmed_account_key(friend)
+        if (is_known) receive_reply(pins)
+        if (is_held && is_known) pins.hold_unconfirmed_account_key(friend)
+        if (is_reached) pins.mark_sent_to(friend)
         serve_body_version(version)
         val failures = java.util.concurrent.ConcurrentHashMap<String, String>()
         every { send_failure_editor.putString(any(), any()) } answers {
@@ -8807,6 +8815,10 @@ class MailRepositoryTest {
         }
         every { send_failure_store.getStringSet(any(), any()) } answers { dismissed }
         return pins
+    }
+
+    private suspend fun receive_reply(pins: org.astermail.android.mail.ratchet.RatchetIdentityPinStore) {
+        pins.remember_sender_identity(friend, java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }))
     }
 
     private fun serve_body_version(version: Int?) {
@@ -8841,21 +8853,74 @@ class MailRepositoryTest {
         }.getOrNull()
     }
 
+    private fun is_full_copy(sealed: String?): Boolean =
+        open_as_friend(sealed)?.let { it.contains("report.pdf") && it.contains("session_key") } == true
+
     @Test
-    fun `a file for an unconfirmed key goes out with an empty second copy when the message lists it`() = runTest {
-        known_from_mail(3)
-        val sent = accept_sends()
+    fun `a file to someone who only wrote first goes out with no prompt`() = runTest {
+        for (version in listOf(null, 2, 3, 5)) {
+            for (is_held in listOf(true, false)) {
+                for (is_text_sent in listOf(true, false)) {
+                    val pins = known_from_mail(version, is_held = is_held)
+                    if (is_text_sent) {
+                        pins.mark_late_account_key(friend, was_known = true)
+                        pins.mark_sent_to(friend, friend_fingerprint())
+                    }
+                    val sent = accept_sends()
+                    val id = "p_wrote_first_${version}_${is_held}_$is_text_sent"
 
-        assertEquals(PendingSendOutcome.SENT, queue_file("p_listed"))
-
-        val file = sent.single().attachments.single()
-        assertEquals(EMPTY_ATTACHMENT_META, open_as_friend(file.recipient_metas?.get(friend)))
-        assertNull(open_as_friend(file.recipient_encrypted_meta))
+                    assertEquals(id, PendingSendOutcome.SENT, queue_file(id))
+                    assertEquals(PendingSendOutcome.SENT, queue_file("${id}_again"))
+                    for (request in sent) {
+                        assertTrue(is_full_copy(request.attachments.single().recipient_encrypted_meta))
+                    }
+                    assertEquals(friend_fingerprint(), pins.attachment_key_pin(friend))
+                    assertEquals(
+                        org.astermail.android.mail.ratchet.AccountKeyStanding.UNPROVEN,
+                        pins.account_key_standing(friend, friend_fingerprint()),
+                    )
+                }
+            }
+        }
     }
 
     @Test
-    fun `a file on an older session goes out after one approval and the message is kept`() = runTest {
-        val pins = known_from_mail(2)
+    fun `a key first saved by text to a contact written to before is reviewed at the first file`() = runTest {
+        val pins = known_from_mail(3, is_held = false, is_known = false, is_reached = true)
+        val sent = accept_sends()
+        pins.mark_late_account_key(friend, was_known = false)
+        pins.pin_owner_key_if_absent(friend, friend_fingerprint())
+
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_after_text"))
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_after_text_again"))
+        assertTrue(sent.isEmpty())
+
+        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_reviewed"))
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_reviewed_next"))
+        assertTrue(is_full_copy(sent.first().attachments.single().recipient_encrypted_meta))
+    }
+
+    @Test
+    fun `a file is held when a message named another key`() = runTest {
+        for (is_saved in listOf(true, false)) {
+            val pins = known_from_mail(3, is_held = is_saved)
+            if (is_saved) pins.mark_sent_to(friend, friend_fingerprint())
+            pins.record_owner_evidence(
+                friend,
+                java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }),
+                "ABCD".repeat(10),
+            )
+            val sent = accept_sends()
+
+            assertEquals(PendingSendOutcome.FAILED, queue_file("p_named_$is_saved"))
+            assertTrue(sent.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a file to a contact written to before goes out after one approval and the message is kept`() = runTest {
+        val pins = known_from_mail(2, is_reached = true)
         val sent = accept_sends()
 
         assertEquals(PendingSendOutcome.FAILED, queue_file("p_old_session"))
@@ -8879,7 +8944,7 @@ class MailRepositoryTest {
 
         val accepted = accept_sends()
         assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_old_session"))
-        assertTrue(open_as_friend(accepted.single().attachments.single().recipient_encrypted_meta)!!.contains("report.pdf"))
+        assertTrue(is_full_copy(accepted.single().attachments.single().recipient_encrypted_meta))
         assertEquals(
             org.astermail.android.mail.ratchet.AccountKeyStanding.PROVEN,
             pins.account_key_standing(friend, friend_fingerprint()),
@@ -8900,7 +8965,7 @@ class MailRepositoryTest {
             val sent = accept_sends()
             assertEquals(PendingSendOutcome.SENT, queue_file("p_proven_$version"))
             val file = sent.single().attachments.single()
-            assertTrue(open_as_friend(file.recipient_encrypted_meta)!!.contains("report.pdf"))
+            assertTrue(is_full_copy(file.recipient_encrypted_meta))
             assertNull(file.recipient_metas)
         }
     }
@@ -8920,7 +8985,7 @@ class MailRepositoryTest {
 
     @Test
     fun `putting off a key review keeps the message and its file, and retrying asks again`() = runTest {
-        val pins = known_from_mail(2)
+        val pins = known_from_mail(2, is_reached = true)
         val sent = accept_sends()
         coEvery { mail_api.create_draft(any()) } returns
             org.astermail.android.api.mail.CreateDraftResponse(id = "draft_kept", success = true)
@@ -8944,7 +9009,7 @@ class MailRepositoryTest {
 
     @Test
     fun `sending the saved draft replaces the message that was put off`() = runTest {
-        known_from_mail(2)
+        known_from_mail(2, is_reached = true)
         accept_sends()
         coEvery { mail_api.create_draft(any()) } returns
             org.astermail.android.api.mail.CreateDraftResponse(id = "draft_kept", success = true)
@@ -8968,7 +9033,7 @@ class MailRepositoryTest {
 
     @Test
     fun `a put off review with no saved draft is shown again after a restart`() = runTest {
-        val pins = known_from_mail(2)
+        val pins = known_from_mail(2, is_reached = true)
         accept_sends()
         coEvery { mail_api.create_draft(any()) } throws java.io.IOException("offline")
         put_off_review("p_no_draft")
@@ -9023,48 +9088,17 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `a known contact with no mark gets an empty second copy and no saved key`() = runTest {
-        val pins = known_from_mail(3, is_held = false)
-        val sent = accept_sends()
-
-        assertEquals(PendingSendOutcome.SENT, queue_file("p_unmarked"))
-
-        val file = sent.single().attachments.single()
-        assertEquals(EMPTY_ATTACHMENT_META, open_as_friend(file.recipient_metas?.get(friend)))
-        assertNull(open_as_friend(file.recipient_encrypted_meta))
-        assertNull(pins.attachment_key_pin(friend))
-    }
-
-    @Test
-    fun `a known contact with no mark is reviewed once on an older session`() = runTest {
-        val pins = known_from_mail(2, is_held = false)
-        val sent = accept_sends()
-
-        assertEquals(PendingSendOutcome.FAILED, queue_file("p_unmarked_old"))
-        assertTrue(sent.isEmpty())
-        assertNull(pins.attachment_key_pin(friend))
-        repo.reconcile_pending_sends()
-        assertEquals(friend_fingerprint(), repo.failed_send_notice.value?.review_fingerprint)
-
-        assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))
-        repo.retry_failed_send("p_unmarked_old")
-        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("p_unmarked_old"))
-        assertEquals(PendingSendOutcome.SENT, queue_file("p_unmarked_next"))
-        assertEquals(2, sent.size)
-    }
-
-    @Test
     fun `a key saved by an earlier version sends files with no prompt`() = runTest {
         val pins = known_from_mail(3, is_held = false)
         pins.mark_sent_to(friend, friend_fingerprint().lowercase())
         val sent = accept_sends()
 
         assertEquals(PendingSendOutcome.SENT, queue_file("p_saved"))
-        assertEquals(EMPTY_ATTACHMENT_META, open_as_friend(sent.single().attachments.single().recipient_metas?.get(friend)))
+        assertTrue(is_full_copy(sent.single().attachments.single().recipient_encrypted_meta))
 
         serve_body_version(2)
         assertEquals(PendingSendOutcome.SENT, queue_file("p_saved_old"))
-        assertTrue(open_as_friend(sent.last().attachments.single().recipient_encrypted_meta)!!.contains("report.pdf"))
+        assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
 
         pins.record_owner_evidence(
             friend,
@@ -9073,12 +9107,41 @@ class MailRepositoryTest {
         )
         serve_body_version(3)
         assertEquals(PendingSendOutcome.SENT, queue_file("p_saved_proven"))
-        assertTrue(open_as_friend(sent.last().attachments.single().recipient_encrypted_meta)!!.contains("report.pdf"))
+        assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
+    }
+
+    @Test
+    fun `a file sent after the contact replied needs no review`() = runTest {
+        val pins = known_from_mail(3, is_held = false, is_known = false)
+        pins.mark_sent_to(friend, friend_fingerprint())
+        val sent = accept_sends()
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_before_reply"))
+        assertTrue(is_full_copy(sent.single().attachments.single().recipient_encrypted_meta))
+
+        receive_reply(pins)
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_after_reply"))
+        assertTrue(is_full_copy(sent.last().attachments.single().recipient_encrypted_meta))
+    }
+
+    @Test
+    fun `a first file keeps the key it was sealed to when no keys are published`() = runTest {
+        val pins = known_from_mail(null, is_held = false, is_known = false)
+        val sent = accept_sends()
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_first_file"))
+        assertTrue(is_full_copy(sent.single().attachments.single().recipient_encrypted_meta))
+        assertEquals(friend_fingerprint(), pins.attachment_key_pin(friend))
+        assertEquals(PendingSendOutcome.SENT, queue_file("p_second_file"))
+
+        val other = serve_other_friend_key()
+        assertEquals(PendingSendOutcome.FAILED, queue_file("p_other_key"))
+        repo.reconcile_pending_sends()
+        assertEquals(other, repo.failed_send_notice.value?.review_fingerprint)
+        assertEquals(2, sent.size)
     }
 
     @Test
     fun `a different key served after an approval is not used for text or files`() = runTest {
-        known_from_mail(2)
+        known_from_mail(2, is_reached = true)
         val sent = accept_sends()
         queue_file("p_first")
         assertTrue(repo.approve_account_key("user_1", friend, friend_fingerprint()))

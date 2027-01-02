@@ -349,8 +349,13 @@ class RatchetIdentityPinStore @Inject constructor(
             stored_contact_retired(scope, contact).isNotEmpty()
     }
 
-    private fun may_grant_owner_authority(scope: String, contact: PinContact): Boolean =
-        !contact_has_identity(scope, contact) && !unattributed_pins_present(scope)
+    private fun may_grant_owner_authority(scope: String, contact: PinContact, fingerprint: String): Boolean {
+        val saved = saved_account_key(scope, contact)
+        return contact_marker(scope, owner_late_prefix, contact) == null &&
+            (saved == null || saved.equals(fingerprint, ignoreCase = true)) &&
+            !contact_has_identity(scope, contact) &&
+            !unattributed_pins_present(scope)
+    }
 
     private fun unattributed_pins_present(scope: String): Boolean {
         val own_prefix = if (scope.isEmpty()) null else RatchetIdentityPinRules.account_key_prefix(scope)
@@ -792,17 +797,38 @@ class RatchetIdentityPinStore @Inject constructor(
             .map { it.substringBeforeLast(proof_separator) to it.substringAfterLast(proof_separator) }
     }
 
-    private fun is_owner_confirmed(scope: String, contact: PinContact, owner_fingerprint: String): Boolean {
+    private fun named_owner(scope: String, contact: PinContact): String? {
         val current = if (own_addresses(scope) != null) {
             current_identities_locked(scope, contact, contact.id)
         } else {
             read_history(scope, contact)?.takeLast(1) ?: throw IllegalStateException("saved contact history unavailable")
         }
-        val confirmed = owner_evidence(scope, contact).lastOrNull { it.first in current } ?: return false
-        return confirmed.second.equals(owner_fingerprint.trim(), ignoreCase = true)
+        return owner_evidence(scope, contact).lastOrNull { it.first in current }?.second
     }
 
-    fun account_key_standing(email: String, owner_fingerprint: String): AccountKeyStanding {
+    private fun is_owner_confirmed(scope: String, contact: PinContact, owner_fingerprint: String): Boolean =
+        named_owner(scope, contact).equals(owner_fingerprint.trim(), ignoreCase = true)
+
+    fun account_key_standing(email: String, owner_fingerprint: String): AccountKeyStanding =
+        key_standing(email, owner_fingerprint) { scope, contact, saved ->
+            contact_marker(scope, owner_held_prefix, contact) != null ||
+                contact_marker(scope, owner_late_prefix, contact) != null ||
+                (saved == null && is_contact_known(scope, contact))
+        }
+
+    fun file_key_standing(email: String, owner_fingerprint: String): AccountKeyStanding =
+        key_standing(email, owner_fingerprint) { scope, contact, saved ->
+            val is_unconfirmed = saved == null || contact_marker(scope, owner_held_prefix, contact) != null
+            contact_marker(scope, owner_late_prefix, contact) == sent_marker_value ||
+                (is_unconfirmed && named_owner(scope, contact) != null) ||
+                (saved == null && read_boolean(scope, "$sent_to_prefix${contact.id}"))
+        }
+
+    private fun key_standing(
+        email: String,
+        owner_fingerprint: String,
+        needs_review: (String, PinContact, String?) -> Boolean,
+    ): AccountKeyStanding {
         val contact = contact_of(email) ?: return AccountKeyStanding.UNPROVEN
         return runCatching {
             val scope = refresh_scope()
@@ -818,11 +844,8 @@ class RatchetIdentityPinStore @Inject constructor(
                 is_owner_confirmed(scope, contact, served) -> AccountKeyStanding.PROVEN
                 is_marked(owner_confirmed_prefix) || is_number_verified(email, served) -> AccountKeyStanding.PROVEN
                 is_marked(owner_approved_prefix) -> AccountKeyStanding.APPROVED
-                contact_marker(scope, owner_held_prefix, contact) != null -> AccountKeyStanding.UNPROVEN
-                contact_marker(scope, owner_late_prefix, contact) != null -> AccountKeyStanding.UNPROVEN
-                saved != null && is_marked(owner_first_prefix) -> AccountKeyStanding.FIRST_CONTACT
-                saved != null -> AccountKeyStanding.SAVED_EARLIER
-                is_contact_known(scope, contact) -> AccountKeyStanding.UNPROVEN
+                needs_review(scope, contact, saved) -> AccountKeyStanding.UNPROVEN
+                saved != null -> AccountKeyStanding.SAVED
                 else -> AccountKeyStanding.FIRST_CONTACT
             }
         }.getOrDefault(AccountKeyStanding.UNPROVEN)
@@ -840,22 +863,22 @@ class RatchetIdentityPinStore @Inject constructor(
         return same_fingerprint(read.record.contact_fingerprint, served)
     }
 
-    suspend fun opens_account_key_use(email: String, was_known: Boolean): Boolean = mutex.withLock {
-        val contact = contact_of(email) ?: return@withLock false
+    suspend fun mark_late_account_key(email: String, was_known: Boolean): Unit = mutex.withLock {
+        val contact = contact_of(email) ?: return@withLock
         val scope = refresh_scope()
         if (read_owner_entry(scope, contact).state != SavedKeyState.ABSENT ||
             saved_account_key(scope, contact) != null
         ) {
-            return@withLock false
+            return@withLock
         }
-        if (!was_known && !is_contact_known(scope, contact)) return@withLock true
+        if (!was_known && !is_contact_known(scope, contact)) return@withLock
         if (contact_marker(scope, owner_late_prefix, contact) == null) {
+            val late = if (read_boolean(scope, "$sent_to_prefix${contact.id}")) sent_marker_value else marker_value
             val editor = prefs.edit()
-            write_contact_value(editor, scope, owner_late_prefix, contact, marker_value)
+            write_contact_value(editor, scope, owner_late_prefix, contact, late)
             check(editor.commit()) { "saved contact history unavailable" }
             indexed_names = null
         }
-        false
     }
 
     suspend fun hold_unconfirmed_account_key(email: String): Boolean = mutex.withLock {
@@ -1310,12 +1333,6 @@ class RatchetIdentityPinStore @Inject constructor(
         val contact = contact_of(sender_email) ?: return@withLock SavedKeyCheck.UNREADABLE
         runCatching {
             val scope = refresh_scope()
-            if (contact_marker(scope, owner_first_prefix, contact) != null) {
-                val editor = prefs.edit()
-                write_contact_value(editor, scope, owner_first_prefix, contact, null)
-                editor.commit()
-                indexed_names = null
-            }
             val entry = read_owner_entry(scope, contact)
             val check = RatchetIdentityPinRules.check_saved_key(
                 entry.state,
@@ -1324,7 +1341,7 @@ class RatchetIdentityPinStore @Inject constructor(
             )
             when (check) {
                 SavedKeyCheck.FIRST -> {
-                    val first_contact = may_grant_owner_authority(scope, contact)
+                    val first_contact = may_grant_owner_authority(scope, contact, served_fingerprint)
                     val is_held = contact_has_identity(scope, contact) &&
                         !is_owner_confirmed(scope, contact, served_fingerprint)
                     val editor = prefs.edit().putString(scoped(scope, owner_key(contact.id)), served_fingerprint)
@@ -1978,7 +1995,6 @@ class RatchetIdentityPinStore @Inject constructor(
     suspend fun mark_sent_to(
         recipient_email: String,
         key_fingerprint: String? = null,
-        is_first_contact: Boolean = false,
     ): Unit = mutex.withLock {
         val contact = contact_of(recipient_email) ?: return@withLock
         val scope = refresh_scope()
@@ -1987,11 +2003,25 @@ class RatchetIdentityPinStore @Inject constructor(
         if (!key_fingerprint.isNullOrBlank() && read_string(scope, key) == null) {
             editor.putString(scoped(scope, key), key_fingerprint)
         }
-        val first = key_fingerprint ?: read_owner_entry(scope, contact).values.singleOrNull()
-        if (is_first_contact && !first.isNullOrBlank()) {
-            write_contact_value(editor, scope, owner_first_prefix, contact, first)
-        }
         editor.commit()
+        indexed_names = null
+    }
+
+    suspend fun save_first_file_key(recipient_email: String, key_fingerprint: String): Unit = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock
+        val scope = refresh_scope()
+        if (key_fingerprint.isBlank() ||
+            read_owner_entry(scope, contact).state != SavedKeyState.ABSENT ||
+            saved_account_key(scope, contact) != null
+        ) {
+            return@withLock
+        }
+        val editor = prefs.edit()
+            .putString(scoped(scope, "$attachment_key_prefix${contact.id}"), key_fingerprint)
+        if (contact_has_identity(scope, contact)) {
+            write_contact_value(editor, scope, owner_held_prefix, contact, marker_value)
+        }
+        check(editor.commit()) { "saved contact history unavailable" }
         indexed_names = null
     }
 
@@ -2018,7 +2048,7 @@ class RatchetIdentityPinStore @Inject constructor(
             }
             SavedKeyState.CONFLICT, SavedKeyState.UNREADABLE -> false
             SavedKeyState.ABSENT -> runCatching {
-                val first_contact = may_grant_owner_authority(scope, contact)
+                val first_contact = may_grant_owner_authority(scope, contact, fingerprint)
                 val editor = prefs.edit().putString(scoped(scope, owner_key(contact.id)), fingerprint)
                 if (first_contact) write_contact_value(editor, scope, owner_authorized_prefix, contact, fingerprint)
                 if (contact.kind == PeerKind.EXTERNAL) {
@@ -2618,13 +2648,13 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val owner_evidence_prefix = "ownerseen_"
         private const val owner_confirmed_prefix = "ownerconfirmed_"
         private const val owner_late_prefix = "ownerlate_"
-        private const val owner_first_prefix = "ownerfirst_"
         private const val owner_only_prefix = "owneronly_"
         private const val max_sibling_identities = 32
         private const val hosted_contact_prefix = "hostedkey_"
         private const val route_accepted_prefix = "routeaccept_"
         private const val peer_rooted_prefix = "peerrooted_"
         private const val marker_value = "1"
+        private const val sent_marker_value = "2"
         private val encrypted_record_prefixes = listOf(
             hosted_contact_prefix,
             proof_contact_prefix,
@@ -2654,7 +2684,6 @@ class RatchetIdentityPinStore @Inject constructor(
             owner_evidence_prefix,
             owner_confirmed_prefix,
             owner_late_prefix,
-            owner_first_prefix,
             owner_only_prefix,
             owner_prefix,
             history_prefix,

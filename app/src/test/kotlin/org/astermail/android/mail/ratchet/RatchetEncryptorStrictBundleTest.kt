@@ -1089,6 +1089,67 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `text that was sealed but not sent makes no contact known for files`() = runTest {
+        val key = generate_pgp_key()
+        for (wrote_first in listOf(true, false)) {
+            coEvery { state_store.load(any()) } returns null
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val served = serve_account_key(key)
+            if (wrote_first) identity_pins.remember_sender_identity(recipient_email, recipient_identity_b64)
+            send_with_signed_bundle(key)
+            send_with_signed_bundle(key)
+
+            assertEquals(AccountKeyStanding.SAVED, identity_pins.file_key_standing(recipient_email, served))
+        }
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `a key first saved for a saved session does not vouch for other addresses`() = runTest {
+        val key = generate_pgp_key()
+        suspend fun vouches(has_session: Boolean): Boolean {
+            coEvery { state_store.load(any()) } returns null
+            coEvery { state_store.is_saved(any()) } returns has_session
+            open_real_pins(java.util.concurrent.ConcurrentHashMap())
+            val served = serve_account_key(key)
+            send_with_signed_bundle(key)
+            assertEquals(served, identity_pins.owner_key_pin(recipient_email))
+            return identity_pins.owner_key_authorizes_siblings(recipient_email, served)
+        }
+
+        assertTrue(vouches(has_session = false))
+        assertFalse(vouches(has_session = true))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
+    fun `a saved session counts when an earlier recipient has no published keys`() = runTest {
+        withhold_entry()
+        val newcomer = "newcomer@astermail.org"
+        coEvery { state_store.load(any()) } returns null
+        coEvery { state_store.is_saved(any()) } answers {
+            firstArg<String>() == X3dh.derive_conversation_id(sender_email, recipient_email)
+        }
+        open_real_pins(java.util.concurrent.ConcurrentHashMap())
+        val served = serve_account_key(generate_pgp_key())
+
+        val refused = runCatching {
+            new_encryptor().encrypt_confirmed(
+                sender_email,
+                listOf(newcomer, recipient_email),
+                "wrapped body",
+                allow_non_post_quantum = true,
+                granted_identities = emptyMap(),
+            )
+        }.exceptionOrNull()
+
+        assertTrue(refused.toString(), refused is RecipientEntryMissingException)
+        assertEquals(AccountKeyStanding.FIRST_CONTACT, identity_pins.account_key_standing(newcomer, served))
+        assertEquals(AccountKeyStanding.UNPROVEN, identity_pins.account_key_standing(recipient_email, served))
+        io.mockk.unmockkObject(org.astermail.android.storage.SecurePrefs)
+    }
+
+    @Test
     fun `a session read that fails stops the send and saves no key`() = runTest {
         val key = generate_pgp_key()
         open_real_pins(java.util.concurrent.ConcurrentHashMap())

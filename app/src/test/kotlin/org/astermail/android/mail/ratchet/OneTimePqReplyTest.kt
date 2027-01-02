@@ -303,7 +303,7 @@ class OneTimePqReplyTest {
         sender_pins.pin_owner_key_if_absent(me, served)
 
         assertEquals(AttachmentKeyVerdict.ALLOWED, attach())
-        assertEquals(AccountKeyStanding.SAVED_EARLIER, sender_pins.account_key_standing(me, served))
+        assertEquals(AccountKeyStanding.SAVED, sender_pins.account_key_standing(me, served))
     }
 
     private suspend fun one_time_reply(body: String): String {

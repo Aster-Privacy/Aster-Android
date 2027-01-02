@@ -265,11 +265,11 @@ fun recipient_lookup_username(address: String): String {
 fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
     remembered_x3dh_version >= HandshakeV5.VERSION
 
-enum class AccountKeyStanding { PROVEN, APPROVED, FIRST_CONTACT, SAVED_EARLIER, UNPROVEN }
+enum class AccountKeyStanding { PROVEN, APPROVED, FIRST_CONTACT, SAVED, UNPROVEN }
 
 suspend fun require_usable_account_key(pins: RatchetIdentityPinStore, recipient: String, served: String?) {
     when (pins.account_key_standing(recipient, served.orEmpty())) {
-        AccountKeyStanding.PROVEN, AccountKeyStanding.FIRST_CONTACT, AccountKeyStanding.SAVED_EARLIER -> Unit
+        AccountKeyStanding.PROVEN, AccountKeyStanding.FIRST_CONTACT, AccountKeyStanding.SAVED -> Unit
         AccountKeyStanding.APPROVED -> note_account_key_use(recipient, served.orEmpty())
         AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient, served.orEmpty())
     }

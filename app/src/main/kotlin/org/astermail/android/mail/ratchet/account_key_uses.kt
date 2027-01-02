@@ -25,7 +25,6 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 private class AccountKeyUses : AbstractCoroutineContextElement(AccountKeyUses) {
     companion object Key : CoroutineContext.Key<AccountKeyUses>
@@ -53,13 +52,3 @@ suspend fun <T> settling_account_keys(
     }
     return outcome
 }
-
-private val sealed_body_json = Json { ignoreUnknownKeys = true }
-
-fun sealed_body_versions(bodies: List<String>): Map<String, Int> = bodies.flatMap { body ->
-    runCatching { sealed_body_json.decodeFromString<RatchetEnvelope>(body).recipients.entries.toList() }
-        .getOrDefault(emptyList())
-}.associate { (recipient, data) -> recipient.lowercase(java.util.Locale.ROOT) to (data.x3dh_v ?: X3dh.VERSION_LEGACY) }
-
-fun body_lists_files(versions: Map<String, Int>, recipient: String): Boolean =
-    (versions[recipient.lowercase(java.util.Locale.ROOT)] ?: 0) >= X3dh.VERSION_KEY_BOUND

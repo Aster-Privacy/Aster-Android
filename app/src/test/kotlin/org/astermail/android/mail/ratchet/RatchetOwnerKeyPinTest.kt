@@ -42,6 +42,12 @@ class RatchetOwnerKeyPinTest {
 
     private val values = mutableMapOf<String, Any?>()
     private var commit_result = true
+    private var broken_prefix: String? = null
+
+    private fun read_value(key: String): Any? {
+        broken_prefix?.let { check(!key.contains(it)) { "unreadable" } }
+        return values[key]
+    }
     private lateinit var store: RatchetIdentityPinStore
 
     private fun fake_prefs(): SharedPreferences {
@@ -71,13 +77,13 @@ class RatchetOwnerKeyPinTest {
         val prefs = mockk<SharedPreferences>()
         every { prefs.edit() } returns editor
         every { prefs.getString(any(), any()) } answers {
-            values[firstArg()] as? String ?: secondArg<String?>()
+            read_value(firstArg()) as? String ?: secondArg<String?>()
         }
         every { prefs.getBoolean(any(), any()) } answers {
-            values[firstArg()] as? Boolean ?: secondArg<Boolean>()
+            read_value(firstArg()) as? Boolean ?: secondArg<Boolean>()
         }
         every { prefs.getInt(any(), any()) } answers {
-            values[firstArg()] as? Int ?: secondArg<Int>()
+            read_value(firstArg()) as? Int ?: secondArg<Int>()
         }
         every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
         every { prefs.all } answers { values.toMap() }
@@ -108,6 +114,25 @@ class RatchetOwnerKeyPinTest {
         store.pin_owner_key_if_absent("peer@astermail.org", "BBBB")
 
         assertEquals("AAAA", store.owner_key_pin("peer@astermail.org"))
+    }
+
+    @Test
+    fun `a key saved by an earlier version still vouches for other addresses`() = runTest {
+        val contact = "peer@astermail.org"
+        values["owner_$contact"] = "AAAA"
+        values["ownerauth_$contact"] = "AAAA"
+        reopen_store()
+        store.mark_late_account_key(contact, was_known = true)
+        store.remember_sender_identity(contact, java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 4 }))
+        assertTrue(store.pin_owner_key_if_absent(contact, "AAAA"))
+        assertTrue(store.owner_key_authorizes_siblings(contact, "AAAA"))
+
+        val file_contact = "files@astermail.org"
+        values["attachkey_$file_contact"] = "BBBB"
+        reopen_store()
+        store.mark_late_account_key(file_contact, was_known = true)
+        assertTrue(store.pin_owner_key_if_absent(file_contact, "bbbb"))
+        assertTrue(store.owner_key_authorizes_siblings(file_contact, "BBBB"))
     }
 
     @Test
@@ -538,23 +563,23 @@ class RatchetOwnerKeyPinTest {
     fun `a contact never heard from keeps first use`() = runTest {
         sign_in()
         assertEquals(AccountKeyStanding.FIRST_CONTACT, standing())
-        assertTrue(store.opens_account_key_use(contact, was_known = false))
-        store.mark_sent_to(contact, "aaaa", is_first_contact = true)
-        assertEquals(AccountKeyStanding.FIRST_CONTACT, standing())
+        store.mark_late_account_key(contact, was_known = false)
+        store.mark_sent_to(contact, "aaaa")
+        assertEquals(AccountKeyStanding.SAVED, standing())
         assertEquals(AccountKeyStanding.UNPROVEN, standing("BBBB"))
         store.check_sender_key(contact, "AAAA", 1L)
-        assertEquals(AccountKeyStanding.SAVED_EARLIER, standing())
+        assertEquals(AccountKeyStanding.SAVED, standing())
         assertFalse(store.hold_unconfirmed_account_key(contact))
     }
 
     @Test
     fun `a key known before any was saved stays unproven`() = runTest {
         sign_in()
-        assertFalse(store.opens_account_key_use(contact, was_known = true))
+        store.mark_late_account_key(contact, was_known = true)
         store.pin_owner_key_if_absent(contact, "AAAA")
-        store.mark_sent_to(contact, "AAAA", is_first_contact = false)
+        store.mark_sent_to(contact, "AAAA")
         assertEquals(AccountKeyStanding.UNPROVEN, standing())
-        assertFalse(store.opens_account_key_use(contact, was_known = false))
+        store.mark_late_account_key(contact, was_known = false)
         assertTrue(store.approve_account_key("user_1", contact, "aaaa"))
         assertEquals(AccountKeyStanding.APPROVED, standing())
         store.settle_account_key("user_1", contact, "AAAA")
@@ -563,13 +588,48 @@ class RatchetOwnerKeyPinTest {
     }
 
     @Test
+    fun `files need no review for someone who only wrote first`() = runTest {
+        sign_in()
+        store.remember_sender_identity(contact, first_identity)
+        assertEquals(AccountKeyStanding.FIRST_CONTACT, store.file_key_standing(contact, "AAAA"))
+        store.save_first_file_key(contact, "AAAA")
+        assertEquals(AccountKeyStanding.SAVED, store.file_key_standing(contact, "aaaa"))
+        assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "BBBB"))
+        assertEquals(AccountKeyStanding.UNPROVEN, standing())
+        assertTrue(store.hold_unconfirmed_account_key(contact))
+    }
+
+    @Test
+    fun `files are never sent on a record that can't be read`() = runTest {
+        val seeds = mapOf<String, suspend () -> Unit>(
+            "hist_" to { store.remember_sender_identity(contact, first_identity) },
+            "ownerseen_" to {
+                store.remember_sender_identity(contact, first_identity)
+                store.record_owner_evidence(contact, first_identity, "aaaa")
+            },
+            "owner_" to { store.pin_owner_key_if_absent(contact, "AAAA") },
+            "attachkey_" to { store.save_first_file_key(contact, "AAAA") },
+            "sentto_" to { },
+        )
+        for ((prefix, seed) in seeds) {
+            values.clear()
+            sign_in()
+            seed()
+            assertFalse(prefix, store.file_key_standing(contact, "AAAA") == AccountKeyStanding.UNPROVEN)
+            broken_prefix = prefix
+            assertEquals(prefix, AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
+            broken_prefix = null
+        }
+    }
+
+    @Test
     fun `keys saved before this version are neither held nor proven`() = runTest {
         sign_in()
         store.pin_owner_key_if_absent(contact, "AAAA")
         store.remember_sender_identity(contact, first_identity)
         assertFalse(store.hold_unconfirmed_account_key(contact))
-        assertFalse(store.opens_account_key_use(contact, was_known = true))
-        assertEquals(AccountKeyStanding.SAVED_EARLIER, standing("aaaa"))
+        store.mark_late_account_key(contact, was_known = true)
+        assertEquals(AccountKeyStanding.SAVED, standing("aaaa"))
     }
 
     @Test
