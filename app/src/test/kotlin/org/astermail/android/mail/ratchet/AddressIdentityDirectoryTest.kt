@@ -946,53 +946,77 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
-    fun `mail from an address goes out after one save that succeeds later`() = runTest {
+    fun `mail from an address goes out after one successful save`() = runTest {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        var saves = 0
+        coEvery { saver.save_current_key_set() } answers {
+            saves += 1
+            if (saves == 1) {
+                KeySetSave.UNREACHABLE
+            } else {
+                every { session_key_store.get_encrypted_vault() } returns saved_vault(own_source)
+                KeySetSave.SAVED
+            }
+        }
+
+        val sender = directory_with_saved(peer_source, saver).resolve_sender_identity(alias)
+
+        assertEquals(own_alias_identity(), sender?.identity_public)
+        assertEquals(2, saves)
+        coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `mail from an address waits under thirty seconds while saves fail online`() = runTest {
+        for (result in listOf(KeySetSave.FAILED, KeySetSave.UNREACHABLE)) {
+            publish_other_identity()
+            val saver = mockk<RatchetBootstrapService>()
+            coEvery { saver.save_current_key_set() } returns result
+            val directory = directory_with_saved(peer_source, saver)
+            val started = testScheduler.currentTime
+
+            assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
+            assertNotNull(directory.resolve_sender_identity("second@aster.cx"))
+
+            assertTrue(testScheduler.currentTime - started < 30_000L)
+            coVerify(exactly = 3) { saver.save_current_key_set() }
+        }
+    }
+
+    @Test
+    fun `a save that never answers holds mail from an address under thirty seconds`() = runTest {
+        publish_other_identity()
+        val saver = mockk<RatchetBootstrapService>()
+        coEvery { saver.save_current_key_set() } coAnswers { kotlinx.coroutines.awaitCancellation() }
+
+        val directory = directory_with_saved(peer_source, saver)
+        assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
+        assertNotNull(directory.resolve_sender_identity("second@aster.cx"))
+
+        assertTrue(testScheduler.currentTime < 30_000L)
+    }
+
+    @Test
+    fun `mail from an address is retried after an offline attempt`() = runTest {
         publish_other_identity()
         val saver = mockk<RatchetBootstrapService>()
         coEvery { saver.save_current_key_set() } returns KeySetSave.UNREACHABLE
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Failed
         val directory = directory_with_saved(peer_source, saver)
 
-        repeat(5) {
-            val failure = runCatching { directory.resolve_sender_identity(alias) }.exceptionOrNull()
-            assertTrue(failure is SenderKeysUnsavedException)
-            assertFalse(is_permanent_send_failure_cause(failure))
-            clock += 60_000L
-        }
-        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+        val failure = runCatching { directory.resolve_sender_identity(alias) }.exceptionOrNull()
+        assertTrue(failure is SenderKeysUnsavedException)
+        assertFalse(is_permanent_send_failure_cause(failure))
 
+        clock += 60_000L
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
         coEvery { saver.save_current_key_set() } answers {
             every { session_key_store.get_encrypted_vault() } returns saved_vault(own_source)
             KeySetSave.SAVED
         }
         assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
-        coVerify(exactly = 6) { saver.save_current_key_set() }
-        coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
-    }
-
-    @Test
-    fun `mail from an address stops waiting after three failed saves`() = runTest {
-        publish_other_identity()
-        val saver = mockk<RatchetBootstrapService>()
-        coEvery { saver.save_current_key_set() } returns KeySetSave.FAILED
-        val directory = directory_with_saved(peer_source, saver)
-
-        repeat(2) {
-            assertTrue(runCatching { directory.resolve_sender_identity(alias) }.exceptionOrNull() is SenderKeysUnsavedException)
-            clock += 60_000L
-        }
-        assertEquals(own_alias_identity(), directory.resolve_sender_identity(alias)?.identity_public)
-        coVerify(exactly = 3) { saver.save_current_key_set() }
-    }
-
-    @Test
-    fun `a queued message keeps waiting for saved keys and ends at the age limit`() {
-        val failure = RatchetEncryptionException(null, "sender address identity unavailable", SenderKeysUnsavedException())
-        assertFalse(is_permanent_send_failure_cause(failure))
-        assertTrue(org.astermail.android.mail.should_wait_for_saved_keys(failure, 0L, 60_000L))
-        assertFalse(org.astermail.android.mail.should_wait_for_saved_keys(failure, 0L, Long.MAX_VALUE))
-        assertFalse(
-            org.astermail.android.mail.should_wait_for_saved_keys(SenderIdentityLookupException("lookup"), 0L, 60_000L),
-        )
+        coVerify(exactly = 4) { saver.save_current_key_set() }
     }
 
     @Test

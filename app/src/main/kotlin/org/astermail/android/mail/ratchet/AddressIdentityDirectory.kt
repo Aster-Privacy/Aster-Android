@@ -24,8 +24,10 @@ package org.astermail.android.mail.ratchet
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.api.ratchet.AddressBundleUpload
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
@@ -113,7 +115,7 @@ open class AddressIdentityDirectory @Inject constructor(
         val retry_at: Long,
     )
 
-    private class KeySave(val fingerprint: String, val may_publish: Boolean, val until: Long, val failures: Int)
+    private class KeySave(val fingerprint: String, val until: Long)
 
     private val save_mutex = Mutex()
 
@@ -248,27 +250,37 @@ open class AddressIdentityDirectory @Inject constructor(
 
     private fun is_key_set_saved(source: AddressKeySource): Boolean = saved_keys?.is_saved(source) != false
 
-    private suspend fun may_publish_for_send(): Boolean {
-        val source = current_source() ?: return false
-        if (is_key_set_saved(source)) return true
-        val saver = key_saver?.get() ?: return false
-        return save_mutex.withLock {
-            val fingerprint = key_fingerprint()
-            val last = last_save?.takeIf { it.fingerprint == fingerprint }
-            if (last != null && now_ms() < last.until) return@withLock last.may_publish
-            val result = try {
+    private suspend fun save_keys_for_send() {
+        val source = current_source() ?: return
+        if (is_key_set_saved(source)) return
+        val saver = key_saver?.get() ?: return
+        val is_settled = withTimeoutOrNull(SEND_SAVE_WINDOW_MS) {
+            save_mutex.withLock {
+                val last = last_save
+                if (last != null && last.fingerprint == key_fingerprint() && now_ms() < last.until) return@withLock true
+                val result = try_saving_keys(saver)
+                val wait_ms = if (result == KeySetSave.UNREACHABLE) UNREACHABLE_HOLD_MS else RATCHET_REPAIR_WAIT_MS
+                last_save = KeySave(key_fingerprint(), now_ms() + wait_ms)
+                true
+            }
+        }
+        if (is_settled == null) last_save = KeySave(key_fingerprint(), now_ms() + UNREACHABLE_HOLD_MS)
+    }
+
+    private suspend fun try_saving_keys(saver: RatchetBootstrapService): KeySetSave {
+        var result = KeySetSave.UNREACHABLE
+        for (attempt in 0 until MAX_SEND_SAVES) {
+            if (attempt > 0) delay(SAVE_RETRY_MS * attempt)
+            result = try {
                 saver.save_current_key_set()
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Throwable) {
                 KeySetSave.UNREACHABLE
             }
-            val failures = (last?.failures ?: 0) + if (result == KeySetSave.FAILED) 1 else 0
-            val may_publish = result == KeySetSave.SAVED || result == KeySetSave.REFUSED || failures >= MAX_FAILED_SAVES
-            val wait_ms = if (may_publish) RATCHET_REPAIR_WAIT_MS else SAVE_RETRY_MS
-            last_save = KeySave(key_fingerprint(), may_publish, now_ms() + wait_ms, failures)
-            may_publish
+            if (result == KeySetSave.SAVED || result == KeySetSave.REFUSED) return result
         }
+        return result
     }
 
     private suspend fun upload_entry(form: String, may_publish_unsaved: Boolean): UploadOutcome {
@@ -376,7 +388,8 @@ open class AddressIdentityDirectory @Inject constructor(
         with_publish_owner(owner_source) {
             val needs_publish = now_ms() >= unsupported_until &&
                 cached_state(AddressIdentity.normalize(address), key_fingerprint()) == null
-            owned_entry_state(address, may_publish_unsaved = needs_publish && may_publish_for_send())
+            if (needs_publish) save_keys_for_send()
+            owned_entry_state(address, may_publish_unsaved = key_saver != null)
         }
 
     private suspend fun owned_entry_state(address: String, may_publish_unsaved: Boolean): AddressEntryState {
@@ -870,8 +883,10 @@ open class AddressIdentityDirectory @Inject constructor(
     }
 
     companion object {
-        private const val MAX_FAILED_SAVES = 3
-        private const val SAVE_RETRY_MS = 10_000L
+        private const val MAX_SEND_SAVES = 3
+        private const val SAVE_RETRY_MS = 2_000L
+        private const val SEND_SAVE_WINDOW_MS = 25_000L
+        private const val UNREACHABLE_HOLD_MS = 30_000L
         const val ADDRESS_IDENTITY_VERSION: Int = 1
         const val INACTIVE_RETRY_MS: Long = 10L * 60 * 1000
         const val ACTIVE_REFRESH_MS: Long = 6L * 60 * 60 * 1000
