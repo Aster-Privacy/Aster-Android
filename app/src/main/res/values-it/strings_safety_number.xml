@@ -15,4 +15,7 @@
     <string name="safety_number_save_failed">La verifica non è stata salvata. Riprova.</string>
     <string name="safety_number_compare">Confronta i numeri di sicurezza</string>
     <string name="safety_number_key_unconfirmed">La verifica non è stata salvata perché non è stato possibile confermare la chiave di questo contatto. Riprova più tardi.</string>
+    <string name="safety_number_clear_detail">Se rimuovi la verifica, puoi inviare a %1$s senza confrontare i numeri di sicurezza. La rimozione non conferma la nuova chiave.</string>
+    <string name="safety_number_unbound_remove">Aster non riesce ad associare l’attuale chiave di crittografia di %1$s al suo account, quindi non puoi verificarla. Per non ricevere più la richiesta di confronto, rimuovi la verifica.</string>
+    <string name="outbox_failed_reason_compare">Il numero di sicurezza di %1$s deve essere confrontato di nuovo, quindi questo messaggio non è stato inviato.</string>
 </resources>

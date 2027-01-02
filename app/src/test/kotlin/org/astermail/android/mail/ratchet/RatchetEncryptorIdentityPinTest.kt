@@ -732,6 +732,24 @@ class RatchetEncryptorIdentityPinTest {
     }
 
     @Test
+    fun `an open session waits for a comparison`() = runTest {
+        open_session()
+        every { identity_pins.requires_comparison(any(), any()) } returns true
+
+        assertTrue(send_plain().exceptionOrNull() is RecipientComparisonRequiredException)
+    }
+
+    @Test
+    fun `a new session waits for a comparison`() = runTest {
+        every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
+            IdentityPinOutcome.UNCHANGED
+        every { identity_pins.requires_comparison(any(), any()) } returns true
+
+        assertTrue(send().exceptionOrNull() is RecipientComparisonRequiredException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+    }
+
+    @Test
     fun `an open session to another accepted key of the contact is reused`() = runTest {
         open_session()
         every { identity_pins.pinned_fingerprint(any()) } returns "fp:sibling"

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">加密密钥未确认</string>
+    <string name="key_review_message">此设备尚未确认 %1$s 的加密密钥。继续之前，请通过其他方式与对方核对指纹。</string>
+    <string name="key_review_detail">%1$s 的当前指纹：</string>
+    <string name="key_review_confirm">信任密钥</string>
+    <string name="key_review_first_files_title">首次发送文件</string>
+    <string name="key_review_first_files_message">你尚未从此设备向 %1$s 发送过文件。如需先核对加密密钥，请通过其他方式与对方核对指纹。你也可以不核对，直接继续。</string>
+    <string name="key_review_earlier_contact_title">发送文件前核对密钥</string>
+    <string name="key_review_earlier_contact_message">如需核对 %1$s 的加密密钥，请通过其他方式与对方核对指纹。你也可以不核对，直接继续。对于此次更新之前已有的联系人，Aster Mail 可能会询问一次。</string>
+</resources>

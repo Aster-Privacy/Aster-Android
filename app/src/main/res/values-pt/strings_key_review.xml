@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Chave de encriptação não confirmada</string>
+    <string name="key_review_message">Este dispositivo não confirmou a chave de encriptação de %1$s. Antes de continuar, compare a impressão digital com essa pessoa por outro meio.</string>
+    <string name="key_review_detail">Impressão digital atual de %1$s:</string>
+    <string name="key_review_confirm">Confiar na chave</string>
+    <string name="key_review_first_files_title">Primeiro envio de ficheiros</string>
+    <string name="key_review_first_files_message">Ainda não enviou ficheiros para %1$s a partir deste dispositivo. Para verificar primeiro a chave de encriptação, compare a impressão digital com essa pessoa por outro meio. Também pode continuar sem comparar.</string>
+    <string name="key_review_earlier_contact_title">Verifique a chave antes de enviar ficheiros</string>
+    <string name="key_review_earlier_contact_message">Para verificar a chave de encriptação de %1$s, compare a impressão digital com essa pessoa por outro meio. Também pode continuar sem comparar. O Aster Mail pode perguntar isto uma vez para um contacto que tinha antes desta atualização.</string>
+</resources>

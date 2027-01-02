@@ -15,4 +15,7 @@
     <string name="safety_number_save_failed">No se guardó la verificación. Inténtalo de nuevo.</string>
     <string name="safety_number_compare">Comparar números de seguridad</string>
     <string name="safety_number_key_unconfirmed">La verificación no se guardó porque no se pudo confirmar la clave de este contacto. Inténtalo de nuevo más tarde.</string>
+    <string name="safety_number_clear_detail">Si quitas la verificación, puedes enviar a %1$s sin comparar los números de seguridad. Quitarla no confirma la clave nueva.</string>
+    <string name="safety_number_unbound_remove">Aster no puede asociar la clave de cifrado actual de %1$s con su cuenta, así que no puedes verificarla. Para que no se te vuelva a pedir que compares, quita la verificación.</string>
+    <string name="outbox_failed_reason_compare">Hay que comparar de nuevo el número de seguridad de %1$s, así que este mensaje no se envió.</string>
 </resources>

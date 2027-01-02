@@ -1257,6 +1257,14 @@ private fun compose_screen_content(
         route_unconfirmed = refusal.recipients
         return true
     }
+    var key_review by remember {
+        mutableStateOf<org.astermail.android.mail.ratchet.AccountKeyReviewException?>(null)
+    }
+    fun prompt_key_review(t: Throwable): Boolean {
+        key_review = org.astermail.android.mail.key_review_of(t)?.takeIf { it.fingerprint.isNotBlank() } ?: return false
+        return true
+    }
+    var compare_contact by remember { mutableStateOf<String?>(null) }
     var key_trust_changes by remember {
         mutableStateOf<List<org.astermail.android.mail.RecipientKeyChange>>(emptyList())
     }
@@ -2596,6 +2604,7 @@ private fun compose_screen_content(
             context.getString(R.string.send_problem_failed_message),
         )
         send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
+        compare_contact = org.astermail.android.mail.comparison_contact_of(t)
     }
     fun launch_send(block: suspend () -> Unit) {
         scope.launch {
@@ -2708,7 +2717,7 @@ private fun compose_screen_content(
                     is_sending = false
                     send_lock.set(false)
                     reopen_draft_after_failed_send()
-                    if (prompt_route_unconfirmed(t) || prompt_post_quantum_again(t)) return@fold
+                    if (prompt_route_unconfirmed(t) || prompt_key_review(t) || prompt_post_quantum_again(t)) return@fold
                     show_send_failure(t)
                 },
             )
@@ -3140,7 +3149,7 @@ private fun compose_screen_content(
                     },
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
-                        if (prompt_route_unconfirmed(t) || prompt_post_quantum_again(t)) return@fold
+                        if (prompt_route_unconfirmed(t) || prompt_key_review(t) || prompt_post_quantum_again(t)) return@fold
                         show_send_failure(t)
                     },
                 )
@@ -3195,7 +3204,7 @@ private fun compose_screen_content(
                     },
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
-                        if (prompt_route_unconfirmed(t) || prompt_post_quantum_again(t)) return@fold
+                        if (prompt_route_unconfirmed(t) || prompt_key_review(t) || prompt_post_quantum_again(t)) return@fold
                         show_send_failure(t)
                     },
                 )
@@ -4336,6 +4345,49 @@ private fun compose_screen_content(
 
     @Composable
     fun compose_screen_dialogs() {
+        compare_contact?.let { contact ->
+            org.astermail.android.ui.safety.SafetyNumberDialog(
+                email = contact,
+                name = "",
+                on_dismiss = { compare_contact = null },
+                on_settled = {
+                    send_error = null
+                    do_send(skip_from_guard = true)
+                },
+            )
+        }
+        key_review?.let { review ->
+            val review_context = LocalContext.current
+            org.astermail.android.design.components.AsterDialog(
+                on_dismiss = { key_review = null },
+                title = stringResource(org.astermail.android.ui.mail.key_review_title(review.kind)),
+                message = org.astermail.android.ui.mail.key_review_text(
+                    review.recipient.orEmpty(),
+                    review.fingerprint,
+                    review.kind,
+                ),
+                footer = {
+                    org.astermail.android.design.components.AsterDialogOutlineButton(
+                        label = stringResource(R.string.cancel),
+                        onClick = { key_review = null },
+                    )
+                    org.astermail.android.design.components.AsterDialogPrimaryButton(
+                        label = stringResource(R.string.key_review_confirm),
+                        onClick = {
+                            key_review = null
+                            scope.launch {
+                                if (mail_vm.approve_account_key(compose_owner, review.recipient.orEmpty(), review.fingerprint)) {
+                                    send_error = null
+                                    do_send(skip_from_guard = true)
+                                } else {
+                                    send_error = review_context.getString(R.string.send_key_check_failed)
+                                }
+                            }
+                        },
+                    )
+                },
+            )
+        }
         if (route_unconfirmed.isNotEmpty()) {
             val pending_routes = route_unconfirmed
             val route_context = LocalContext.current

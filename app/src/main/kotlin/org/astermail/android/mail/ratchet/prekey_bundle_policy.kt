@@ -127,7 +127,7 @@ suspend fun seal_internal_body(
     seal_ratchet: suspend (without_one_time: Boolean) -> String?,
     seal_pgp: suspend () -> String,
     warn: (String) -> Unit = {},
-    is_known_recipient: (String) -> Boolean = { false },
+    is_known_recipient: suspend (String) -> Boolean = { false },
     current_identities: suspend () -> Map<String, String> = { emptyMap() },
     refuses_classical: suspend (String) -> Boolean = { false },
 ): String? {
@@ -151,7 +151,7 @@ suspend fun seal_internal_body(
         ) {
             throw e
         }
-        if (recipients.any { is_known_recipient(it) }) throw e
+        refuse_known_recipients(recipients, is_known_recipient, e)
         recipients.firstOrNull { refuses_classical(it) }?.let { throw HandshakeFloorRefusedException(it) }
         val consent = if (allow_non_post_quantum) current_post_quantum_consent() else null
         val shown = if (consent == null) {
@@ -173,6 +173,24 @@ suspend fun seal_internal_body(
     }
 }
 
+private suspend fun refuse_known_recipients(
+    recipients: List<String>,
+    is_known_recipient: suspend (String) -> Boolean,
+    refusal: RatchetEncryptionException,
+) {
+    var review: AccountKeyReviewException? = null
+    for (recipient in recipients) {
+        val known = try {
+            is_known_recipient(recipient)
+        } catch (e: AccountKeyReviewException) {
+            review = review ?: e
+            false
+        }
+        if (known) throw refusal
+    }
+    review?.let { throw it }
+}
+
 internal fun fallback_identities(
     recipients: List<String>,
     evaluated: Map<String, String>,
@@ -191,6 +209,8 @@ suspend fun seal_pgp_for_recipients(
     own_public_key: String?,
     fetch_public_key: suspend (String) -> String?,
     is_owner_key_trusted: (String, String) -> Boolean,
+    require_compared: (String) -> Unit,
+    require_usable_key: suspend (String, String) -> Unit,
     can_encrypt_to: (String) -> Boolean,
     encrypt_and_sign: (List<String>) -> String?,
 ): String {
@@ -207,6 +227,8 @@ suspend fun seal_pgp_for_recipients(
         if (!is_owner_key_trusted(recipient, key)) {
             throw RecipientKeyUntrustedException(recipient, "recipient key is not trusted")
         }
+        require_compared(recipient)
+        require_usable_key(recipient, key)
         if (key !in keys) keys.add(key)
     }
     if (missing.isNotEmpty()) throw RecipientPublicKeyMissingException(missing)
@@ -243,7 +265,18 @@ fun recipient_lookup_username(address: String): String {
 fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
     remembered_x3dh_version >= HandshakeV5.VERSION
 
-enum class AttachmentKeyVerdict { ALLOWED, UNCONFIRMED, CHANGED }
+enum class AccountKeyStanding { PROVEN, APPROVED, FIRST_CONTACT, SAVED, UNPROVEN }
+
+suspend fun require_usable_account_key(pins: RatchetIdentityPinStore, recipient: String, served: String?) {
+    when (pins.account_key_standing(recipient, served.orEmpty())) {
+        AccountKeyStanding.PROVEN, AccountKeyStanding.FIRST_CONTACT, AccountKeyStanding.SAVED -> Unit
+        AccountKeyStanding.APPROVED -> note_account_key_use(recipient, served.orEmpty())
+        AccountKeyStanding.UNPROVEN -> throw AccountKeyReviewException(recipient, served.orEmpty())
+    }
+    note_sent_contact(recipient, served)
+}
+
+enum class AttachmentKeyVerdict { ALLOWED, UNCONFIRMED, CHANGED, COMPARISON_REQUIRED }
 
 suspend fun attachment_key_verdict(
     pins: RatchetIdentityPinStore,
@@ -252,12 +285,12 @@ suspend fun attachment_key_verdict(
     known_contact: Boolean,
 ): AttachmentKeyVerdict {
     val owner_pin = pins.owner_key_pin(recipient)?.takeIf { it.isNotBlank() }
-    val expected = owner_pin ?: pins.attachment_key_pin(recipient)?.takeIf { it.isNotBlank() }
-    if (expected == null) {
-        if (known_contact) return AttachmentKeyVerdict.UNCONFIRMED
-        served?.let { pins.save_attachment_key_if_absent(recipient, it) }
-        return AttachmentKeyVerdict.ALLOWED
+    if (owner_pin != null && !owner_key_trusted(owner_pin, served)) return AttachmentKeyVerdict.CHANGED
+    val is_expected = known_contact || !pins.attachment_key_pin(recipient).isNullOrBlank()
+    if (served == null && is_expected) return AttachmentKeyVerdict.UNCONFIRMED
+    return if (pins.requires_comparison(recipient, account_key_only = true)) {
+        AttachmentKeyVerdict.COMPARISON_REQUIRED
+    } else {
+        AttachmentKeyVerdict.ALLOWED
     }
-    if (owner_key_trusted(expected, served)) return AttachmentKeyVerdict.ALLOWED
-    return if (owner_pin == null) AttachmentKeyVerdict.UNCONFIRMED else AttachmentKeyVerdict.CHANGED
 }

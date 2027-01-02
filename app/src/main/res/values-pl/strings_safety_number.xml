@@ -15,4 +15,7 @@
     <string name="safety_number_save_failed">Weryfikacja nie została zapisana. Spróbuj ponownie.</string>
     <string name="safety_number_compare">Porównaj numery bezpieczeństwa</string>
     <string name="safety_number_key_unconfirmed">Weryfikacja nie została zapisana, ponieważ nie udało się potwierdzić klucza tego kontaktu. Spróbuj ponownie później.</string>
+    <string name="safety_number_clear_detail">Jeśli usuniesz weryfikację, możesz wysyłać do %1$s bez porównywania numerów bezpieczeństwa. Usunięcie nie potwierdza nowego klucza.</string>
+    <string name="safety_number_unbound_remove">Aster nie może powiązać obecnego klucza szyfrowania %1$s z kontem, więc nie możesz go zweryfikować. Aby nie pojawiała się prośba o porównanie, usuń weryfikację.</string>
+    <string name="outbox_failed_reason_compare">Numer bezpieczeństwa %1$s trzeba porównać ponownie, więc ta wiadomość nie została wysłana.</string>
 </resources>

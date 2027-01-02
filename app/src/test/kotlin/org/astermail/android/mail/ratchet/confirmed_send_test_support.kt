@@ -48,7 +48,7 @@ suspend fun seal_internal_body_granted(
     seal_ratchet: suspend (without_one_time: Boolean) -> String?,
     seal_pgp: suspend () -> String,
     warn: (String) -> Unit = {},
-    is_known_recipient: (String) -> Boolean = { false },
+    is_known_recipient: suspend (String) -> Boolean = { false },
 ): String? = withContext(PostQuantumConsent(recipients.associateWith { NO_BUNDLE_IDENTITY })) {
     seal_internal_body(recipients, allow_non_post_quantum, seal_ratchet, seal_pgp, warn, is_known_recipient)
 }

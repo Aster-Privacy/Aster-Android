@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_review_title">Versleutelingssleutel niet bevestigd</string>
+    <string name="key_review_message">Dit apparaat heeft de versleutelingssleutel van %1$s niet bevestigd. Vergelijk de vingerafdruk op een andere manier met deze persoon voordat je doorgaat.</string>
+    <string name="key_review_detail">Huidige vingerafdruk van %1$s:</string>
+    <string name="key_review_confirm">Sleutel vertrouwen</string>
+    <string name="key_review_first_files_title">Voor het eerst bestanden verzenden</string>
+    <string name="key_review_first_files_message">Je hebt vanaf dit apparaat nog geen bestanden naar %1$s verzonden. Als je eerst de versleutelingssleutel wilt controleren, vergelijk je de vingerafdruk op een andere manier met deze persoon. Je kunt ook doorgaan zonder te vergelijken.</string>
+    <string name="key_review_earlier_contact_title">Controleer de sleutel voordat je bestanden verzendt</string>
+    <string name="key_review_earlier_contact_message">Als je de versleutelingssleutel van %1$s wilt controleren, vergelijk je de vingerafdruk op een andere manier met deze persoon. Je kunt ook doorgaan zonder te vergelijken. Aster Mail vraagt dit mogelijk één keer voor een contact dat je vóór deze update had.</string>
+</resources>

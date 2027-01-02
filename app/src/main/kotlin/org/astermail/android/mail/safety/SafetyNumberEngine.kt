@@ -32,6 +32,39 @@ enum class SafetyNumberState {
     CHANGED,
 }
 
+enum class SafetyNumberComparison {
+    SAVED,
+    UNCONFIRMABLE,
+    FAILED,
+}
+
+enum class SafetyNumberHold {
+    NONE,
+    COMPARE,
+    REMOVE,
+}
+
+enum class SafetyNumberAction {
+    SEND_AGAIN,
+    COMPARE,
+    REMOVE,
+}
+
+fun safety_number_actions(
+    view: SafetyNumberView?,
+    is_held: Boolean,
+    can_remove: Boolean,
+    from_send: Boolean,
+): List<SafetyNumberAction> = when {
+    from_send && !is_held -> listOf(SafetyNumberAction.SEND_AGAIN)
+    is_held && view?.can_compare != true -> listOf(SafetyNumberAction.REMOVE)
+    is_held -> listOf(SafetyNumberAction.COMPARE, SafetyNumberAction.REMOVE)
+    view == null -> if (can_remove) listOf(SafetyNumberAction.REMOVE) else emptyList()
+    view.state == SafetyNumberState.VERIFIED -> listOf(SafetyNumberAction.REMOVE)
+    can_remove -> listOf(SafetyNumberAction.COMPARE, SafetyNumberAction.REMOVE)
+    else -> listOf(SafetyNumberAction.COMPARE)
+}
+
 data class SafetyNumberRecord(
     val own_fingerprint: String,
     val contact_fingerprint: String,
@@ -62,6 +95,7 @@ data class SafetyNumberView(
     val own_fingerprint: String,
     val contact_fingerprint: String,
     val unpinned_key: String?,
+    val can_compare: Boolean = true,
 )
 
 interface SafetyNumberSource {
@@ -81,6 +115,7 @@ interface SafetyNumberSource {
         user_confirmed: Boolean = false,
     ): IdentityProofStatus
     fun has_pending_change(email: String): Boolean = false
+    fun requires_comparison(email: String): Boolean = false
     fun now(): Long
 }
 
@@ -151,7 +186,7 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
                 null
             }
             val state = state_of(email, record, own, contact)
-                ?: SafetyNumberState.CHANGED.takeIf { checked == IdentityProofStatus.UNSIGNED }
+                ?: SafetyNumberState.CHANGED.takeIf { checked == IdentityProofStatus.UNSIGNED || is_held(email) }
                 ?: return@guarded null
             SafetyNumberView(
                 email = email,
@@ -160,11 +195,55 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
                 own_fingerprint = own,
                 contact_fingerprint = contact,
                 unpinned_key = if (pinned == null) published.armored_public_key else null,
+                can_compare = !is_unconfirmable(checked),
             )
         }
     }
 
-    suspend fun mark_verified(view: SafetyNumberView): Boolean = guarded {
+    suspend fun mark_verified(view: SafetyNumberView): Boolean = compare(view) == SafetyNumberComparison.SAVED
+
+    suspend fun compare(view: SafetyNumberView): SafetyNumberComparison {
+        var proof: IdentityProofStatus? = null
+        val saved = save_comparison(view) { proof = it }
+        return when {
+            saved -> SafetyNumberComparison.SAVED
+            is_unconfirmable(proof) -> SafetyNumberComparison.UNCONFIRMABLE
+            else -> SafetyNumberComparison.FAILED
+        }
+    }
+
+    fun is_held(raw_email: String): Boolean {
+        val email = normalize_email(raw_email) ?: return false
+        return runCatching { source.requires_comparison(email) }.getOrDefault(true)
+    }
+
+    suspend fun check_hold(raw_email: String): SafetyNumberHold {
+        val email = normalize_email(raw_email) ?: return SafetyNumberHold.NONE
+        if (!is_held(email)) return SafetyNumberHold.NONE
+        val proof = guarded {
+            (source.contact_pin(email) as? SafetyNumberContactPin.Found)
+                ?.let { normalize_fingerprint(it.fingerprint) }
+                ?.let { source.confirm_identity(email, it) }
+        }
+        return when {
+            !is_held(email) -> SafetyNumberHold.NONE
+            is_unconfirmable(proof) -> SafetyNumberHold.REMOVE
+            else -> SafetyNumberHold.COMPARE
+        }
+    }
+
+    private fun is_unconfirmable(proof: IdentityProofStatus?): Boolean =
+        proof == IdentityProofStatus.UNSIGNED || proof == IdentityProofStatus.UNPUBLISHED
+
+    fun is_record_unreadable(raw_email: String): Boolean {
+        val email = normalize_email(raw_email) ?: return false
+        return runCatching { source.read_record(email) }.getOrNull() == SafetyNumberRecordRead.Unreadable
+    }
+
+    private suspend fun save_comparison(
+        view: SafetyNumberView,
+        on_proof: (IdentityProofStatus) -> Unit,
+    ): Boolean = guarded {
         if (view.unpinned_key != null) {
             val served = source.fingerprint_of(view.unpinned_key)?.let { normalize_fingerprint(it) }
             if (served != view.contact_fingerprint) return@guarded false
@@ -176,13 +255,13 @@ class SafetyNumberEngine(private val source: SafetyNumberSource) {
         }
         if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
         if (source.has_pending_change(view.email)) {
-            source.confirm_identity(view.email, pinned, user_confirmed = true)
+            on_proof(source.confirm_identity(view.email, pinned, user_confirmed = true))
             if (source.has_pending_change(view.email)) return@guarded false
         }
         val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
         if (own == null || own != view.own_fingerprint) return@guarded false
         if (source.identity_status(view.email, pinned) != IdentityProofStatus.CONFIRMED &&
-            source.confirm_identity(view.email, pinned) != IdentityProofStatus.CONFIRMED
+            source.confirm_identity(view.email, pinned).also(on_proof) != IdentityProofStatus.CONFIRMED
         ) {
             return@guarded false
         }
