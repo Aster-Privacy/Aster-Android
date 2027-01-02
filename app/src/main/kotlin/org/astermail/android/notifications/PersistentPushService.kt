@@ -397,17 +397,20 @@ class PersistentPushService : Service() {
         }
     }
 
-    private fun end_active_link() {
+    private fun end_active_link(marker: Long, token: String?) {
+        if (generation.get() != marker) return
         if (linked_other_accounts().isEmpty()) {
             stop_cleanly()
             return
         }
-        ended_token = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
-        generation.incrementAndGet()
+        if (!generation.compareAndSet(marker, marker + 1)) return
+        ended_token = token
         reconnect_job?.cancel()
         reconnect_attempt = 0
         close_socket()
         sync_other_links()
+        val saved = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
+        if (!saved.isNullOrBlank() && saved != token) connect()
     }
 
     private fun has_network(): Boolean {
@@ -427,7 +430,7 @@ class PersistentPushService : Service() {
         connect_job = scope.launch {
             val token = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
             if (token.isNullOrBlank()) {
-                end_active_link()
+                end_active_link(generation.get(), null)
                 return@launch
             }
             if (token == ended_token) return@launch
@@ -470,10 +473,10 @@ class PersistentPushService : Service() {
         runCatching { current?.cancel() }
     }
 
-    private fun stop_for_suspension() {
+    private fun stop_for_suspension(marker: Long, token: String) {
         reconnect_job?.cancel()
         AuthEventBus.emit_suspended()
-        end_active_link()
+        end_active_link(marker, token)
     }
 
     private fun stop_cleanly() {
@@ -624,13 +627,13 @@ class PersistentPushService : Service() {
                 "auth_error" -> {
                     authenticated = false
                     if (org.astermail.android.mail.is_suspended_refusal(text)) {
-                        stop_for_suspension()
+                        stop_for_suspension(marker, token)
                         return
                     }
                     runCatching { webSocket.close(NORMAL_CLOSURE, null) }
-                    recover_session()
+                    recover_session(marker, token)
                 }
-                "session_revoked" -> end_active_link()
+                "session_revoked" -> end_active_link(marker, token)
                 "ping" -> runCatching { webSocket.send(PONG_FRAME) }
                 "new_mail" -> deliver_new_mail()
                 "new_reaction" -> deliver_reaction(text)
@@ -673,7 +676,7 @@ class PersistentPushService : Service() {
             heartbeat_job?.cancel()
             val body = org.astermail.android.mail.upgrade_refusal_body(response)
             if (org.astermail.android.mail.is_suspended_upgrade_refusal(response?.code, body)) {
-                stop_for_suspension()
+                stop_for_suspension(marker, token)
                 return
             }
             schedule_reconnect()
@@ -687,7 +690,7 @@ class PersistentPushService : Service() {
         }
     }
 
-    private fun recover_session() {
+    private fun recover_session(marker: Long, token: String) {
         val now = System.currentTimeMillis()
         if (now - last_refresh_attempt_ms < REFRESH_COOLDOWN_MS) {
             schedule_reconnect()
@@ -705,8 +708,9 @@ class PersistentPushService : Service() {
             } else {
                 runCatching { refresher.refresh() }.getOrDefault(RefreshOutcome.Transient)
             }
+            if (generation.get() != marker) return@launch
             if (outcome == RefreshOutcome.AuthFailed) {
-                end_active_link()
+                end_active_link(marker, token)
             } else {
                 schedule_reconnect()
             }

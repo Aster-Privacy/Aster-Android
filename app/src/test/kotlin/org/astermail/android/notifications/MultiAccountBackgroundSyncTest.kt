@@ -221,6 +221,16 @@ class MultiAccountBackgroundSyncTest {
     }
 
     @Test
+    fun a_check_that_takes_too_long_ends_without_cancelling_the_caller() = kotlinx.coroutines.test.runTest {
+        register(active_id)
+        MailPollingWorker.check_other_accounts(application, 1_000_000L, setOf(other_id)) {
+            kotlinx.coroutines.delay(600_000L)
+            1
+        }
+        assertTrue(testScheduler.currentTime < 60_000L)
+    }
+
+    @Test
     fun a_wake_is_ignored_when_notifications_are_off() = runBlocking {
         register(active_id)
         application.getSharedPreferences("mail_polling_prefs", Context.MODE_PRIVATE)

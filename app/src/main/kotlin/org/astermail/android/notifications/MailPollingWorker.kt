@@ -48,6 +48,7 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.MainActivity
 import org.astermail.android.R
 import org.astermail.android.api.ApiClient
@@ -1656,7 +1657,7 @@ class MailPollingWorker(
             }
             for (account_id in accounts.filter { only == null || it in only }) {
                 val notifiable = try {
-                    fetch_notifiable(account_id)
+                    withTimeoutOrNull(OTHER_ACCOUNT_FETCH_TIMEOUT_MS) { fetch_notifiable(account_id) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
@@ -1680,9 +1681,7 @@ class MailPollingWorker(
             val session = org.astermail.android.contacts.sync.open_contact_sync_session(context, account_id)
                 ?: return null
             return session.use {
-                val stats = kotlinx.coroutines.withTimeout(OTHER_ACCOUNT_FETCH_TIMEOUT_MS) {
-                    MailApiImpl(it.client).get_stats()
-                }
+                val stats = MailApiImpl(it.client).get_stats()
                 stats.notifiable ?: stats.inbox
             }
         }
