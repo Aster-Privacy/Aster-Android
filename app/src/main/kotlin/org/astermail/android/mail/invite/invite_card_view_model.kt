@@ -172,6 +172,13 @@ private fun invite_toast_message(kind: invite_toast_kind): Int = when (kind) {
     invite_toast_kind.reply_send_failed -> R.string.itip_invite_card_reply_send_failed
 }
 
+internal fun shown_invite_toast(
+    kind: invite_toast_kind?,
+    reply_limited: Boolean,
+    asks_to_compare: Boolean,
+): invite_toast_kind? =
+    kind?.takeUnless { it == invite_toast_kind.reply_send_failed && (reply_limited || asks_to_compare) }
+
 internal fun invite_reply_failure_text(context: Context, failure: Throwable, fallback: String): String {
     val causes = generateSequence(failure) { it.cause }.take(8).toList()
     causes.filterIsInstance<PostQuantumUnavailableException>().firstOrNull()?.let { refusal ->
@@ -508,12 +515,12 @@ class invite_card_view_model @Inject constructor(
                     next_state
                 }
             }
-            outcome.toast
-                ?.takeUnless { it == invite_toast_kind.reply_send_failed && reply_limited }
+            val contact = org.astermail.android.mail.comparison_contact_of(outcome.failure)
+                ?.takeIf { token == generation }
+            shown_invite_toast(outcome.toast, reply_limited, contact != null)
                 ?.let { toast(it, outcome.failure) }
             reply_limited = false
-            val contact = org.astermail.android.mail.comparison_contact_of(outcome.failure)
-            if (contact != null && token == generation) {
+            if (contact != null) {
                 compared_response = next
                 _state.update { it.copy(compare_contact = contact) }
             }

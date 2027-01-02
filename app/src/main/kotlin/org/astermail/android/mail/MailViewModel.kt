@@ -673,9 +673,12 @@ class MailViewModel @Inject constructor(
                             }
                         }
                     } else {
-                        deliver(reaction_error_text(outcome.error, R.string.reaction_failed))
-                        comparison_contact_of(outcome.error)?.let { contact ->
-                            viewModelScope.launch(Dispatchers.Main) { on_comparison_required?.invoke(contact) }
+                        val contact = comparison_contact_of(outcome.error)
+                        if (contact != null && on_comparison_required != null) {
+                            viewModelScope.launch(Dispatchers.Main) { on_comparison_required(contact) }
+                            deliver(null)
+                        } else {
+                            deliver(reaction_error_text(outcome.error, R.string.reaction_failed))
                         }
                     }
                 }
