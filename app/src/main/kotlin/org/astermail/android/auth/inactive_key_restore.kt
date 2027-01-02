@@ -207,9 +207,10 @@ fun merge_previous_ratchet_keys_reporting(
     val held = (0 until (existing?.length() ?: 0)).mapNotNull { existing?.optJSONObject(it) }
     val merged = entries_to_add(emptyList(), held).toMutableList()
     val added = entries_to_add(merged, recovered)
-    if (fits_ratchet_history(merged + added)) return MergedRatchetKeys(JSONArray(merged + added), 0)
+    val unnamed = recovered.count { ratchet_entry_identity(it) == null && it.optString("ratchet_signed_prekey", "").isNotBlank() }
+    if (fits_ratchet_history(merged + added)) return MergedRatchetKeys(JSONArray(merged + added), unnamed)
 
-    var dropped = 0
+    var dropped = unnamed
     for (entry in added) {
         if (fits_ratchet_history(merged + entry)) merged.add(entry) else dropped += 1
     }

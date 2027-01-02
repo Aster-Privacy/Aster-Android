@@ -329,6 +329,15 @@ class InactiveKeyRestoreTest {
     }
 
     @Test
+    fun reports_a_restored_set_that_has_only_a_signed_prekey() {
+        val unnamed = JSONObject().put("ratchet_signed_prekey", private_jwk("prekey"))
+        val merged = merge_previous_ratchet_keys_reporting(JSONArray(), listOf(full_set(), unnamed, JSONObject()))
+
+        assertEquals(listOf(full_set().toString()), texts(merged.keys))
+        assertEquals(1, merged.dropped)
+    }
+
+    @Test
     fun a_stored_set_with_another_private_key_does_not_count_as_stored() {
         fun vault(set: JSONObject) = recovered_vault().put("ratchet_previous_keys", JSONArray().put(set))
 
