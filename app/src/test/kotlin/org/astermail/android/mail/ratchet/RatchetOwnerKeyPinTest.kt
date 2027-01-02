@@ -593,6 +593,7 @@ class RatchetOwnerKeyPinTest {
 
     @Test
     fun `a contact of an earlier account at this address is reviewed once`() = runTest {
+        sign_in("user_0")
         val conversation = X3dh.derive_conversation_id("me@astermail.org", contact)
         val saves = mapOf<String, suspend () -> Unit>(
             "account key" to { store.pin_owner_key_if_absent(contact, "AAAA") },
@@ -717,8 +718,11 @@ class RatchetOwnerKeyPinTest {
         assertEquals(AccountKeyStanding.UNPROVEN, standing())
         assertEquals(AccountKeyStanding.UNPROVEN, store.file_key_standing(contact, "AAAA"))
         assertTrue(store.approve_account_key("user_1", contact, "AAAA"))
-        assertFalse(store.awaits_return_review(contact))
         assertEquals(AccountKeyStanding.APPROVED, standing())
+        store.settle_account_key("user_1", contact, "AAAA")
+        store.mark_sent_to(contact, "AAAA")
+        assertFalse(store.awaits_return_review(contact))
+        assertEquals(AccountKeyStanding.PROVEN, standing())
     }
 
     @Test
