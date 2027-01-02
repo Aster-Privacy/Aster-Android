@@ -27,6 +27,8 @@ import org.json.JSONObject
 
 const val max_retained_ratchet_key_sets = 32
 const val ratchet_history_max_bytes = 480 * 1024
+const val vault_max_bytes = 720 * 1024
+const val key_history_full = "key_history_full"
 
 private val retained_key_fields = listOf(
     "ratchet_identity_key",
@@ -211,6 +213,20 @@ fun entries_with_missing_secrets(
 
 fun fits_ratchet_history(entries: List<JSONObject>): Boolean =
     entries.size <= max_retained_ratchet_key_sets || entries.sumOf { entry_bytes(it) } <= ratchet_history_max_bytes
+
+private fun ratchet_history_of(vault: JSONObject): List<JSONObject> {
+    val stored = vault.optJSONArray("ratchet_previous_keys") ?: return emptyList()
+    return (0 until stored.length()).mapNotNull { stored.optJSONObject(it) }
+}
+
+fun outgrows_ratchet_history(next: JSONObject, server: JSONObject): Boolean {
+    val entries = ratchet_history_of(next)
+    val held = ratchet_history_of(server)
+    if (fits_ratchet_history(entries)) return false
+    if (entries.sumOf { entry_bytes(it) } <= held.sumOf { entry_bytes(it) }) return false
+    if (entries_with_missing_secrets(held + stored_key_entry(server), entries).isNotEmpty()) return true
+    return next.toString().toByteArray(Charsets.UTF_8).size > vault_max_bytes
+}
 
 fun cap_retained_ratchet_keys(entries: List<JSONObject>, limit: Int = max_retained_ratchet_key_sets): List<JSONObject> {
     val kept = entries.toMutableList()

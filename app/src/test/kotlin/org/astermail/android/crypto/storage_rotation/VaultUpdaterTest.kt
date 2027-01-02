@@ -168,6 +168,68 @@ class VaultUpdaterTest {
         assertEquals(listOf("refresh", "seal", "refresh", "seal"), events)
     }
 
+    private fun key_set(name: String): JSONObject = JSONObject()
+        .put("ratchet_identity_key", "${name}_key".padEnd(5500, '.'))
+        .put("ratchet_identity_public", "${name}_public")
+        .put("ratchet_signed_prekey", "${name}_prekey")
+        .put("ratchet_signed_prekey_public", "${name}_prekey_public")
+
+    private fun history(vararg first: String, count: Int): JSONArray = JSONArray().also { list ->
+        first.forEach { list.put(key_set(it)) }
+        repeat(count) { list.put(key_set("held_$it")) }
+    }
+
+    private fun vault_with_history(current: String, history: JSONArray): JSONObject =
+        key_set(current).put("identity_key", "identity").put("ratchet_previous_keys", history)
+
+    private fun replace_set(vault: JSONObject, history: JSONArray): VaultEdit {
+        key_set("renewed").let { set -> set.keys().forEach { vault.put(it, set.get(it)) } }
+        vault.put("ratchet_previous_keys", history)
+        return VaultEdit.CHANGED
+    }
+
+    @Test
+    fun a_full_history_grows_only_by_the_set_a_save_replaces() = runBlocking {
+        val server = Server(vault_with_history("current", history(count = 87)))
+
+        val unrelated = updater(server).update { draft ->
+            replace_set(draft.vault, history("current", "unrelated", count = 87))
+        }
+        assertEquals("key_history_full", (unrelated as VaultUpdateOutcome.Failed).reason)
+        assertEquals(0, server.puts)
+
+        val replaced = updater(server).update { draft ->
+            replace_set(draft.vault, history("current", count = 87))
+        }
+        assertTrue(replaced is VaultUpdateOutcome.Written)
+        assertEquals(88, server.vault.getJSONArray("ratchet_previous_keys").length())
+    }
+
+    @Test
+    fun a_save_that_keeps_a_long_history_as_it_is_goes_through() = runBlocking {
+        val server = Server(vault_with_history("current", history(count = 140)))
+
+        val outcome = updater(server).update { draft ->
+            draft.vault.put("future_field", "next")
+            VaultEdit.CHANGED
+        }
+
+        assertTrue(outcome is VaultUpdateOutcome.Written)
+        assertEquals(140, server.vault.getJSONArray("ratchet_previous_keys").length())
+    }
+
+    @Test
+    fun a_replaced_set_is_refused_when_the_whole_vault_would_be_too_large() = runBlocking {
+        val server = Server(vault_with_history("current", history(count = 135)))
+
+        val outcome = updater(server).update { draft ->
+            replace_set(draft.vault, history("current", count = 135))
+        }
+
+        assertEquals("key_history_full", (outcome as VaultUpdateOutcome.Failed).reason)
+        assertEquals(0, server.puts)
+    }
+
     @Test
     fun a_vault_write_sends_only_the_random_storage_key_id() = runBlocking {
         val server = Server(rotated_vault())

@@ -41,6 +41,8 @@ import org.astermail.android.mail.SCHEDULED_UNTAGGED_FIELD
 import org.astermail.android.mail.earliest_scheduled_untagged
 import org.astermail.android.mail.merge_mail_legacy_retired_marker
 import org.astermail.android.mail.ratchet.LaneReplay
+import org.astermail.android.mail.ratchet.key_history_full
+import org.astermail.android.mail.ratchet.outgrows_ratchet_history
 import org.astermail.android.mail.ratchet.require_publish_owner
 import org.astermail.android.storage.RetiredStorageKeys
 import org.json.JSONArray
@@ -405,6 +407,7 @@ class VaultUpdater(
             VaultEdit.UNCHANGED -> return@withLock VaultUpdateOutcome.Unchanged(server)
             VaultEdit.CHANGED -> Unit
         }
+        if (outgrows_ratchet_history(next, server)) return@withLock VaultUpdateOutcome.Failed(key_history_full)
         preserve_vault_fields(server, next, local_keys(), false, now())
         stamp(next, server)
         val sealed = seal_for_send(next, snapshot.vault_kdf_iterations)
@@ -451,6 +454,7 @@ class VaultUpdater(
             if (allow_storage_key_change && snapshot.vault_sha256 == null) {
                 return VaultUpdateOutcome.Failed(VAULT_CAS_UNSUPPORTED)
             }
+            if (outgrows_ratchet_history(next, server)) return VaultUpdateOutcome.Failed(key_history_full)
             preserve_vault_fields(server, next, local_keys(), allow_storage_key_change, now())
             stamp(next, server)
             val iterations = target_iterations(snapshot, allow_storage_key_change)
