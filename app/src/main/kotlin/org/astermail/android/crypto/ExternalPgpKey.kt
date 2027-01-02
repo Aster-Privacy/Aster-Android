@@ -30,6 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import org.astermail.android.api.security.ReauthProofRequest
 import org.astermail.android.settings.reauth_demand_of
@@ -248,6 +249,9 @@ class ExternalPgpKeyStore @Inject constructor(
     @Volatile
     internal var now_ms: () -> Long = { System.currentTimeMillis() }
 
+    private val loads_running = java.util.concurrent.atomic.AtomicInteger(0)
+    private val load_count = MutableStateFlow(0L)
+
     private val _info = MutableStateFlow(read_cached_info())
     val info: StateFlow<ExternalPgpKeyInfo?> = _info.asStateFlow()
 
@@ -255,7 +259,21 @@ class ExternalPgpKeyStore @Inject constructor(
         session_key_store.add_clear_listener { forget() }
     }
 
+    fun load_events(): StateFlow<Long> = load_count.asStateFlow()
+
+    fun is_loading(): Boolean = loads_running.get() > 0
+
     suspend fun load(force: Boolean = false) {
+        loads_running.incrementAndGet()
+        try {
+            load_key(force)
+        } finally {
+            loads_running.decrementAndGet()
+            load_count.update { it + 1 }
+        }
+    }
+
+    private suspend fun load_key(force: Boolean) {
         if (!force && now_ms() < unavailable_until) {
             if (_info.value == null) _info.value = read_cached_info()
             ensure_unlocked()

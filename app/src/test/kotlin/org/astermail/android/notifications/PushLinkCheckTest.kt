@@ -122,4 +122,12 @@ class PushLinkCheckTest {
         val notifier = check(cached_unread = 5, unread = 5)
         coVerify(exactly = 0) { notifier.notify_for_new_mail(any(), any(), any(), any()) }
     }
+
+    @Test
+    fun a_late_end_of_an_older_session_does_not_end_the_newer_one() {
+        assertTrue(has_newer_session(ended = "old", saved = "new"))
+        assertFalse(has_newer_session(ended = "old", saved = "old"))
+        assertFalse(has_newer_session(ended = "old", saved = null))
+        assertFalse(has_newer_session(ended = null, saved = ""))
+    }
 }

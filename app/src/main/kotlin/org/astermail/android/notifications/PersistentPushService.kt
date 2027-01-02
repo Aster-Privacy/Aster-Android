@@ -47,6 +47,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -148,6 +149,24 @@ class PersistentPushService : Service() {
 
     private var link_check_registered = false
 
+    private val other_links by lazy {
+        other_account_links(
+            scope = scope,
+            client = ws_client,
+            url = websocket_url(),
+            session = other_account_session(applicationContext),
+            on_change = {
+                acquire_wake_lock(OTHER_WAKE_LOCK_MS)
+                other_wakes.add(it)
+            },
+        )
+    }
+
+    private val other_wakes = account_wakes { check_other_accounts(it) }
+
+    @Volatile
+    private var ended_token: String? = null
+
     private val ws_client: OkHttpClient by lazy {
         val specs = if (BuildConfig.API_BASE_URL.startsWith("http://")) {
             listOf(ConnectionSpec.CLEARTEXT, ConnectionSpec.MODERN_TLS)
@@ -175,6 +194,7 @@ class PersistentPushService : Service() {
         register_link_check()
         scope.launch { fetch_requests.consumeEach { fetch_and_notify() } }
         scope.launch { catch_up_requests.consumeEach { catch_up() } }
+        scope.launch { other_wakes.run() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -198,9 +218,11 @@ class PersistentPushService : Service() {
         }
         if (intent?.getBooleanExtra("account_changed", false) == true) {
             generation.incrementAndGet()
+            ended_token = null
             close_socket()
         }
         if (!authenticated) connect()
+        sync_other_links()
         return START_STICKY
     }
 
@@ -273,7 +295,10 @@ class PersistentPushService : Service() {
             override fun onAvailable(network: Network) {
                 if (!is_allowed(this@PersistentPushService)) return
                 reconnect_attempt = 0
-                if (!link_usable(authenticated, opened_on, network.networkHandle, silent_for_ms())) connect()
+                if (!link_usable(authenticated, opened_on, network.networkHandle, silent_for_ms())) {
+                    connect()
+                    other_links.reopen()
+                }
             }
 
             override fun onLost(network: Network) {
@@ -339,6 +364,8 @@ class PersistentPushService : Service() {
         val lock = acquire_wake_lock(WAKE_LOCK_TIMEOUT_MS)
         scope.launch {
             delay(LINK_CHECK_SETTLE_MS)
+            sync_other_links()
+            scope.launch { check_other_accounts() }
             if (link_usable(authenticated, opened_on, default_network(), silent_for_ms())) {
                 release_wake_lock(lock)
                 return@launch
@@ -346,6 +373,45 @@ class PersistentPushService : Service() {
             reconnect_attempt = 0
             connect()
         }
+    }
+
+    private fun linked_other_accounts(): List<String> =
+        runCatching { UnifiedPushState.unregistered_other_accounts(applicationContext) }.getOrDefault(emptyList())
+
+    private fun sync_other_links() {
+        scope.launch { other_links.sync(linked_other_accounts()) }
+    }
+
+    private suspend fun check_other_accounts(only: Set<String>? = null) {
+        if (!is_allowed(this)) return
+        val lock = acquire_wake_lock(FETCH_WAKE_LOCK_TIMEOUT_MS)
+        try {
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+                MailPollingWorker.check_other_accounts(applicationContext, only = only)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+        } finally {
+            release_wake_lock(lock)
+        }
+    }
+
+    private fun end_active_link(marker: Long, token: String?) {
+        if (generation.get() != marker) return
+        val saved = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
+        val has_newer_session = has_newer_session(ended = token, saved = saved)
+        if (!has_newer_session && linked_other_accounts().isEmpty()) {
+            stop_cleanly()
+            return
+        }
+        if (!generation.compareAndSet(marker, marker + 1)) return
+        ended_token = token
+        reconnect_job?.cancel()
+        reconnect_attempt = 0
+        close_socket()
+        sync_other_links()
+        if (has_newer_session) connect()
     }
 
     private fun has_network(): Boolean {
@@ -365,9 +431,10 @@ class PersistentPushService : Service() {
         connect_job = scope.launch {
             val token = runCatching { TokenStore(applicationContext).access_token }.getOrNull()
             if (token.isNullOrBlank()) {
-                stop_cleanly()
+                end_active_link(generation.get(), null)
                 return@launch
             }
+            if (token == ended_token) return@launch
             if (!has_network()) {
                 val wait_for_network = org.astermail.android.api.network.should_wait_for_network(
                     has_network = false,
@@ -407,10 +474,10 @@ class PersistentPushService : Service() {
         runCatching { current?.cancel() }
     }
 
-    private fun stop_for_suspension() {
+    private fun stop_for_suspension(marker: Long, token: String) {
         reconnect_job?.cancel()
         AuthEventBus.emit_suspended()
-        stop_cleanly()
+        end_active_link(marker, token)
     }
 
     private fun stop_cleanly() {
@@ -561,13 +628,13 @@ class PersistentPushService : Service() {
                 "auth_error" -> {
                     authenticated = false
                     if (org.astermail.android.mail.is_suspended_refusal(text)) {
-                        stop_for_suspension()
+                        stop_for_suspension(marker, token)
                         return
                     }
                     runCatching { webSocket.close(NORMAL_CLOSURE, null) }
-                    recover_session()
+                    recover_session(marker, token)
                 }
-                "session_revoked" -> stop_cleanly()
+                "session_revoked" -> end_active_link(marker, token)
                 "ping" -> runCatching { webSocket.send(PONG_FRAME) }
                 "new_mail" -> deliver_new_mail()
                 "new_reaction" -> deliver_reaction(text)
@@ -610,7 +677,7 @@ class PersistentPushService : Service() {
             heartbeat_job?.cancel()
             val body = org.astermail.android.mail.upgrade_refusal_body(response)
             if (org.astermail.android.mail.is_suspended_upgrade_refusal(response?.code, body)) {
-                stop_for_suspension()
+                stop_for_suspension(marker, token)
                 return
             }
             schedule_reconnect()
@@ -624,7 +691,7 @@ class PersistentPushService : Service() {
         }
     }
 
-    private fun recover_session() {
+    private fun recover_session(marker: Long, token: String) {
         val now = System.currentTimeMillis()
         if (now - last_refresh_attempt_ms < REFRESH_COOLDOWN_MS) {
             schedule_reconnect()
@@ -642,8 +709,9 @@ class PersistentPushService : Service() {
             } else {
                 runCatching { refresher.refresh() }.getOrDefault(RefreshOutcome.Transient)
             }
+            if (generation.get() != marker) return@launch
             if (outcome == RefreshOutcome.AuthFailed) {
-                stop_cleanly()
+                end_active_link(marker, token)
             } else {
                 schedule_reconnect()
             }
@@ -661,6 +729,7 @@ class PersistentPushService : Service() {
         private const val WAKE_LOCK_TAG = "aster:persistent_push"
         private const val WAKE_LOCK_TIMEOUT_MS = 30_000L
         private const val FETCH_TIMEOUT_MS = 90_000L
+        private const val OTHER_WAKE_LOCK_MS = 20_000L
         private const val FETCH_WAKE_LOCK_TIMEOUT_MS = 100_000L
         private const val MIN_RECONNECT_DELAY_MS = 5_000L
         private const val MAX_RECONNECT_DELAY_MS = 300_000L

@@ -84,6 +84,23 @@ class ExternalPgpKeyStoreTest {
     }
 
     @Test
+    fun rows_are_told_when_a_load_ends() = runTest {
+        val store = store()
+        var loading_during_fetch = false
+        coEvery { api.get_external_pgp_key() } answers {
+            loading_during_fetch = store.is_loading()
+            row(published = true)
+        }
+
+        assertFalse(store.is_loading())
+        store.load()
+
+        assertTrue(loading_during_fetch)
+        assertFalse(store.is_loading())
+        assertEquals(1L, store.load_events().value)
+    }
+
+    @Test
     fun an_unpublished_key_still_decrypts_but_never_signs() = runTest {
         coEvery { api.get_external_pgp_key() } returns row(published = false)
         val store = store()

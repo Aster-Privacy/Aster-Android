@@ -79,4 +79,46 @@ class EnvelopeHealAfterKeyChangeTest {
         assertFalse(result.envelope!!.is_pgp_placeholder)
         assertTrue(result.envelope!!.body_text.contains("See attached"))
     }
+
+    @Test
+    fun a_key_refresh_for_one_account_does_not_hold_back_the_next_account() = runBlocking {
+        val passphrase = "correct horse".toCharArray()
+        val old_key = PgpKeyGenerator.generate("Me", "me@example.com", passphrase)
+        val new_key = PgpKeyGenerator.generate("Me", "me@example.com", passphrase)
+        val armored = PgpEncryptor.encrypt_to_keys(
+            "From: Alice <alice@example.com>\r\nSubject: Quarterly numbers\r\n" +
+                "Content-Type: text/plain\r\n\r\nSee attached",
+            listOf(new_key.armored_public_key),
+        )!!
+        val envelope = java.util.Base64.getEncoder().encodeToString(armored.toByteArray())
+        var identity = old_key.armored_private_key
+        var session = 1L
+        var refreshes = 0
+        val keys = pending_test_key_store()
+        every { keys.keys_settled() } returns true
+        every { keys.get_previous_keys() } returns emptyList()
+        every { keys.get_identity_key() } answers { identity }
+        every { keys.get_passphrase() } answers { "correct horse".toByteArray() }
+        every { keys.account_session_epoch() } answers { session }
+        val auth = mockk<AuthRepository>(relaxed = true)
+        coEvery { auth.try_refresh_vault_keys() } answers {
+            refreshes += 1
+            if (session == 2L) identity = new_key.armored_private_key
+            session == 2L
+        }
+        val repository = build_repository(keys, auth = auth)
+
+        val first = repository.decrypt_envelope_with_heal(envelope, null)
+        repository.decrypt_envelope_with_heal(envelope, null)
+        assertTrue(first.envelope!!.is_pgp_placeholder)
+        assertTrue(refreshes == 1)
+
+        session = 2L
+        repository.clear_account_data()
+        val second = repository.decrypt_envelope_with_heal(envelope, null)
+
+        assertTrue(refreshes == 2)
+        assertFalse(second.envelope!!.is_pgp_placeholder)
+        assertTrue(second.envelope!!.body_text.contains("See attached"))
+    }
 }

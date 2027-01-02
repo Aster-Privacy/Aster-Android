@@ -3627,6 +3627,7 @@ class AuthRepository @Inject constructor(
                     extract_ratchet_keys(vault_obj)
                     merge_legacy_storage_keys(stretched)
                     changed = vault_keys_changed(before, vault_key_snapshot(session_key_store))
+                    if (changed) refresh_session_snapshot()
                 }
                 changed
             } finally {
