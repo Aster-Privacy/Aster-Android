@@ -56,6 +56,7 @@ private const val UPLOADED_FLAG_PREFIX = "uploaded_"
 private const val UPLOADED_GENERATION_PREFIX = "uploaded_generation_"
 private const val BUNDLE_UPLOAD_GENERATION = 5
 private val lane_report_waits_ms = listOf(5_000L, 60_000L, 600_000L)
+private const val LANE_RECHECK_WAIT_MS = 600_000L
 
 @Singleton
 class RatchetBootstrapService @Inject constructor(
@@ -76,6 +77,12 @@ class RatchetBootstrapService @Inject constructor(
     private val in_flight = AtomicBoolean(false)
     private val report_lock = kotlinx.coroutines.sync.Mutex()
     private val lane_report_queued = AtomicBoolean(false)
+
+    @Volatile
+    private var unsent_lane_report_user: String? = null
+
+    @Volatile
+    private var last_lane_recheck_at_ms: Long = 0L
     internal var lane_report_scope = CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
     )
@@ -190,7 +197,10 @@ class RatchetBootstrapService @Inject constructor(
         now_ms: () -> Long = { System.currentTimeMillis() },
     ) {
         val user_id = session_key_store.get_user_id() ?: return
-        if (is_bundle_confirmed(user_id)) return
+        if (is_bundle_confirmed(user_id)) {
+            recheck_lane_version(user_id, now_ms())
+            return
+        }
         synchronized(retry_job_lock) {
             val same_user = retry_user_id == user_id
             if (same_user && retry_job?.isActive == true) return
@@ -393,6 +403,14 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
+    private fun recheck_lane_version(user_id: String, now: Long) {
+        val store = lane_key_store?.get() ?: return
+        lane_report_scope.launch { runCatching { store.reopen_unreadable_rows() } }
+        if (unsent_lane_report_user != user_id || now - last_lane_recheck_at_ms in 0 until LANE_RECHECK_WAIT_MS) return
+        last_lane_recheck_at_ms = now
+        report_changed_lane_version()
+    }
+
     private fun report_changed_lane_version() {
         if (!lane_report_queued.compareAndSet(false, true)) return
         lane_report_scope.launch {
@@ -419,7 +437,7 @@ class RatchetBootstrapService @Inject constructor(
                     ?.takeIf { local_pq_identity_ready(session_key_store.get_ratchet_pq_identity_secret(), it) }
                     ?: return@withContext
                 val lane_version = report_capability(user_id, identity_public, pq_public, force = false, lane_change = true)
-                if (lane_version != 0 && capability_reporter.last_lane_version(user_id) == lane_version) return@withContext
+                if (lane_version != 0 && unsent_lane_report_user == null) return@withContext
             }
         }
     }
@@ -433,7 +451,11 @@ class RatchetBootstrapService @Inject constructor(
     ): Int = report_lock.withLock {
         lane_key_store?.get()?.on_version_change(::report_changed_lane_version)
         val lane_version = readable_lane_version(identity_public_b64)
-        if (lane_change && lane_version == 0) return@withLock 0
+        val is_known = lane_version != 0 && lane_key_store?.get()?.is_version_known(identity_public_b64) != false
+        if (lane_change && !is_known) {
+            unsent_lane_report_user = user_id.takeIf { lane_version == 0 }
+            return@withLock lane_version
+        }
         val capability = try {
             capability_reporter.report_if_due(
                 user_id,
@@ -444,6 +466,7 @@ class RatchetBootstrapService @Inject constructor(
                 ec_one_time_prekey_store.storage_available(),
                 jwt_session_id(token_store.refresh_token) ?: jwt_session_id(token_store.access_token),
                 lane_version,
+                is_known || lane_version == 0,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -454,6 +477,8 @@ class RatchetBootstrapService @Inject constructor(
         if (capability?.success == true) {
             registration_backup.reported(user_id, session_key_store.get_user_id())
         }
+        val is_sent = lane_version != 0 && (!is_known || capability_reporter.last_lane_version(user_id) == lane_version)
+        unsent_lane_report_user = user_id.takeIf { !is_sent }
         if (capability != null) {
             debug_log(
                 "envelope capability reported: min=${capability.min_supported_marker} " +

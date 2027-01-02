@@ -123,6 +123,7 @@ open class AddressIdentityDirectory @Inject constructor(
     private val listed_addresses = HashMap<String, List<String>>()
 
     private val refused_forms = HashMap<String, Long>()
+    private val lane_retry_at = HashMap<String, Long>()
 
     private fun refusal_key(form: String): String =
         AddressRefusalStore.key_of(session_key_store.get_user_id().orEmpty(), form)
@@ -150,6 +151,7 @@ open class AddressIdentityDirectory @Inject constructor(
             listed_addresses.clear()
         }
         synchronized(refused_forms) { refused_forms.clear() }
+        synchronized(lane_retry_at) { lane_retry_at.clear() }
         unsupported_until = 0L
         AddressIdentity.clear_cache()
     }
@@ -306,6 +308,9 @@ open class AddressIdentityDirectory @Inject constructor(
     private suspend fun ensure_address_lane_keys(forms: List<String>) {
         val store = lane_keys ?: return
         val source = current_source() ?: return
+        forms.firstOrNull()?.let { exact ->
+            synchronized(lane_retry_at) { lane_retry_at[exact] = now_ms() + INACTIVE_RETRY_MS }
+        }
         for (form in forms) {
             val derived = try {
                 AddressIdentity.derive_key_set(source, form)
@@ -348,6 +353,7 @@ open class AddressIdentityDirectory @Inject constructor(
         with_publish_owner(owner_source) { publish_entries(addresses) }
 
     private suspend fun publish_entries(addresses: List<String>) {
+        val round = lane_keys?.begin_address_round()
         val unique = addresses
             .map { AddressIdentity.normalize(it) }
             .filter { it.isNotEmpty() && !is_primary_address(it) }
@@ -355,12 +361,56 @@ open class AddressIdentityDirectory @Inject constructor(
         for (address in unique) {
             if (now_ms() < unsupported_until) return
             try {
-                address_entry_state(address)
+                if (address_entry_state(address) == AddressEntryState.ACTIVE) retry_unlisted_rows(address)
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Throwable) {
             }
         }
+        if (round != null) note_tried_rows(round)
+    }
+
+    private fun are_rows_tried(address: String): Boolean {
+        val store = lane_keys ?: return false
+        val source = current_source() ?: return false
+        return AddressIdentity.entry_forms(address).all { form ->
+            val derived = runCatching { AddressIdentity.derive_key_set(source, form) }.getOrNull()
+            derived == null || store.were_rows_tried(derived.identity_public)
+        }
+    }
+
+    private suspend fun retry_unlisted_rows(address: String) {
+        if (are_rows_tried(address)) return
+        val is_due = synchronized(lane_retry_at) { now_ms() >= (lane_retry_at[address] ?: 0L) }
+        if (is_due) ensure_address_lane_keys(AddressIdentity.entry_forms(address))
+    }
+
+    private fun note_tried_rows(round: Int) {
+        val store = lane_keys ?: return
+        val account_public = session_key_store.get_ratchet_identity_public_b64()?.takeIf { it.isNotBlank() } ?: return
+        if (session_key_store.get_user_email().isNullOrBlank() || now_ms() < unsupported_until) return
+        if (complete_address_list() == null) return
+        val published = synchronized(known_addresses) {
+            known_addresses.takeIf { it.keys.containsAll(RatchetIdentityPinStore.own_address_sources) }
+                ?.values?.flatten()
+        } ?: return
+        val fingerprint = key_fingerprint()
+        val is_every_row_tried = published.map { AddressIdentity.normalize(it) }
+            .filter { it.isNotEmpty() && !is_primary_address(it) }
+            .distinct()
+            .all { address ->
+                when (cached_state(address, fingerprint)) {
+                    AddressEntryState.ACTIVE -> are_rows_tried(address)
+                    AddressEntryState.INACTIVE -> true
+                    else -> false
+                }
+            }
+        if (is_every_row_tried) store.note_address_rows_tried(round, account_public)
+    }
+
+    private fun complete_address_list(): List<String>? = synchronized(known_addresses) {
+        listed_addresses.takeIf { it.keys.containsAll(RatchetIdentityPinStore.own_address_sources) }
+            ?.values?.flatten()
     }
 
     fun remember_own_addresses(source: String, addresses: List<String>, is_complete: Boolean = false) {
@@ -379,10 +429,7 @@ open class AddressIdentityDirectory @Inject constructor(
 
     private fun note_deleted_addresses() {
         val store = lane_keys ?: return
-        val listed = synchronized(known_addresses) {
-            listed_addresses.takeIf { it.keys.containsAll(RatchetIdentityPinStore.own_address_sources) }
-                ?.values?.flatten()
-        }
+        val listed = complete_address_list()
         if (listed == null) {
             store.set_deleted_address_forms(emptySet())
             return
@@ -390,6 +437,7 @@ open class AddressIdentityDirectory @Inject constructor(
         val current = listed + listOfNotNull(session_key_store.get_user_email())
         fun forms(addresses: List<String>): Set<String> = addresses.flatMap { AddressIdentity.entry_forms(it) }.toSet()
         store.set_deleted_address_forms(forms(identity_pins.saved_own_addresses()) - forms(current))
+        note_tried_rows(store.begin_address_round())
     }
 
     private suspend fun attribute_own_pins(addresses: List<String>) {

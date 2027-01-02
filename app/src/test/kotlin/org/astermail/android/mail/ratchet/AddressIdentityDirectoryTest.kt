@@ -247,6 +247,36 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
+    fun `address rows count as tried once every list and row was read`() = runTest {
+        val store = io.mockk.mockk<RecoveryLaneKeyStore>(relaxed = true)
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
+        var is_listed = false
+        every { store.begin_address_round() } returns 7
+        every { store.were_rows_tried(any()) } answers { is_listed }
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, lane_keys = store)
+            .also { it.now_ms = { clock } }
+        val forms = AddressIdentity.entry_forms(alias).size
+        directory.remember_own_addresses("ALIAS", listOf(alias), is_complete = true)
+        directory.remember_own_addresses("DOMAIN_ADDRESS", emptyList(), is_complete = true)
+        directory.remember_own_addresses("GHOST", emptyList(), is_complete = true)
+        directory.publish_own_addresses("DOMAIN_ADDRESS", emptyList())
+        directory.publish_own_addresses("GHOST", emptyList())
+        directory.publish_own_addresses("ALIAS", listOf(alias))
+        directory.publish_known_addresses()
+        coVerify(exactly = forms) { store.ensure_lane_key_current(any(), any(), any()) }
+        io.mockk.verify(exactly = 0) { store.note_address_rows_tried(any(), any()) }
+
+        clock += 10L * 60 * 1000
+        coEvery { store.ensure_lane_key_current(any(), any(), any()) } answers {
+            is_listed = true
+            false
+        }
+        directory.publish_known_addresses()
+        coVerify(exactly = forms * 2) { store.ensure_lane_key_current(any(), any(), any()) }
+        io.mockk.verify(exactly = 1) { store.note_address_rows_tried(7, own_source.identity_public) }
+    }
+
+    @Test
     fun `inactive alias publishes no lane key`() = runTest {
         RecoveryLaneKeyStore.clear()
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = false)
