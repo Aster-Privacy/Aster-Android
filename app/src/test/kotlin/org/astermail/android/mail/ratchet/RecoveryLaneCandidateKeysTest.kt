@@ -27,6 +27,7 @@ import io.mockk.unmockkStatic
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.crypto.ratchet.RecoveryLane
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,7 +60,19 @@ class RecoveryLaneCandidateKeysTest {
         return "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"$x\",\"y\":\"$y\",\"d\":\"$d\"}"
     }
 
-    private fun candidate_publics(address: String): List<String> {
+    private fun candidate_publics(address: String): List<String> = candidates(address).map { candidate ->
+        val field = candidate.javaClass.getDeclaredField("pq_identity_public")
+        field.isAccessible = true
+        field.get(candidate) as String
+    }
+
+    private fun candidate_identities(address: String): List<String> = candidates(address).map { candidate ->
+        val field = candidate.javaClass.getDeclaredField("own_keys")
+        field.isAccessible = true
+        (field.get(candidate) as RecoveryLane.OwnKeys).identity_public
+    }
+
+    private fun candidates(address: String): List<Any> {
         val decryptor = RatchetDecryptor(
             mockk(relaxed = true),
             session_key_store,
@@ -76,11 +89,7 @@ class RecoveryLaneCandidateKeysTest {
         )
         val method = decryptor.javaClass.declaredMethods.single { it.name == "recovery_lane_candidates" }
         method.isAccessible = true
-        return (method.invoke(decryptor, address) as List<*>).map { candidate ->
-            val field = checkNotNull(candidate).javaClass.getDeclaredField("pq_identity_public")
-            field.isAccessible = true
-            field.get(candidate) as String
-        }
+        return (method.invoke(decryptor, address) as List<*>).map { checkNotNull(it) }
     }
 
     @Test
@@ -125,5 +134,22 @@ class RecoveryLaneCandidateKeysTest {
         assertTrue(expected.all { it.isNotEmpty() && it.all(String::isNotEmpty) })
         assertTrue("first kept set", publics.containsAll(expected[0]))
         assertTrue("second kept set", publics.containsAll(expected[1]))
+    }
+
+    @Test
+    fun `a kept set with an unreadable ML-KEM value stays a candidate for an alias`() {
+        val identity_jwk = private_jwk(RatchetCrypto.generate_p256_keypair())
+        val signed_prekey = RatchetCrypto.generate_p256_keypair()
+        val entry = JSONObject()
+            .put("ratchet_identity_key", identity_jwk)
+            .put("ratchet_identity_public", "account-public")
+            .put("ratchet_signed_prekey", private_jwk(signed_prekey))
+            .put("ratchet_signed_prekey_public", RatchetCrypto.b64_encode(signed_prekey.public_raw))
+            .put("ratchet_pq_identity_key", "%")
+        every { session_key_store.get_ratchet_identity_jwk() } returns null
+        every { session_key_store.get_ratchet_previous_keys_json() } returns JSONArray().put(entry).toString()
+        val derived = checkNotNull(AddressIdentity.derive_sender_identity(identity_jwk, alias)).identity_public
+
+        assertTrue(derived in candidate_identities(alias))
     }
 }

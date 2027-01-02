@@ -196,6 +196,21 @@ class VaultHistoryFoldTest {
     }
 
     @Test
+    fun `an archived set without a signed prekey keeps its identity`() {
+        val vault = ratchet_vault("current").with_pq("held")
+        val archived = ratchet_vault("current").with_pq("earlier")
+        archived.remove("ratchet_signed_prekey")
+        archived.remove("ratchet_signed_prekey_public")
+
+        assertEquals(1, fold_ratchet_history(vault, listOf(archived)))
+
+        val kept = vault.getJSONArray("ratchet_previous_keys").getJSONObject(0)
+        assertEquals("priv-current", kept.getString("ratchet_identity_key"))
+        assertEquals("current", kept.getString("ratchet_identity_public"))
+        assertEquals("earlier-secret", kept.getString("ratchet_pq_identity_key"))
+    }
+
+    @Test
     fun `post-quantum secrets that are already held add nothing`() {
         val vault = ratchet_vault("current").with_pq("held")
         vault.put("ratchet_previous_keys", JSONArray().put(JSONObject().with_pq("earlier")))

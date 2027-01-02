@@ -289,6 +289,26 @@ class RecoveryLaneKeyStoreSealedRowsTest {
     }
 
     @Test
+    fun `an unreadable address row lowers the reported version until it opens`() = runTest {
+        val account = cases.first { it.form == null }
+        val address = cases.first { it.form != null }
+        val row = identity_sealed_row(account)
+        val readable = address.vault()
+        hold(readable)
+        assertEquals(3, serve(row).readable_version(account.jwk, account.public))
+
+        RecoveryLaneKeyStore.clear()
+        hold(with_other_pair(address))
+        assertNull(serve(address.row).open(address))
+        assertEquals(2, serve(row).readable_version(account.jwk, account.public))
+
+        hold(readable)
+        assertNotNull(serve(address.row).open(address))
+        now += 61_000L
+        assertEquals(3, serve(row).readable_version(account.jwk, account.public))
+    }
+
+    @Test
     fun `sealed rows are reported only with a valid ML-KEM secret`() = runTest {
         val case = cases.first { it.form == null }
         val row = identity_sealed_row(case)
