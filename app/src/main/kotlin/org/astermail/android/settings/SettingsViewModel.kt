@@ -5520,18 +5520,53 @@ class SettingsViewModel @Inject constructor(
 
     fun toggle_keyserver_publishing() {
         val current = _state.value.preferences ?: return
-        if (current.publish_to_keyservers) {
-            save_preferences(current.copy(publish_to_keyservers = false))
+        if (current.publish_to_keyservers || _state.value.keyserver_status?.published == true) {
+            stop_keyserver_publishing()
             return
         }
+        val generation = account_generation
         viewModelScope.launch {
             val address = keyserver_address()
+            if (generation != account_generation) return@launch
             if (address == null) {
                 _state.update { it.copy(action_result = context.getString(R.string.keyserver_publish_failed)) }
                 return@launch
             }
             _state.update { it.copy(keyserver_publish_address = address) }
         }
+    }
+
+    private fun stop_keyserver_publishing() {
+        val generation = account_generation
+        val request = org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(publish_keys_to_keyserver = false)
+        viewModelScope.launch {
+            var demanded = false
+            val saved = try {
+                encryption_api.update_encryption_settings(request)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                demanded = reauth_demand_of(t) != null
+                false
+            }
+            if (generation != account_generation) return@launch
+            when {
+                saved -> mark_keyserver_publishing_off()
+                demanded -> ask_password_for_encryption_change(request) {
+                    if (generation == account_generation) mark_keyserver_publishing_off()
+                }
+                else -> _state.update { it.copy(action_result = context.getString(R.string.settings_save_failed_banner)) }
+            }
+        }
+    }
+
+    private fun mark_keyserver_publishing_off() {
+        _state.update { it.copy(keyserver_status = it.keyserver_status?.copy(published = false)) }
+        save_keyserver_preference(false)
+    }
+
+    private fun save_keyserver_preference(enabled: Boolean) {
+        val current = _state.value.preferences ?: return
+        save_preferences(current.copy(publish_to_keyservers = enabled))
     }
 
     private suspend fun keyserver_address(): String? {
@@ -5552,27 +5587,25 @@ class SettingsViewModel @Inject constructor(
 
     fun confirm_keyserver_publishing() {
         val address = _state.value.keyserver_publish_address ?: return
-        val current = _state.value.preferences ?: return
+        val generation = account_generation
         _state.update { it.copy(keyserver_publish_address = null) }
-        save_preferences(current.copy(publish_to_keyservers = true))
         viewModelScope.launch {
-            val failed = try {
-                encryption_api.publish_to_keyserver(listOf(address))
-                false
+            val published = try {
+                encryption_api.publish_to_keyserver(listOf(address)).success
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "publish_to_keyserver", t)
-                true
+                false
             }
-            if (failed) {
-                save_preferences_job?.join()
-                val latest = _state.value.preferences ?: return@launch
-                save_preferences(latest.copy(publish_to_keyservers = false))
+            if (generation != account_generation) return@launch
+            if (!published) {
                 _state.update { it.copy(action_result = context.getString(R.string.keyserver_publish_failed)) }
                 return@launch
             }
+            save_keyserver_preference(true)
             try {
                 val ks = encryption_api.get_keyserver_status()
+                if (generation != account_generation) return@launch
                 _state.update { it.copy(keyserver_status = ks) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t

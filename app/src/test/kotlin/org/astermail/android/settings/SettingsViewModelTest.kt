@@ -152,6 +152,7 @@ import org.astermail.android.ui.settings.detail.SmtpTokensBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -6999,6 +7000,70 @@ class SettingsViewModelTest {
 
         assertEquals(false, vm.state.value.preferences?.publish_to_keyservers)
         coVerify(exactly = 0) { encryption_api.publish_to_keyserver(any()) }
+    }
+
+    @Test
+    fun `a failed keyserver upload leaves the setting off`() = runTest {
+        keyserver_account("me@astermail.org", "me@astermail.org")
+        coEvery { encryption_api.publish_to_keyserver(any()) } returns
+            org.astermail.android.api.encryption.PublishKeyResponse(success = false)
+        every { context.getString(R.string.keyserver_publish_failed) } returns "failed"
+
+        vm.toggle_keyserver_publishing()
+        vm.state.first { it.keyserver_publish_address != null }
+        vm.confirm_keyserver_publishing()
+        advanceUntilIdle()
+
+        assertEquals(false, vm.state.value.preferences?.publish_to_keyservers)
+        assertEquals("failed", vm.state.value.action_result)
+    }
+
+    @Test
+    fun `turning off keyserver publishing tells the server after the password`() = runTest {
+        keyserver_account("me@astermail.org", "me@astermail.org")
+        coEvery { auth_repository.derive_password_hash_b64("pw") } returns "hash"
+        val sent = mutableListOf<org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest>()
+        coEvery { encryption_api.update_encryption_settings(capture(sent)) } answers {
+            if (firstArg<org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest>().password_hash == null) {
+                throw ApiError.ForbiddenError("confirm", "STEP_UP_REQUIRED")
+            }
+            true
+        }
+        vm.toggle_keyserver_publishing()
+        vm.state.first { it.keyserver_publish_address != null }
+        vm.confirm_keyserver_publishing()
+        advanceUntilIdle()
+        assertEquals(true, vm.state.value.preferences?.publish_to_keyservers)
+
+        vm.toggle_keyserver_publishing()
+        advanceUntilIdle()
+        assertNotNull(vm.state.value.encryption_reauth)
+        assertEquals(true, vm.state.value.preferences?.publish_to_keyservers)
+
+        vm.confirm_encryption_change("pw", null) { "" }
+        vm.state.first { it.encryption_reauth == null }
+        advanceUntilIdle()
+
+        assertEquals(false, sent.last().publish_keys_to_keyserver)
+        assertEquals("hash", sent.last().password_hash)
+        assertEquals(false, vm.state.value.preferences?.publish_to_keyservers)
+        assertNotEquals(true, vm.state.value.keyserver_status?.published)
+    }
+
+    @Test
+    fun `an account switch drops a keyserver upload result`() = runTest {
+        keyserver_account("me@astermail.org", "me@astermail.org")
+        val reply = kotlinx.coroutines.CompletableDeferred<org.astermail.android.api.encryption.PublishKeyResponse>()
+        coEvery { encryption_api.publish_to_keyserver(any()) } coAnswers { reply.await() }
+        vm.toggle_keyserver_publishing()
+        vm.state.first { it.keyserver_publish_address != null }
+        vm.confirm_keyserver_publishing()
+        vm.reset_for_account_switch()
+        reply.complete(org.astermail.android.api.encryption.PublishKeyResponse(success = true))
+        advanceUntilIdle()
+
+        assertNotEquals(true, vm.state.value.preferences?.publish_to_keyservers)
+        assertNull(vm.state.value.keyserver_publish_address)
     }
 
     @Test

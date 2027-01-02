@@ -455,7 +455,6 @@ fun EncryptionScreen(
                 info_title = stringResource(R.string.info_keyservers_title),
                 info_description = stringResource(R.string.info_keyservers_desc),
                 checked = keyserver_checked,
-                enabled = keyserver_published != true,
                 on_change = { vm.toggle_keyserver_publishing() },
             )
             if (enc != null) {

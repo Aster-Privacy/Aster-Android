@@ -108,6 +108,7 @@ data class UpdateEncryptionSettingsRequest(
     val require_encryption: Boolean? = null,
     val ipfs_storage_enabled: Boolean? = null,
     val alias_pgp_enabled: Boolean? = null,
+    val publish_keys_to_keyserver: Boolean? = null,
     val password_hash: String? = null,
     val totp_code: String? = null,
     val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
