@@ -658,6 +658,16 @@ class RatchetKeyRetentionTest {
         assertEquals("id_local", kept.getJSONObject(0).getString("ratchet_identity_key"))
     }
 
+    @Test
+    fun `a merge keeps a set that has only a signed prekey`() {
+        val unnamed = JSONObject().put("ratchet_signed_prekey", "spk_alone")
+        val vault = JSONArray().put(JSONObject().put("ratchet_identity_key", "id_a").put("ratchet_signed_prekey", "spk_a")).put(unnamed)
+        val merged = merge_retained_ratchet_keys(vault.toString(), JSONArray().put(unnamed).toString())
+        val kept = entries_of(JSONArray(merged)).map { it.getString("ratchet_signed_prekey") }
+        assertEquals(listOf("spk_a", "spk_alone"), kept)
+        assertEquals(merged, merge_retained_ratchet_keys(merged, vault.toString()))
+    }
+
     private fun large_entries(name: String, count: Int): List<JSONObject> = (0 until count).map {
         JSONObject()
             .put("ratchet_identity_key", "${name}_$it".padEnd(5500, '.'))
